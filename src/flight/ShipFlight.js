@@ -1,0 +1,300 @@
+// Relativistic flight model of the ship. G = c = M = 1, f64.
+//
+// The ship is a timelike body in Kerr: position P and covariant momentum ( p, pt ) in the INGOING
+// Kerr-Schild chart (regular across the future horizon, the one a falling ship crosses), integrated by RK4
+// on the geodesic Hamiltonian H = -1/2 with an engine 4-force on top. Everything the renderer needs is
+// converted to the OUTGOING chart ( charts.js ): the chart the photons are traced in.
+//
+//   proper time  tau   advances dtWall * TIME_RATE per wall second
+//   coordinate   t     the outgoing-chart time, the distant observer's clock; world time advances by dtdtau per tau
+//
+// Engine: each substep u += A dtau e with e the unit spacelike vector orthogonal to u along the commanded
+// nose direction ( built in the outgoing chart, where the app's directions live, and pulled back ), then u is
+// renormalised so g( u, u ) = -1.
+
+import * as K from '../physics/kerrCPU.js';
+import { pointToOut, pointToIn, jacobianToOut, invert4, mulMV, dot4, uFromState, stateFromU, zamoU, zamoGamma } from './charts.js';
+import { buildTetrad, boostTetrad } from './tetrad.js';
+import { tideReadouts, tideFade, TAU_LOST } from './tide.js';
+
+const sp = K.shipParams, op = K.cpuParams;
+
+export const TIME_RATE = 10; // M per wall second, the same constant as App.js
+export const THRUST = 0.05; // c per M at full throttle
+export const AFTERBURNER = 20; // multiplier: 1.0 c/M, the hover threshold at 1.1 r_photon ( ZAMO rest, a = 0.9 ) is about 0.65 c/M
+export const START_WORLD = [ 0, 4, 40 ];
+const CROSS_R = 1.02; // x r+: crossing starts, the outgoing chart is singular below
+const WARN_HORIZON = 1.15;
+const CROSS_SECONDS = 1.2;
+const DTDTAU_MAX = 50;
+const R_STOP = 0.3; // below this the integration freezes ( ring singularity )
+const MAX_SUBSTEPS = 4000;
+
+const norm3 = ( v ) => {
+
+	const x = v.x ?? v[ 0 ], y = v.y ?? v[ 1 ], z = v.z ?? v[ 2 ];
+	const l = Math.hypot( x, y, z ) || 1;
+	return [ x / l, y / l, z / l ];
+
+};
+
+const cross = ( a, b ) => [ a[ 1 ] * b[ 2 ] - a[ 2 ] * b[ 1 ], a[ 2 ] * b[ 0 ] - a[ 0 ] * b[ 2 ], a[ 0 ] * b[ 1 ] - a[ 1 ] * b[ 0 ] ];
+
+// ship axes in world space: right, up, back (a right-handed triad: right x up = back)
+export function shipBasis( forward, up = [ 0, 1, 0 ] ) {
+
+	const back = norm3( forward ).map( ( x ) => - x );
+	let right = cross( norm3( up ), back );
+	if ( Math.hypot( ...right ) < 1e-6 ) right = cross( [ 0, 0, 1 ], back );
+	right = norm3( right );
+	return [ right, norm3( cross( back, right ) ), back ];
+
+}
+
+export class ShipFlight {
+
+	constructor( { startWorld = START_WORLD, timeRate = TIME_RATE } = {} ) {
+
+		this.timeRate = timeRate;
+		this.thrust = THRUST;
+		this.afterburner = AFTERBURNER;
+		this.startWorld = startWorld;
+		this.reset();
+
+	}
+
+	reset( startWorld = this.startWorld ) {
+
+		// the world position is an OUTGOING-chart position ( where the app draws the ship ): convert it to the ingoing chart
+		const Pin = pointToIn( 0, K.toKS( startWorld ), sp );
+		this.s = K.staticState( Pin.P, sp ); // at rest relative to a static observer
+		this.s.t = Pin.t;
+		this._begin();
+
+	}
+
+	// finish setting a new state: clocks, outputs
+	_begin() {
+
+		const o = pointToOut( this.s.t, this.s.P, sp );
+		this.t0 = o.t;
+		this.s.tau = 0;
+		this.state = 'flying';
+		this.crossT = 0; // seconds into the crossing
+		this.lostT = 0; // seconds since lost
+		this.stretchT = 0; // ship proper seconds since the horizon crossing ( the 'stretching' phase clock )
+		this.fade = 1;
+		this.dtdtau = 1;
+		this._basis = shipBasis( [ 0, 0, - 1 ] );
+		this._frozen = null; // { Pout, uout } at 1.02 r+
+		this.forward = [ 0, 0, - 1 ];
+		this.up = [ 0, 1, 0 ];
+		this._outputs();
+
+	}
+
+	respawn() {
+
+		this.reset();
+
+	}
+
+	// place the ship ( tests, screenshots ): world position of the OUTGOING chart, a ZAMO observer
+	// boosted to speed beta ( fraction of c, measured by the ZAMO ) along the world direction dir
+	setPose( { world, beta = 0, dir = [ 0, 0, - 1 ], observer = 'zamo' } ) {
+
+		const Pout = K.toKS( world );
+		const u0 = observer === 'static' ? [ 1, 0, 0, 0 ] : zamoU( Pout, op );
+		const t = buildTetrad( Pout, u0, [ [ 1, 0, 0 ], [ 0, 1, 0 ], [ 0, 0, 1 ] ], op );
+		const d = norm3( dir );
+		const gam = 1 / Math.sqrt( 1 - beta * beta );
+		const leg = [ t.e1, t.e2, t.e3 ];
+		const uOut = [ 0, 1, 2, 3 ].map( ( i ) => gam * ( t.e0[ i ] + beta * ( d[ 0 ] * leg[ 0 ][ i ] + d[ 1 ] * leg[ 1 ][ i ] + d[ 2 ] * leg[ 2 ][ i ] ) ) );
+		const Pin = pointToIn( 0, Pout, sp );
+		const uIn = mulMV( invert4( jacobianToOut( Pin.P, sp ) ), uOut );
+		this.s = stateFromU( Pin.P, uIn, sp );
+		this.s.t = Pin.t;
+		this._begin();
+		this.forward = d;
+		this._outputs();
+
+	}
+
+	// advance by proper time dtau ( M ). controls: { forward, throttle, afterburner }, world axes. Thrust is applied
+	// only when the state is 'flying' unless opts.force. Returns this.
+	advanceProper( dtau, controls = null, { force = false } = {} ) {
+
+		const s = this.s;
+		let A = 0, fwd = null;
+		if ( controls && ( this.state === 'flying' || force ) && controls.throttle > 0 ) {
+
+			A = this.thrust * Math.min( 1, controls.throttle ) * ( controls.afterburner ? this.afterburner : 1 );
+			fwd = norm3( controls.forward );
+
+		}
+
+		let left = dtau, n = 0;
+		while ( left > 1e-12 && n ++ < MAX_SUBSTEPS ) {
+
+			const r = K.radius( s.P, sp );
+			if ( r < R_STOP || ! Number.isFinite( r ) ) break;
+			const h = Math.min( left, Math.min( 0.1, Math.max( 0.004, 0.1 * K.stepSize( s.P, 1, sp ) ) ) );
+			K.shipStep( s, null, h, sp );
+			if ( A > 0 ) this._kick( A * h, fwd );
+			left -= h;
+
+		}
+
+		return this;
+
+	}
+
+	// u += dv e, e the unit spacelike vector orthogonal to u along the commanded direction
+	_kick( dv, fwd ) {
+
+		const s = this.s;
+		const Jf = jacobianToOut( s.P, sp );
+		const o = pointToOut( 0, s.P, sp );
+		const uIn = uFromState( s.P, s.p, s.pt, sp );
+		const uOut = mulMV( Jf, uIn );
+		const g = K.metric( o.P, op );
+		const k = K.toKS( fwd );
+		const n = [ 0, k[ 0 ], k[ 1 ], k[ 2 ] ];
+		const c = dot4( g, uOut, n );
+		const v = n.map( ( x, i ) => x + c * uOut[ i ] );
+		const vn = Math.sqrt( dot4( g, v, v ) );
+		if ( ! ( vn > 1e-9 ) ) return;
+		const eIn = mulMV( invert4( Jf ), v.map( ( x ) => x / vn ) );
+		const st = stateFromU( s.P, uIn.map( ( x, i ) => x + dv * eIn[ i ] ), sp );
+		s.p = st.p;
+		s.pt = st.pt;
+
+	}
+
+	// per frame. ctl: { forward, up, throttle 0..1, afterburner }
+	update( dtWall, ctl = {} ) {
+
+		dtWall = Math.min( Math.max( dtWall, 0 ), 0.1 );
+		if ( ctl.forward ) {
+
+			this.forward = norm3( ctl.forward );
+			if ( ctl.up ) this.up = norm3( ctl.up );
+
+		}
+
+		this.advanceProper( dtWall * this.timeRate, ctl.forward ? { forward: this.forward, throttle: ctl.throttle || 0, afterburner: !! ctl.afterburner } : null );
+		const r = K.radius( this.s.P, sp );
+		if ( this.state === 'flying' && r <= CROSS_R * this.rHorizon ) {
+
+			this.state = 'crossing';
+			this.crossT = 0;
+
+		} else if ( this.state === 'crossing' ) {
+
+			// nothing stretches outside the horizon: the stretch starts the frame the ship is inside r+
+			this.crossT += dtWall;
+			if ( r < this.rHorizon ) {
+
+				this.state = 'stretching';
+				this.stretchT = 0;
+
+			} else if ( this.crossT >= CROSS_SECONDS ) this.state = 'lost';
+
+		} else if ( this.state === 'stretching' ) {
+
+			// proper time: tau advances dtWall * timeRate in M, which is dtWall in ship seconds
+			this.crossT += dtWall;
+			this.stretchT += dtWall;
+			if ( this.stretchT >= TAU_LOST ) this.state = 'lost';
+
+		} else if ( this.state === 'lost' ) this.lostT += dtWall;
+
+		this._outputs();
+		return this;
+
+	}
+
+	get rHorizon() {
+
+		return op.rHorizon;
+
+	}
+
+	// tetrad of the ship at an arbitrary world point near it ( the chase camera ), same 4-velocity, legs
+	// re-orthonormalised there. During the crossing it carries the visual collapse ( see _outputs ).
+	tetradAt( world ) {
+
+		const fz = this._frozen;
+		if ( ! fz ) return this.cameraTetrad;
+		const P = world ? K.toKS( world ) : fz.Pout;
+		let t = buildTetrad( P, fz.uout, this._basis, op );
+		if ( this.state !== 'flying' ) t = this._collapse( t );
+		return t;
+
+	}
+
+	// VISUAL APPROXIMATION, not physics: while the ship is crossing, the camera is held at its last converted pose
+	// ( the outgoing chart is singular at the horizon ) and boosted toward the ship's back with a growing speed, so
+	// the aberration crowds the outside sky into a shrinking ring before the fade reaches black.
+	_collapse( t ) {
+
+		const x = Math.min( 1, this.crossT / CROSS_SECONDS );
+		const b = 0.995 * x * x;
+		const back = this._basis[ 2 ];
+		return boostTetrad( t, back.map( ( c ) => c * b ) );
+
+	}
+
+	_outputs() {
+
+		const s = this.s, a = sp.spin;
+		const r = K.radius( s.P, sp );
+		const rH = op.rHorizon;
+		this.radiusM = r;
+		this.rPhoton = 2 * ( 1 + Math.cos( 2 / 3 * Math.acos( - a ) ) );
+		this.rIsco = op.rIsco;
+		this.tau = s.tau;
+		this.shipClock = s.tau / this.timeRate;
+		this.warn = r < WARN_HORIZON * rH ? 'horizon' : r < this.rPhoton ? 'photon' : 'none';
+		const gam = zamoGamma( s.P, s.p, s.pt, sp );
+		this.speedC = Number.isFinite( gam ) && gam > 1 ? Math.sqrt( 1 - 1 / ( gam * gam ) ) : 0;
+		const rate = K.shipTimeRate( s.P, s.p, s.pt, sp );
+
+		if ( r > CROSS_R * rH && this.state === 'flying' ) {
+
+			const o = pointToOut( s.t, s.P, sp );
+			const u = uFromState( s.P, s.p, s.pt, sp );
+			const uOut = mulMV( jacobianToOut( s.P, sp ), u );
+			this._basis = shipBasis( this.forward, this.up );
+			this._frozen = { Pout: o.P, uout: uOut };
+			this.tOut = o.t - this.t0;
+			this.positionOut = K.fromKS( o.P );
+			this.cameraTetrad = buildTetrad( o.P, uOut, this._basis, op );
+			// dt_out / dtau = dt_in / dtau - ( 4 r / Delta ) dr / dtau
+			const e = 1e-5, uu = u;
+			const rp = K.radius( [ s.P[ 0 ] + e * uu[ 1 ], s.P[ 1 ] + e * uu[ 2 ], s.P[ 2 ] + e * uu[ 3 ] ], sp );
+			const rm = K.radius( [ s.P[ 0 ] - e * uu[ 1 ], s.P[ 1 ] - e * uu[ 2 ], s.P[ 2 ] - e * uu[ 3 ] ], sp );
+			const drdtau = ( rp - rm ) / ( 2 * e );
+			const Delta = r * r - 2 * r + a * a;
+			const v = rate - 4 * r / Delta * drdtau;
+			this.dtdtau = Number.isFinite( v ) ? Math.min( DTDTAU_MAX, Math.max( 0, v ) ) : DTDTAU_MAX;
+			this.fade = 1;
+
+		} else {
+
+			// crossing / lost: pose and tetrad stay at the last converted state; the outside clock races
+			this.dtdtau = DTDTAU_MAX;
+			if ( this.state === 'flying' ) this.dtdtau = Math.min( DTDTAU_MAX, Math.max( 0, rate ) );
+			this.fade = this.state === 'lost' ? 0 : this.state === 'stretching' ? tideFade( this.stretchT ) : 1; // stays 1 through the crossing
+			if ( this._frozen ) this.cameraTetrad = this.state === 'flying' ? this.cameraTetrad : this._collapse( buildTetrad( this._frozen.Pout, this._frozen.uout, this._basis, op ) );
+
+		}
+
+		this.outsideClock = ( this.tOut ?? 0 ) / this.timeRate;
+		// tidal readouts and the vertex-shader uniforms ( see tide.js ): zero stretch until the horizon is behind the ship
+		const phase = this.state === 'stretching' ? 'stretching' : this.state === 'lost' ? 'gone' : 'outside';
+		this.tide = tideReadouts( phase, phase === 'gone' ? TAU_LOST : this.stretchT, r, rH );
+
+	}
+
+}

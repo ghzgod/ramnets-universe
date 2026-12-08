@@ -1,0 +1,214 @@
+/* Ramnets Universe interface: near-black glass, hairline borders, muted grey text, one amber accent for the primary action and warnings. */
+@font-face { font-family: 'Michroma'; font-style: normal; font-weight: 400; font-display: swap; src: url(/fonts/Michroma-400.woff2) format('woff2'); }
+@font-face { font-family: 'Barlow'; font-style: normal; font-weight: 400; font-display: swap; src: url(/fonts/Barlow-400.woff2) format('woff2'); }
+@font-face { font-family: 'Barlow'; font-style: normal; font-weight: 600; font-display: swap; src: url(/fonts/Barlow-600.woff2) format('woff2'); }
+@font-face { font-family: 'Martian Mono'; font-style: normal; font-weight: 300 400; font-stretch: 100%; font-display: swap; src: url(/fonts/MartianMono-var.woff2) format('woff2'); }
+
+.ru-ui {
+	--ink: #e8e6e1; --ink2: #b9b6ae; --ink3: #8f8d86; --ink4: rgba(255, 255, 255, .16);
+	--hair: rgba(255, 255, 255, .08); --panel: rgba(10, 11, 12, .72); --danger: #ff4a3d; --amber: #e0a040; --on-amber: #14110a;
+	--sel: rgba(255, 255, 255, .1); --row-line: rgba(255, 255, 255, .05); --r: 6px;
+	--wide: 'Barlow', sans-serif; --body: 'Barlow', sans-serif; --num: 'Martian Mono', monospace;
+	position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 10;
+	font-family: var(--body); color: var(--ink);
+}
+.ru-ui *, .ru-ui *::before, .ru-ui *::after { box-sizing: border-box; margin: 0; padding: 0; }
+.ru-ui button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; text-align: inherit; }
+.ru-ui [hidden] { display: none !important; }
+.ru-ui svg.i { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.25; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.ru-ui :focus-visible { outline: 1px solid var(--ink2); outline-offset: 2px; }
+.ru-ui ::selection { background: var(--ink); color: #000; }
+
+/* light theme: the panels only. Wordmark, readouts, key hints, spin and the dock stay dark-theme. */
+.ru-ui[data-theme="light"] { --ink: #101112; --ink2: #3d3d3a; --ink3: #5e5d58; --hair: rgba(0, 0, 0, .14); --panel: rgba(242, 241, 238, .92); --row-line: rgba(0, 0, 0, .06); --sel: rgba(0, 0, 0, .09); }
+.ru-ui[data-theme="light"] .mark, .ru-ui[data-theme="light"] .reads, .ru-ui[data-theme="light"] .tools, .ru-ui[data-theme="light"] .keys,
+.ru-ui[data-theme="light"] .spin, .ru-ui[data-theme="light"] .dock {
+	--ink: #e8e6e1; --ink2: #b9b6ae; --ink3: #8f8d86; --hair: rgba(255, 255, 255, .08); --panel: rgba(10, 11, 12, .72); --sel: rgba(255, 255, 255, .1);
+}
+/* the galaxy chart is a dark sheet in both themes */
+.ru-ui[data-theme="light"] .chart .mark, .ru-ui[data-theme="light"] .chart .reads, .ru-ui[data-theme="light"] .chart .tools, .ru-ui[data-theme="light"] .chart .legend,
+.ru-ui[data-theme="light"] .chart .panel { --ink: #e8e6e1; --ink2: #b9b6ae; --ink3: #8f8d86; --hair: rgba(255, 255, 255, .08); --panel: rgba(10, 11, 12, .72); --sel: rgba(255, 255, 255, .1); --row-line: rgba(255, 255, 255, .05); }
+
+/* fade layer: everything but the dock. Hidden means not rendered, not only transparent. */
+.ru-ui .layer { position: absolute; inset: 0; transition: opacity .25s ease, visibility 0s linear 0s; }
+.ru-ui.is-hidden .layer { opacity: 0; visibility: hidden; transition: opacity .25s ease, visibility 0s linear .25s; }
+.ru-ui.is-hidden .layer * { pointer-events: none !important; }
+
+/* shared type */
+.ru-ui .lbl { font: 400 12px/16px var(--body); color: var(--ink3); }
+.ru-ui .val { font: 300 19px/24px var(--num); font-variant-numeric: tabular-nums; color: var(--ink); }
+.ru-ui .val small { font: 400 13px var(--body); color: var(--ink2); margin-left: 3px; }
+
+/* explore chrome */
+.ru-ui .mark { position: absolute; left: 32px; top: 30px; pointer-events: auto; color: var(--ink); }
+.ru-ui .mark h1 { font: 600 16px/20px var(--body); }
+.ru-ui .mark p { font: 400 13px/18px var(--body); color: var(--ink2); margin-top: 6px; max-width: 300px; }
+.ru-ui .topright { position: absolute; right: 32px; top: 30px; display: flex; gap: 32px; align-items: flex-start; }
+.ru-ui .reads { display: flex; gap: 32px; align-items: flex-start; }
+.ru-ui .reads .r { display: flex; flex-direction: column; gap: 4px; text-align: right; }
+.ru-ui .tools { display: flex; gap: 8px; pointer-events: auto; }
+.ru-ui .hidebtn { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; border: 1px solid var(--hair); border-radius: var(--r); background: var(--panel); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); font: 400 13px/1 var(--body); color: var(--ink2); white-space: nowrap; }
+.ru-ui .hidebtn:hover { color: var(--ink); }
+.ru-ui .hidebtn kbd { font: 400 11px/1 var(--num); color: var(--ink3); border-left: 1px solid var(--hair); padding-left: 8px; }
+.ru-ui .hidebtn.icon { width: 32px; padding: 0; justify-content: center; }
+
+.ru-ui .panel { position: absolute; background: var(--panel); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border: 1px solid var(--hair); border-radius: var(--r); color: var(--ink); pointer-events: auto; }
+.ru-ui .list { left: 32px; top: 100px; width: 300px; bottom: 292px; display: flex; flex-direction: column; overflow: hidden; }
+.ru-ui .list header { display: flex; justify-content: space-between; align-items: baseline; padding: 16px 16px 10px; }
+.ru-ui .list header span:last-child { font: 400 12px var(--num); color: var(--ink3); }
+.ru-ui .search { margin: 0 16px; display: flex; align-items: center; gap: 10px; height: 36px; border-bottom: 1px solid var(--hair); color: var(--ink3); font: 400 15px var(--body); }
+.ru-ui .search input { flex: 1; min-width: 0; height: 100%; background: none; border: 0; outline: 0; color: var(--ink); font: 400 15px var(--body); }
+.ru-ui .search input::placeholder { color: var(--ink3); opacity: 1; }
+.ru-ui .search:focus-within { border-bottom-color: var(--ink2); }
+.ru-ui .seg { display: flex; margin: 12px 16px 8px; border: 1px solid var(--hair); border-radius: var(--r); overflow: hidden; }
+.ru-ui .seg button { flex: 1; height: 28px; font: 400 13px/1 var(--body); color: var(--ink2); text-align: center; }
+.ru-ui .seg button.on { background: var(--sel); color: var(--ink); }
+.ru-ui .rows { overflow-y: auto; flex: 1; scrollbar-width: thin; scrollbar-color: var(--ink4) transparent; }
+.ru-ui .row { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 10px; width: 100%; height: 34px; padding: 8px 16px 0; border-top: 1px solid var(--row-line); }
+.ru-ui .row b { font: 600 15px/18px var(--body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ru-ui .row span { font: 400 13px/18px var(--body); color: var(--ink3); }
+.ru-ui .row:hover { background: rgba(255, 255, 255, .04); }
+.ru-ui .row.sel { background: var(--sel); color: var(--ink); }
+.ru-ui .row.sel span { color: var(--ink2); }
+.ru-ui .row.fork b { font-weight: 400; color: var(--ink2); }
+.ru-ui .row.fork.sel b { color: var(--ink); }
+.ru-ui .empty { padding: 18px 16px; font: 400 13px/18px var(--body); color: var(--ink3); }
+
+.ru-ui .card { right: 32px; top: 100px; width: 392px; padding: 22px 22px 20px; }
+.ru-ui .card h2 { font: 600 26px/32px var(--body); overflow-wrap: anywhere; }
+.ru-ui .card .lang { font: 400 13px/18px var(--body); color: var(--ink3); margin-top: 4px; }
+.ru-ui .card p.d { font: 400 15px/22px var(--body); color: var(--ink2); margin-top: 14px; }
+.ru-ui .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 18px; margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--hair); }
+.ru-ui .grid .val { font-size: 16px; line-height: 22px; }
+.ru-ui .moons { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--hair); }
+.ru-ui .moons ul { list-style: none; margin-top: 8px; font: 400 13px/20px var(--num); color: var(--ink2); max-height: 100px; overflow-y: auto; scrollbar-width: thin; }
+.ru-ui .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+.ru-ui .btn { height: 40px; padding: 0 16px; display: flex; align-items: center; gap: 8px; border: 1px solid var(--hair); border-radius: var(--r); font: 600 14px/1 var(--body); color: var(--ink); text-decoration: none; white-space: nowrap; cursor: pointer; }
+.ru-ui .btn:hover { background: rgba(255, 255, 255, .05); }
+.ru-ui .btn.pri { background: var(--amber); color: var(--on-amber); border-color: var(--amber); }
+.ru-ui .btn.pri:hover { background: #e9ae52; }
+.ru-ui .btn.pri kbd { font: 400 11px var(--num); color: rgba(20, 17, 10, .6); margin-left: 4px; }
+.ru-ui .btn .short { display: none; }
+
+.ru-ui .keys { position: absolute; left: 50%; bottom: 30px; transform: translateX(-50%); display: flex; gap: 22px; font: 400 13px/1 var(--body); color: var(--ink2); white-space: nowrap; }
+.ru-ui .keys span { display: flex; align-items: center; gap: 8px; }
+.ru-ui .keys kbd { font: 400 11px/1 var(--num); color: var(--ink); border: 1px solid var(--hair); border-radius: 4px; padding: 5px 6px; min-width: 22px; text-align: center; }
+.ru-ui .spin { position: absolute; right: 32px; bottom: 30px; width: 260px; pointer-events: auto; }
+.ru-ui .spin .top { display: flex; justify-content: space-between; align-items: baseline; }
+.ru-ui .spin .top .val { font-size: 15px; }
+.ru-ui .spin .track, .ru-ui .snd .track { position: relative; height: 1px; margin-top: 14px; background: var(--hair); }
+.ru-ui .snd .track { margin-top: 0; flex: 1; }
+.ru-ui .spin .track::before, .ru-ui .snd .track::before { content: ''; position: absolute; left: 0; top: 0; height: 1px; width: var(--p, 94%); background: var(--ink); }
+.ru-ui .spin input[type=range], .ru-ui .snd input[type=range] { -webkit-appearance: none; appearance: none; position: absolute; left: 0; top: -7px; width: 100%; height: 15px; background: transparent; cursor: pointer; }
+.ru-ui .spin input[type=range]::-webkit-slider-runnable-track, .ru-ui .snd input[type=range]::-webkit-slider-runnable-track { height: 1px; background: transparent; }
+.ru-ui .spin input[type=range]::-webkit-slider-thumb, .ru-ui .snd input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 1px; height: 15px; margin-top: -7px; background: var(--ink); border: 0; border-radius: 0; box-shadow: none; }
+.ru-ui .spin input[type=range]::-moz-range-track, .ru-ui .snd input[type=range]::-moz-range-track { height: 1px; background: transparent; }
+.ru-ui .spin input[type=range]::-moz-range-thumb, .ru-ui .snd input[type=range]::-moz-range-thumb { width: 1px; height: 15px; background: var(--ink); border: 0; border-radius: 0; }
+.ru-ui .spin .tk { display: flex; justify-content: space-between; font: 400 10px/1 var(--num); color: var(--ink3); margin-top: 10px; }
+
+/* sound: music on or off, the track, one volume slider */
+.ru-ui .snd { left: 32px; bottom: 76px; width: 300px; padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 12px; }
+.ru-ui .snd .srow { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 24px; }
+.ru-ui .snd .tog { height: 24px; padding: 0 12px; border: 1px solid var(--hair); border-radius: 999px; font: 400 12px/1 var(--body); color: var(--ink2); }
+.ru-ui .snd .tog[aria-pressed="true"] { color: var(--ink); background: var(--sel); }
+.ru-ui .snd .tracks { display: flex; flex-direction: column; border: 1px solid var(--hair); border-radius: var(--r); overflow: hidden; }
+.ru-ui .snd .tracks button { height: 30px; padding: 0 12px; font: 400 14px/30px var(--body); color: var(--ink2); border-top: 1px solid var(--row-line); }
+.ru-ui .snd .tracks button:first-child { border-top: 0; }
+.ru-ui .snd .tracks button[aria-pressed="true"] { background: var(--sel); color: var(--ink); }
+.ru-ui .snd .note { font: 400 13px/18px var(--body); color: var(--amber); }
+.ru-ui .snd input[type=range] { top: -7px; }
+.ru-ui .sndhost { position: absolute; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; overflow: hidden; pointer-events: none; }
+.ru-ui .sndhost iframe { width: 1px; height: 1px; border: 0; pointer-events: none; }
+
+/* modes */
+.ru-ui[data-mode="ship"] .reads, .ru-ui[data-mode="ship"] .list, .ru-ui[data-mode="ship"] .card, .ru-ui[data-mode="ship"] .keys,
+.ru-ui[data-mode="ship"] .spin, .ru-ui[data-mode="ship"] .mark p, .ru-ui[data-mode="ship"] .sheet { display: none; }
+.ru-ui[data-mode="lost"] .main, .ru-ui[data-mode="galaxy"] .main { display: none; }
+.ru-ui .lostscreen, .ru-ui .chart { display: none; }
+.ru-ui[data-mode="lost"] .lostscreen { display: block; }
+.ru-ui[data-mode="galaxy"] .chart { display: block; }
+
+/* lost */
+.ru-ui .lostscreen { position: absolute; inset: 0; pointer-events: auto; }
+.ru-ui .lostc { position: absolute; left: 50%; top: 58%; transform: translateX(-50%); text-align: center; width: 640px; max-width: 100%; }
+.ru-ui .lostc h3 { font: 600 22px/28px var(--body); }
+.ru-ui .lostc p { font: 400 16px/24px var(--body); color: var(--ink2); margin-top: 14px; }
+.ru-ui .lostc .clock { font: 300 44px/52px var(--num); margin-top: 22px; letter-spacing: .02em; }
+.ru-ui .lostc .sub { font: 400 13px/18px var(--body); color: var(--ink3); margin-top: 6px; }
+.ru-ui .lostc .btn { margin: 28px auto 0; display: inline-flex; }
+
+/* the dock: the one control that stays when the interface is hidden */
+.ru-ui .dock { position: absolute; left: 32px; bottom: 30px; display: flex; gap: 8px; z-index: 4; pointer-events: none; }
+.ru-ui .ctlbtn { pointer-events: auto; display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 14px; border: 1px solid var(--hair); border-radius: 999px; background: var(--panel); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); font: 400 13px/1 var(--body); color: var(--ink2); white-space: nowrap; }
+.ru-ui .ctlbtn:hover { color: var(--ink); }
+.ru-ui .ctlbtn kbd { font: 400 11px/1 var(--num); color: var(--ink3); border-left: 1px solid var(--hair); padding-left: 8px; }
+.ru-ui .ctlbtn[aria-pressed="true"] { color: var(--ink); border-color: rgba(255, 255, 255, .22); }
+.ru-ui[data-mode="lost"] .ctlbtn, .ru-ui[data-mode="galaxy"] .ctlbtn { display: none; } /* the music host in the dock stays rendered */
+
+/* the view switcher and the travel error: bottom centre, above the key hints and clear of the ship HUD's tapes; the phone takes the top edge */
+.ru-ui .views { position: absolute; left: 50%; bottom: 66px; transform: translateX(-50%); display: flex; flex-direction: column-reverse; align-items: center; gap: 8px; max-width: min(520px, calc(100% - 28px)); pointer-events: none; }
+.ru-ui .vrow { display: flex; gap: 8px; pointer-events: auto; }
+.ru-ui .verr { pointer-events: auto; padding: 10px 14px; border: 1px solid var(--hair); border-radius: var(--r); background: var(--panel); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); font: 400 13px/18px var(--body); color: var(--ink); text-align: center; }
+
+/* galaxy chart */
+.ru-ui .chart { position: absolute; inset: 0; background: rgba(6, 7, 8, .86); pointer-events: auto; }
+.ru-ui .chart canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+.ru-ui .chart canvas.drag { cursor: grabbing; }
+.ru-ui .chart .find { left: 32px; top: 100px; width: 340px; padding: 14px 16px; }
+.ru-ui .chart .find .search { margin: 0; }
+.ru-ui .chart .res { margin-top: 10px; font: 400 14px/30px var(--body); }
+.ru-ui .chart .res button { display: flex; justify-content: space-between; align-items: baseline; width: 100%; border-top: 1px solid var(--row-line); padding: 0 2px; }
+.ru-ui .chart .res button span { font: 400 12px var(--num); color: var(--ink3); }
+.ru-ui .chart .res button.sel { background: var(--sel); color: var(--ink); padding: 0 8px; margin: 0 -8px; width: calc(100% + 16px); }
+.ru-ui .chart .res button.sel span { color: var(--ink2); }
+.ru-ui .chart .res .none { font: 400 13px/30px var(--body); color: var(--ink3); }
+.ru-ui .chart .card { width: 360px; }
+.ru-ui .legend { position: absolute; left: 32px; bottom: 30px; display: flex; gap: 28px; font: 400 13px/1 var(--body); color: var(--ink2); align-items: center; }
+.ru-ui .legend i { display: inline-block; vertical-align: middle; margin-right: 8px; }
+
+/* phone: list and card become one bottom sheet; the dock moves to the top edge, beside the theme button */
+.ru-ui .sheet { display: contents; }
+.ru-ui .grab { display: none; }
+@media (max-width: 767px) {
+	.ru-ui .mark { left: 14px; top: 14px; }
+	.ru-ui .mark p { display: none; }
+	.ru-ui .topright { right: 14px; top: 10px; gap: 0; }
+	.ru-ui .reads .r { display: none; }
+	.ru-ui .main .hidebtn .txt, .ru-ui .main .hidebtn kbd { display: none; }
+	.ru-ui .main .hidebtn { width: 32px; padding: 0; justify-content: center; }
+	.ru-ui .main .hidebtn[data-a="hide"] { display: none; }
+	.ru-ui .keys, .ru-ui .spin, .ru-ui .snd { display: none; }
+	.ru-ui .dock { left: auto; right: 14px; bottom: auto; top: 10px; }
+	.ru-ui:not(.is-hidden) .dock { right: 54px; }
+	.ru-ui .ctlbtn kbd { display: none; }
+	.ru-ui .views { top: 54px; bottom: auto; flex-direction: column; }
+	.ru-ui .vrow { gap: 6px; }
+	.ru-ui .vrow .ctlbtn { padding: 0 11px; }
+	.ru-ui .sheet { display: flex; flex-direction: column; position: absolute; left: 0; right: 0; bottom: 0; height: min(430px, 62%); background: rgba(10, 11, 12, .82); border-top: 1px solid var(--hair); padding: 10px 14px 0; pointer-events: auto; overflow: hidden; }
+	.ru-ui .grab { display: block; flex: none; width: 36px; height: 3px; border-radius: 2px; background: var(--ink3); margin: 0 auto 14px; }
+	.ru-ui .sheet .panel { position: static; width: auto; background: none; border: 0; backdrop-filter: none; -webkit-backdrop-filter: none; }
+	.ru-ui .sheet .card { padding: 0; flex: none; }
+	.ru-ui .sheet .card h2 { font-size: 24px; line-height: 28px; }
+	.ru-ui .sheet .card p.d { margin-top: 10px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+	.ru-ui .sheet .grid { gap: 12px 14px; margin-top: 16px; padding-top: 14px; }
+	.ru-ui .sheet .grid .g3, .ru-ui .sheet .grid .g4, .ru-ui .sheet .moons { display: none; }
+	.ru-ui .sheet .acts { margin-top: 18px; flex-wrap: nowrap; }
+	.ru-ui .sheet .acts .btn { flex: 1; justify-content: center; padding: 0 8px; }
+	.ru-ui .sheet .acts .live { display: none; }
+	.ru-ui .btn .long, .ru-ui .btn kbd { display: none; }
+	.ru-ui .btn .short { display: inline; }
+	.ru-ui .sheet .list { flex: 1; min-height: 0; margin: 14px -14px 0; }
+	.ru-ui .sheet .list header, .ru-ui .sheet .list .search, .ru-ui .sheet .list .seg { margin-left: 14px; margin-right: 14px; }
+	.ru-ui .sheet .list header { padding: 0 0 8px; }
+	.ru-ui.has-sel .sheet .list header, .ru-ui.has-sel .sheet .list .search, .ru-ui.has-sel .sheet .list .seg { display: none; }
+	.ru-ui:not(.has-sel) .sheet .list { margin-top: 0; }
+	.ru-ui:not(.has-sel) .sheet .card { display: none; }
+	.ru-ui .chart .find { left: 14px; right: 14px; top: 96px; width: auto; }
+	.ru-ui .chart .reads { display: none; }
+	.ru-ui .chart .card { right: 14px; left: 14px; top: auto; bottom: 60px; width: auto; }
+	.ru-ui .legend { left: 14px; bottom: 16px; gap: 16px; font-size: 12px; }
+	.ru-ui .lostc { top: 50%; width: 92%; }
+}
+@media (prefers-reduced-motion: reduce) {
+	.ru-ui .layer { transition: none; }
+}

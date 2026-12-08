@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<link rel="icon" href="data:,">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Ramnets Universe</title>
+	<style>
+		html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+		#app { position: fixed; inset: 0; background: #000; }
+		#app canvas { display: block; outline: none; }
+		#ui-root { position: fixed; inset: 0; z-index: 10; pointer-events: none; }
+	</style>
+</head>
+<body>
+	<div id="app"></div>
+	<div id="ui-root"></div>
+	<script type="module" src="./src/main.js"></script>
+</body>
+</html>

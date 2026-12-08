@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<base href="/"><!-- the app fetches ./data and ./sky relative to the page: serve them from the root -->
+<link rel="icon" href="data:,">
+<title>app tests</title>
+<style>
+	html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+	#app { position: fixed; inset: 0; background: #000; }
+	#ui-root { position: fixed; inset: 0; z-index: 10; pointer-events: none; }
+</style>
+<script>
+// counters that must exist before any app code runs: adapters, devices, validation errors, uncaught page errors
+window.__gpu = { adapters: 0, devices: 0, errors: [], page: [] };
+window.addEventListener( 'error', ( e ) => window.__gpu.page.push( String( e.message ) ) );
+window.addEventListener( 'unhandledrejection', ( e ) => window.__gpu.page.push( 'rejection: ' + String( e.reason && e.reason.message || e.reason ) ) );
+if ( navigator.gpu ) {
+
+	const ra = navigator.gpu.requestAdapter.bind( navigator.gpu );
+	navigator.gpu.requestAdapter = async ( ...a ) => {
+
+		window.__gpu.adapters ++;
+		const ad = await ra( ...a );
+		if ( ad && ! ad.__wrapped ) {
+
+			ad.__wrapped = true;
+			const rd = ad.requestDevice.bind( ad );
+			ad.requestDevice = async ( ...b ) => {
+
+				const d = await rd( ...b );
+				window.__gpu.devices ++;
+				d.addEventListener( 'uncapturederror', ( e ) => window.__gpu.errors.push( e.error.message ) );
+				return d;
+
+			};
+
+		}
+
+		return ad;
+
+	};
+
+}
+</script>
+</head>
+<body>
+<div id="app"></div>
+<div id="ui-root"></div>
+<script type="module" src="/test/app.js"></script>
+</body>
+</html>

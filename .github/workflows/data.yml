@@ -1,0 +1,31 @@
+name: Refresh data
+
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Snapshot
+        run: node tools/snapshot.mjs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Commit if changed
+        run: |
+          if [ -n "$(git status --porcelain public/data)" ]; then
+            git config user.name ghzgod
+            git config user.email ghzgod@users.noreply.github.com
+            git add public/data
+            git commit -m "Refresh repo snapshot"
+            git push
+          fi

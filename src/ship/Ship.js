@@ -1,0 +1,234 @@
+import { Group, Mesh, Vector3, Quaternion, Matrix4, Color } from '../engine/index.js';
+import { LAYERS } from '../engine/render/SceneRenderer.js';
+import { dashMaterial, frameMaterial, quiltMaterial, marsMaterial, lampMaterial as cockpitLampMaterial, glassMaterial as cockpitGlassMaterial } from '../cockpit/CockpitMaterials.js';
+import { buildShipGeometry, RCS_THRUSTERS, POD_X, EXIT_Z, THROAT_Z, THROAT_R } from './ShipGeometry.js';
+import {
+	hullMaterial, goldMaterial, radiatorMaterial, glassMaterial, metalMaterial, nozzleMaterial, lampMaterial, plumeMaterial, exhaustMaterial, throatMaterial,
+	installSpaceLighting,
+} from './ShipMaterials.js';
+
+// World scale: the craft is modelled in metres (18.4 m long) and drawn under a Group scaled by 1/300, so
+// one world unit (one black hole mass M) is 300 m of ship and the hull is about 0.061 units long.
+export const SHIP_SCALE = 1 / 300;
+
+const Z = new Vector3( 0, 0, 1 );
+const _q = new Quaternion();
+const _v = new Vector3();
+
+// The survey craft: meshes, materials and the animation of plumes, RCS puffs and running lights.
+// Plain fields drive it from outside (the flight model owns them): `position`, `quaternion`,
+// `velocity`, `throttle`. update( dt, { throttle, rcs } ) animates; rcs = ( x pitch, y yaw, z roll )
+// torque command in -1..1, each thruster fires when its torque lines up with the command.
+export class Ship {
+
+	constructor( { blackbody } ) {
+
+		installSpaceLighting();
+		this.group = new Group();
+		this.group.name = 'ship';
+		this.group.scale.setScalar( SHIP_SCALE );
+		this.position = this.group.position; // world units
+		this.quaternion = this.group.quaternion;
+		this.velocity = new Vector3(); // world units / s
+		this.throttle = 0; // 0 .. 1
+		this.time = 0;
+
+		const geo = this.geometry = buildShipGeometry();
+		this.cockpitEye = geo.cockpitEye; // ship space, metres
+		const mat = this.materials = {
+			hull: hullMaterial(), gold: goldMaterial(), radiators: radiatorMaterial(), glass: glassMaterial(),
+			metal: metalMaterial(), nozzle: nozzleMaterial(),
+			port: lampMaterial( 'port light', new Color().setRGB( 0, 0, 0 ) ),
+			starboard: lampMaterial( 'starboard light', new Color().setRGB( 0, 0, 0 ) ),
+			strobe: lampMaterial( 'strobe', new Color().setRGB( 0, 0, 0 ) ),
+		};
+
+		this.parts = {};
+		const solid = ( key, geometry, material ) => {
+
+			const m = new Mesh( geometry, material );
+			m.castShadow = key !== 'lights';
+			m.name = 'ship ' + key;
+			this.group.add( m );
+			this.parts[ key ] = m;
+			return m;
+
+		};
+
+		solid( 'hull', geo.hull, mat.hull );
+		solid( 'glass', geo.glass, mat.glass );
+		solid( 'gold', geo.gold, mat.gold );
+		solid( 'radiators', geo.radiators, mat.radiators );
+		solid( 'metal', geo.metal, mat.metal );
+		solid( 'nozzle', geo.nozzle, mat.nozzle );
+
+		// cockpit interior: merged per material, drawn only from the pilot's seat (userData.interior). The engine's
+		// shadow cascades are sized for the craft, so none of it casts or receives shadow maps.
+		const ck = geo.cockpit;
+		this.cockpitQuads = ck.quads; // screen quads and Mars, ship space
+		const cmat = this.cockpitMaterials = {
+			frame: frameMaterial(), wall: quiltMaterial(), dash: dashMaterial(), mars: marsMaterial(), lamps: cockpitLampMaterial(), glass: cockpitGlassMaterial(),
+		};
+		for ( const k of [ 'wall', 'frame', 'dash', 'mars', 'lamps', 'glass' ] ) {
+
+			const m = this.addInterior( 'cockpit_' + k, new Mesh( ck[ k ], cmat[ k ] ) );
+			if ( k === 'glass' ) m.layers.set( LAYERS.TRANSPARENT );
+
+		}
+
+		solid( 'lights', geo.lights.port, mat.port );
+		solid( 'lights2', geo.lights.starboard, mat.starboard ).castShadow = false;
+		solid( 'lights3', geo.lights.strobe, mat.strobe ).castShadow = false;
+
+		// engine exhaust per bell: a throat glow disc inside the bell plus three nested violet-blue sheaths
+		// (widths in metres at the nozzle exit, lengths as a fraction of the full length, brightness)
+		this.plumeLayers = [
+			{ mat: exhaustMaterial( 'exhaust outer', { ef: 4.5, sharp: 1.6 } ), width: 1.1, lenF: 0.55, seed: 0, power: 0.022 },
+			{ mat: exhaustMaterial( 'exhaust mid', { ef: 6, sharp: 1.3 } ), width: 0.7, lenF: 0.8, seed: 3.1, power: 0.05 },
+			{ mat: exhaustMaterial( 'exhaust core', { ef: 7.4, sharp: 1.0, diamonds: 1.2 } ), width: 0.36, lenF: 1.0, seed: 7.7, power: 0.14 },
+		];
+		this.throatMat = throatMaterial();
+		this.plumes = [];
+		this.throats = [];
+		for ( const side of [ - 1, 1 ] ) {
+
+			const th = new Mesh( geo.throat, this.throatMat );
+			th.position.set( side * POD_X, - 0.02, THROAT_Z );
+			th.scale.setScalar( THROAT_R );
+			th.layers.set( LAYERS.TRANSPARENT );
+			th.frustumCulled = false;
+			this.group.add( th );
+			this.throats.push( th );
+
+			for ( const L of this.plumeLayers ) {
+
+				const m = new Mesh( geo.exhaust, L.mat );
+				m.position.set( side * POD_X, - 0.02, EXIT_Z - 0.1 );
+				m.layers.set( LAYERS.TRANSPARENT );
+				m.frustumCulled = false;
+				m.visible = false;
+				m.userData.layer = L;
+				this.group.add( m );
+				this.plumes.push( m );
+
+			}
+
+		}
+
+		// RCS puffs: a small additive cone per thruster, pointing along the exhaust
+		this.puffMat = plumeMaterial( 'rcs puff', blackbody, { falloff: 1.2, sharp: 1.0, power: 7, temp: 10000 } );
+		this.puffs = RCS_THRUSTERS.map( ( t ) => {
+
+			const m = new Mesh( geo.plume, this.puffMat );
+			m.position.copy( t.pos );
+			m.quaternion.setFromUnitVectors( Z, t.dir );
+			m.layers.set( LAYERS.TRANSPARENT );
+			m.frustumCulled = false;
+			m.visible = false;
+			this.group.add( m );
+			return { mesh: m, level: 0, thruster: t };
+
+		} );
+
+		this.view = 'external';
+		this.group.quaternion.set( 0, 0, 0, 1 );
+
+	}
+
+	// an interior mesh ( cockpit shell, screens, lettering ): drawn only from the pilot's seat, never culled, no shadow map
+	addInterior( key, mesh ) {
+
+		mesh.name = 'ship ' + key;
+		mesh.userData.interior = true;
+		mesh.castShadow = false;
+		mesh.frustumCulled = false;
+		mesh.visible = this.view === 'cockpit';
+		this.group.add( mesh );
+		this.parts[ key ] = mesh;
+		return mesh;
+
+	}
+
+	// the whole craft, or (cockpit) only the interior
+	setView( view ) {
+
+		this.view = view;
+		const inside = view === 'cockpit';
+		for ( const k in this.parts ) this.parts[ k ].visible = inside === !! this.parts[ k ].userData.interior;
+		for ( const m of this.plumes ) m.userData.hidden = inside;
+		for ( const m of this.throats ) m.userData.hidden = inside;
+		for ( const p of this.puffs ) p.mesh.userData.hidden = inside;
+
+	}
+
+	// point the nose at a world position (keeps the current up as close to +Y as possible)
+	lookAt( target ) {
+
+		_q.setFromRotationMatrix( new Matrix4().lookAt( this.position, target, _v.set( 0, 1, 0 ) ) );
+		this.quaternion.copy( _q );
+
+	}
+
+	update( dt, { throttle = this.throttle, rcs = null } = {} ) {
+
+		this.time += dt;
+		this.throttle = Math.min( 1, Math.max( 0, throttle ) );
+		const th = this.throttle;
+		const t = this.time;
+
+		// ---- exhaust: length and brightness follow the throttle; at idle only the throat glow and a short wisp remain
+		const flick = 1 + 0.08 * Math.sin( t * 61 ) + 0.06 * Math.sin( t * 97 + 1.3 ) + 0.05 * Math.sin( t * 143 + 0.4 );
+		const full = 36; // metres, about two ship lengths
+		const len = ( 2.2 + ( full - 2.2 ) * Math.pow( th, 1.1 ) ) * ( 0.97 + 0.03 * Math.sin( t * 37 ) );
+		const bright = 0.12 + 0.88 * Math.pow( th, 0.8 );
+		for ( let i = 0; i < this.plumes.length; i ++ ) {
+
+			const m = this.plumes[ i ], L = m.userData.layer;
+			m.visible = ! m.userData.hidden;
+			const r = L.width * ( 0.8 + 0.2 * th );
+			m.scale.set( r, r, len * L.lenF );
+			const u = L.mat.uniforms;
+			u.power.value = L.power * bright;
+			u.len.value = m.scale.z;
+			u.seed.value = L.seed + ( i & 1 ) * 1.7;
+			u.flick.value = flick;
+
+		}
+
+		this.throatMat.uniforms.power.value = 0.9 + 0.7 * th;
+		for ( const m of this.throats ) m.visible = ! m.userData.hidden;
+
+		this.materials.nozzle.uniforms.heat.value += ( th - this.materials.nozzle.uniforms.heat.value ) * Math.min( 1, dt * 1.5 );
+
+		// ---- RCS puffs
+		for ( const p of this.puffs ) {
+
+			let want = 0;
+			if ( rcs ) {
+
+				const T = p.thruster.torque;
+				const along = ( T.x * rcs.x + T.y * rcs.y + T.z * rcs.z ) / ( T.length() + 1e-6 );
+				want = along > 0.35 ? Math.min( 1, along ) : 0;
+
+			}
+
+			p.level = Math.max( want, p.level - dt * 7 );
+			const lv = p.level;
+			p.mesh.visible = lv > 0.04 && ! p.mesh.userData.hidden;
+			p.mesh.scale.set( 0.07 + 0.06 * lv, 0.07 + 0.06 * lv, 0.25 + 0.9 * lv );
+			this.puffMat.uniforms.len.value = 0.5;
+			this.puffMat.uniforms.flick.value = 0.7 + 0.5 * lv;
+
+		}
+
+		// ---- running lights: red port, green starboard (tiny, short blinks, alternating), white strobe blinking twice every 2 s
+		const bp = ( t % 1.4 ) < 0.22 ? 1 : 0.05, bs = ( ( t + 0.7 ) % 1.4 ) < 0.22 ? 1 : 0.05;
+		const ph = t % 2;
+		const strobe = ( ph < 0.07 || ( ph > 0.27 && ph < 0.34 ) ) ? 1 : 0;
+		this.materials.port.emissive.setRGB( 14 * bp, 0.2 * bp, 0.07 * bp );
+		this.materials.starboard.emissive.setRGB( 0.1 * bs, 11 * bs, 1.4 * bs );
+		this.materials.strobe.emissive.setRGB( 60 * strobe + 0.05, 60 * strobe + 0.05, 60 * strobe + 0.06 );
+
+	}
+
+}

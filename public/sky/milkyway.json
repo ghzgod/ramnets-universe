@@ -1,0 +1,14 @@
+{
+	"face": 512,
+	"gutter": 1,
+	"cell": 514,
+	"atlas": [
+		1542,
+		1028
+	],
+	"layout": "3x2, +X -X +Y / -Y +Z -Z",
+	"frame": "world, y up; equatorial J2000 ( X, Z, -Y )",
+	"encoding": "v = clamp( ( log2( L ) - lo ) / ( hi - lo ), 0, 1 )",
+	"lo": -9.539680480957031,
+	"hi": -0.3098572790622711
+}

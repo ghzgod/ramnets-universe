@@ -1,0 +1,108 @@
+// Ship review shots: one browser session, several views of the craft (src/ship) saved as /tmp/ramnets_ship_*.png.
+//   node test/ship-shots.mjs [name ...]     names from VIEWS below (default: all)
+import { createServer } from 'vite';
+import { chromium } from 'playwright';
+import { fileURLToPath } from 'node:url';
+import { dirname, resolve } from 'node:path';
+
+const root = resolve( dirname( fileURLToPath( import.meta.url ) ), '..' );
+const W = 1280, H = 720;
+// mode, ship = [ x, y, z, yawDeg, pitchDeg, rollDeg ], cam = [ x, y, z ] looking at the craft (explore), throttle, rcs, vel
+const S = [ 0, 4, 40 ];
+const at = ( dx, dy, dz ) => [ S[ 0 ] + dx, S[ 1 ] + dy, S[ 2 ] + dz ];
+const VIEWS = {
+	chase_idle: { mode: 'chase', throttle: 0 },
+	chase_full: { mode: 'chase', throttle: 1 },
+	cockpit: { mode: 'cockpit', throttle: 0.3 },
+	// the same framings with the craft turned away from the hole: the trace is cheap there, so the ship pass stands out in PERF runs
+	chase_idle_away: { mode: 'chase', ship: [ ...S, 180, 0, 0 ], throttle: 0 },
+	chase_full_away: { mode: 'chase', ship: [ ...S, 180, 0, 0 ], throttle: 1 },
+	cockpit_away: { mode: 'cockpit', ship: [ ...S, 180, 0, 0 ], throttle: 0.3 },
+	orbit_side: { mode: 'explore', ship: [ ...S, 90, 0, 0 ], cam: at( - 0.03, 0.025, - 0.035 ), throttle: 0.5 },
+	orbit_lit_front: { mode: 'explore', ship: [ ...S, 90, 0, 0 ], cam: at( - 0.06, 0.03, - 0.06 ), throttle: 0 },
+	orbit_dark_side: { mode: 'explore', ship: [ ...S, 90, 0, 0 ], cam: at( 0.03, 0.03, 0.05 ), throttle: 0 },
+	shadow_test: { mode: 'explore', ship: [ 0, 26, 30, 90, 0, 0 ], cam: [ 0.0, 26.04, 29.93 ], throttle: 0 },
+	gold_close: { mode: 'explore', ship: [ ...S, 90, 0, 0 ], cam: at( - 0.012, 0.012, - 0.015 ), throttle: 0 },
+	orbit_belly: { mode: 'explore', ship: [ ...S, 90, 0, 0 ], cam: at( - 0.03, - 0.045, - 0.05 ), throttle: 0 },
+	aft_full: { mode: 'explore', ship: [ ...S, 0, 0, 0 ], cam: at( 0.02, 0.012, 0.06 ), throttle: 1 },
+	rcs_yaw: { mode: 'explore', ship: [ ...S, 90, 0, 0 ], cam: at( - 0.025, 0.02, - 0.03 ), throttle: 0, rcs: [ 0, 1, 0 ] },
+	motion: { mode: 'explore', ship: [ S[ 0 ] + 0.04, S[ 1 ], S[ 2 ], 90, 0, 0 ], cam: at( - 0.0, 0.02, - 0.1 ), throttle: 1, vel: [ - 0.03, 0, 0 ] },
+};
+
+const names = process.argv.slice( 2 );
+const server = await createServer( { root, logLevel: 'error', server: { host: '127.0.0.1', port: 5211, strictPort: true } } );
+await server.listen();
+const browser = await chromium.launch( { channel: 'chrome', headless: true, args: [ '--enable-unsafe-webgpu' ] } );
+try {
+
+	const page = await browser.newPage( { viewport: { width: W, height: H } } );
+	page.on( 'console', ( m ) => { if ( m.type() === 'error' || m.type() === 'warning' ) console.log( `[page ${ m.type() }] ${ m.text() }` ); } );
+	page.on( 'response', ( r ) => { if ( r.status() >= 400 ) console.log( `[http ${ r.status() }] ${ r.url() }` ); } );
+	page.on( 'pageerror', ( e ) => console.log( `[page exception] ${ e.message }` ) );
+	await page.goto( 'http://127.0.0.1:5211/?scale=1' );
+	await page.waitForFunction( () => window.__app && window.__app.engine.frame > 90, null, { timeout: 60000 } );
+	for ( const [ name, v ] of Object.entries( VIEWS ) ) {
+
+		if ( names.length && ! names.includes( name ) ) continue;
+		await page.evaluate( ( v ) => {
+
+			const a = __app, s = a.ship, E = a.fly.camera.rotation.constructor, V = s.position.constructor;
+			s.velocity.set( 0, 0, 0 );
+			s.position.set( ...( v.ship || [ 0, 4, 40 ] ).slice( 0, 3 ) );
+			if ( v.ship ) s.quaternion.setFromEuler( new E( v.ship[ 4 ] * Math.PI / 180, v.ship[ 3 ] * Math.PI / 180, v.ship[ 5 ] * Math.PI / 180, 'YXZ' ) );
+			else s.lookAt( new V( 0, 0, 0 ) );
+			a.setMode( v.mode );
+			if ( v.cam ) {
+
+				const c = a.fly.camera.position;
+				c.set( ...v.cam );
+				const d = [ s.position.x - c.x, s.position.y - c.y, s.position.z - c.z ], l = Math.hypot( ...d );
+				a.fly.yaw = Math.atan2( - d[ 0 ], - d[ 2 ] );
+				a.fly.pitch = Math.asin( d[ 1 ] / l );
+				a.fly.velocity.set( 0, 0, 0 );
+				a.fly.apply();
+
+			}
+
+			a.shipControl.forced = { throttle: v.throttle, rcs: v.rcs || null };
+			if ( v.vel ) s.velocity.set( ...v.vel );
+			// ship modes run the flight model (the craft falls and thrusts): restart it at the start point, then freeze it so the shot is
+			// taken where the view says. The explore views keep the pinned pose.
+			const F = a.flight;
+			F.update = F.__update ??= F.update;
+			if ( v.mode !== 'explore' ) { F.respawn(); F.update = () => {}; a.ship.position.set( F.positionOut[ 0 ], F.positionOut[ 1 ], F.positionOut[ 2 ] ); }
+			clearInterval( window.__pin );
+			if ( v.mode === 'explore' && ! v.vel ) { const P = s.position.clone(); window.__pin = setInterval( () => { s.position.copy( P ); s.velocity.set( 0, 0, 0 ); }, 4 ); }
+
+		}, v );
+		await page.waitForTimeout( 1800 );
+		if ( process.env.PERF ) {
+
+			// GPU ms of the whole frame (smoothed): the ship pass as is, without shadows, without plumes, without the ship.
+			// Use the *_away views for the ship's own cost (no hole in view, cheap trace).
+			const gpu = async ( setup ) => { await page.evaluate( setup ); await page.waitForTimeout( 3500 ); return page.evaluate( () => +__app.gpuMs.toFixed( 2 ) ); };
+			await page.evaluate( () => { const r = __app.shipRenderer; window.__pf = { shadow: r.shadows.render.bind( r.shadows ) }; } );
+			await page.evaluate( () => { window.__pf.reset = () => { const r = __app.shipRenderer; r.enabled = true; r.shadows.render = window.__pf.shadow; for ( const m of __app.ship.plumes ) m.userData.hidden = __app.ship.view === 'cockpit'; }; } );
+			const res = {};
+			res.all = await gpu( () => __pf.reset() );
+			res.noShadow = await gpu( () => { __pf.reset(); __app.shipRenderer.shadows.render = () => {}; } );
+			res.noPlumes = await gpu( () => { __pf.reset(); for ( const m of __app.ship.plumes ) m.userData.hidden = true; } );
+			res.noShip = await gpu( () => { __pf.reset(); __app.shipRenderer.enabled = false; } );
+			await page.evaluate( () => __pf.reset() );
+			res.shipCost = +( res.all - res.noShip ).toFixed( 2 );
+			console.log( 'perf', name, JSON.stringify( res ) );
+
+		}
+
+		const out = `/tmp/ramnets_ship_${ name }.png`;
+		await page.screenshot( { path: out } );
+		console.log( 'saved', out, await page.evaluate( () => JSON.stringify( { frame: __app.engine.frame, scale: __app.renderScale, pos: __app.ship.position.toArray().map( ( x ) => +x.toFixed( 3 ) ) } ) ) );
+
+	}
+
+} finally {
+
+	await browser.close();
+	await server.close();
+
+}

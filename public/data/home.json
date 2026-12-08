@@ -1,0 +1,836 @@
+{
+	"built": "2026-12-08T01:47:54.705Z",
+	"account": {
+		"login": "Ramnet-Lab",
+		"name": "R-lab",
+		"avatar": "https://avatars.githubusercontent.com/u/5345292?v=4",
+		"bio": null,
+		"followers": 7,
+		"following": 17,
+		"publicRepos": 30,
+		"url": "https://github.com/Ramnet-Lab"
+	},
+	"repos": [
+		{
+			"name": "ramnet-lab.github.io",
+			"full": "Ramnet-Lab/ramnet-lab.github.io",
+			"url": "https://github.com/Ramnet-Lab/ramnet-lab.github.io",
+			"homepage": null,
+			"description": "Portfolio: projects orbiting a black hole",
+			"language": "HTML",
+			"languages": [
+				"HTML",
+				"Python",
+				"Shell"
+			],
+			"topics": [],
+			"stars": 0,
+			"forks": 0,
+			"watchers": 0,
+			"size": 6831,
+			"fork": false,
+			"parent": null,
+			"created": "2026-12-05T17:34:47Z",
+			"updated": "2026-12-08T01:14:30Z",
+			"pushed": "2026-12-08T01:32:34Z",
+			"defaultBranch": "main",
+			"branches": [
+				"main"
+			],
+			"readme": "Ramnet Lab Orbits My project portfolio as a black hole simulation. Each planet is a project, and its moons are the repo's branches. Live: Drag empty space to pan, scroll to zoom, double-click empty space to orbit the camera. Drag a planet or ship to throw it; double-click one to lock it into orbit. The science deck below the sim zooms the system map to any project. New public repos and branches are picked up from the GitHub API on page load. Star Trek sound effects courtesy of TrekCore.com. Ships are fan homages; their designs and sounds belong to their owners. Orbital graph A wormhole near"
+		},
+		{
+			"name": "quest-hud",
+			"full": "Ramnet-Lab/quest-hud",
+			"url": "https://github.com/Ramnet-Lab/quest-hud",
+			"homepage": null,
+			"description": "Mixed-reality tactical HUD for Meta Quest 3 (C++/OpenXR): TAK/CoT spotting, drone and radar feeds",
+			"language": "C++",
+			"languages": [
+				"C++",
+				"Python",
+				"Kotlin"
+			],
+			"topics": [],
+			"stars": 0,
+			"forks": 0,
+			"watchers": 0,
+			"size": 260,
+			"fork": false,
+			"parent": null,
+			"created": "2026-12-07T20:50:59Z",
+			"updated": "2026-12-07T20:51:10Z",
+			"pushed": "2026-12-07T21:06:02Z",
+			"defaultBranch": "main",
+			"branches": [
+				"main"
+			],
+			"readme": "Quest HUD Heads-up display for Meta Quest 3 in C++ (OpenXR + Vulkan + Dear ImGui). Developed against Meta XR Simulator on macOS; the Quest (Android) build comes later. Run While it runs, type commands on stdin: | Command | Effect | |---|---| | list | apps and where they are | | open [pip\\|main] | open an app (default pip) | | close [ ] | close an app, or the top one | | swap | exchange main and picture-in-picture | | menu | toggle the app selector | | hide | panic hide / unhide everything | | moving on\\|off\\|auto | force the walking state (testing) | | app ... | app command, e.g. app notes add"
+		},
+		{
+			"name": "ghostwriter",
+			"full": "Ramnet-Lab/ghostwriter",
+			"url": "https://github.com/Ramnet-Lab/ghostwriter",
+			"homepage": null,
+			"description": "Ghostwriter is a local, private, feature-rich speech-to-text app for macOS, Windows and Linux. Hold a shortcut, speak, and your words are typed into any app. Your voice never leaves your computer. Includes Ghost Edit cleanup, a custom dictionary, searchable history and file transcription.",
+			"language": null,
+			"languages": [
+				"C++",
+				"C",
+				"Rust"
+			],
+			"topics": [],
+			"stars": 0,
+			"forks": 0,
+			"watchers": 0,
+			"size": 20993,
+			"fork": true,
+			"parent": "ghzgod/ghostwriter",
+			"created": "2026-12-07T21:31:47Z",
+			"updated": "2026-12-07T21:31:47Z",
+			"pushed": "2026-12-07T19:32:11Z",
+			"defaultBranch": "main",
+			"branches": [
+				"main"
+			],
+			"readme": "Ghostwriter Ghostwriter is a desktop speech-to-text app for Windows, macOS and Linux. Press a shortcut, speak, and the transcription is pasted into whatever app has focus. Speech recognition runs locally on your machine. Screenshots The Ghost Bar shows your words as you speak. Models: pick a speech model and download it once. Dictionary: teach Ghostwriter your names and terms, with a priority for each. Ghost Edit: drops filler words and applies your corrections. History: every dictation, ready to copy, replay or star. How it works 1. Press a configurable global shortcut (push-to-talk or"
+		},
+		{
+			"name": "vLLMForge",
+			"full": "Ramnet-Lab/vLLMForge",
+			"url": "https://github.com/Ramnet-Lab/vLLMForge",
+			"homepage": null,
+			"description": "Orchestrate, tune and ablate LLMs across one machine or a cluster: vLLM serving, HuggingFace pulls, Unsloth QLoRA and Heretic abliteration under one memory budget.",
+			"language": "Python",
+			"languages": [
+				"Python",
+				"JavaScript",
+				"Shell"
+			],
+			"topics": [],
+			"stars": 0,
+			"forks": 0,
+			"watchers": 0,
+			"size": 2421,
+			"fork": false,
+			"parent": null,
+			"created": "2026-08-23T07:15:30Z",
+			"updated": "2026-08-25T04:59:48Z",
+			"pushed": "2026-11-30T05:00:35Z",
+			"defaultBranch": "main",
+			"branches": [
+				"feat/llamacpp-engine",
+				"fix/gemma4-training-compat",
+				"main"
+			],
+			"readme": "vLLMForge A single web UI for running large language models on one machine, or on a small cluster of them. It was built on a DGX Spark and one assumption is still tied to that hardware: the memory guard treats GPU memory as host memory, which is true on a unified-memory part and false on a discrete GPU (see Requirements). Everything else, paths, ports, images, network interfaces, is detected or configurable. It unifies four things that are otherwise four sets of shell scripts: Serving. Define, launch and watch vLLM or llama.cpp servers as containers, with a parameter form generated from the"
+		},
+		{
+			"name": "network-status",
+			"full": "Ramnet-Lab/network-status",
+			"url": "https://github.com/Ramnet-Lab/network-status",
+			"homepage": null,
+			"description": null,
+			"language": "Python",
+			"languages": [
+				"Python",
+				"HTML",
+				"Shell"
+			],
+			"topics": [],
+			"stars": 0,
+			"forks": 0,
+			"watchers": 0,
+			"size": 137,
+			"fork": false,
+			"parent": null,
+			"created": "2026-11-23T13:42:41Z",
+			"updated": "2026-11-23T21:20:03Z",
+			"pushed": "2026-11-23T22:54:25Z",
+			"defaultBranch": "main",
+			"branches": [
+				"main"
+			],
+			"readme": "Network Status Live up/down + packet-loss + radio-battery dashboard for the AMP5 LAN. Pings every device once a second and reads Wave Relay radio battery over the radios' own read-only management WebSocket. Served at http:// :8766. The monitor must run on a machine that is ON the monitored LAN. It reaches the devices itself (ICMP ping + radio WebSocket). A browser, local or remote, only views the result; it never does the checks. So where you run this decides whether checks work; where you view it does not. Quick install Files | File | Purpose | |------|---------| | monitor.py | the server:"
+		},
+		{
+			"name": "rust-anything",
+			"full": "Ramnet-Lab/rust-anything",
+			"url": "https://github.com/Ramnet-Lab/rust-anything",
+			"homepage": "https://www.npmjs.com/package/rust-anything",
+			"description": "Rewrite your whole app in Rust, one piece at a time, checked against the original's recorded behavior at every step. CLIs, HTTP servers and libraries in TypeScript, Python, C, Go, Ruby and Java.",
+			"language": null,
+			"languages": [
+				"Rust",
+				"JavaScript",
+				"Shell"
+			],
+			"topics": [],
+			"stars": 0,
+			"forks": 0,
+			"watchers": 0,
+			"size": 10266,
+			"fork": true,
+			"parent": "erkamyaman/rust-anything",
+			"created": "2026-11-19T23:47:28Z",
+			"updated": "2026-11-19T23:47:28Z",
+			"pushed": "2026-11-19T23:14:21Z",
+			"defaultBranch": "main",
+			"branches": [
+				"main"
+			],
+			"readme": "rust-anything Rewrite your app in Rust, and prove it still behaves the same. New in 2.0: Prettier, ported to Rust . 19x faster · 15,837 of 17,224 recorded runs fully in Rust · every run byte-identical Quick start · Languages · Real-world ports · How it works · Whole apps · FAQ Made in Türkiye 🇹🇷 by erKam Yaman · MIT · ❤️ Sponsor me Sponsored by CodeRabbit English · Türkçe · Українська · 简体中文 · 繁體中文 · Deutsch · Français · Русский · 日本語 · 한국어 · Azərbaycanca · Oʻzbekcha · Қазақша · Кыргызча · Türkmençe · Татарча · ئۇيغۇرچە · Português · Tiếng Việt Record record runs the original on generated"
+		},
+		{
+			"name": "rea",
+			"full": "Ramnet-Lab/rea",
+			"url": "https://github.com/Ramnet-Lab/rea",
+			"homepage": "https://rea.tools",
+			"description": "Reverse engineer anything with agents, from app behavior down to native binaries.",
+			"language": null,
+			"languages": [
+				"TypeScript",
+				"JavaScript",
+				"Python"
+			],
+			"topics": [],
+			"stars": 0,
+			"forks": 0,
+			"watchers": 0,
+			"size": 192432,
+			"fork": true,
+			"parent": "morluto/rea",
+			"created": "2026-11-19T04:09:30Z",
+			"updated": "2026-11-19T04:09:30Z",
+			"pushed": "2026-11-19T04:05:00Z",
+			"defaultBranch": "main",
+			"branches": [
+				"main"
+			],
+			"readme": "English · 简体中文 · 繁體中文 · 日本語 · 한국어 · Türkçe · Русский · Tiếng Việt · ไทย · Deutsch · Español · Français · Українська · Polski · Português (Brasil) · العربية · فارسی · Bahasa Indonesia · Italiano · Ελληνικά · മലയാളം · Roman Urdu · Română · Български REA: Reverse Engineer Anything One MCP for reverse engineering across binaries, applications, and runtime behavior. See a feature you like. Understand how it works, down to the binary level. Website · Guides · Showcases Quick start · How REA works · What you can analyze · Showcases · Build RL environments · FAQ · Documentation npx rea-agents setup"
+		},
+		{
+			"name": "craft-anything",
+			"full": "Ramnet-Lab/craft-anything",
+			"url": "https://github.com/Ramnet-Lab/craft-anything",
+			"homepage": null,
+			"description": "Craft Anything: understand how any software works, and craft your own.",
+			"language": null,
+			"languages": [
+				"Rust",
+				"Shell",
+				"Java"
+			],
+			"topics": [],
+			"stars": 0,
+			"forks": 0,
+			"watchers": 0,
+			"size": 20483,
+			"fork": true,
+			"parent": "storytold/craft-anything",
+			"created": "2026-11-19T04:08:30Z",
+			"updated": "2026-11-19T04:08:30Z",
+			"pushed": "2026-11-19T02:46:30Z",
+			"defaultBranch": "main",
+			"branches": [
+				"main"
+			],
+			"readme": "Craft Anything English · 日本語 · 简体中文 · 繁體中文 · 한국어 · Español · Français · Tiếng Việt · Português · ไทย · Türkçe See how any website, app or game works, then have AI build your own version; an open-source, clean-room engine in pure Rust. Point it at a target, say what you want, and it studies the original with real inspection tools, has a coding agent build a new project, checks the result against the original and refines it. Download Craft Anything · ArtCraft · All Crafting Apps A website project: each check says how alike the build is, you approve anything outside the rules, and the plan shows"
+		},
+		{
+			"name": "ARTEX",
+			"full": "Ramnet-Lab/ARTEX",
+			"url": "https://github.com/Ramnet-Lab/ARTEX",
+			"homepage": null,
+			"description": "ARTEX - AI autonomous penetration testing system (English translation; upstream: Autumn-27/ARTEX, AGPL-3.0)",
+			"language": null,
+			"languages": [
+				"Go",
+				"TypeScript",
+				"Python"
+			],
+			"topics": [],
+			"stars": 0,
+			"forks": 0,
+			"watchers": 0,
+			"size": 14493,
+			"fork": true,
+			"parent": "BaaRai/ARTEX",
+			"created": "2026-11-19T04:07:27Z",
+			"updated": "2026-11-19T04:07:27Z",
+			"pushed": "2026-11-18T21:43:54Z",
+			"defaultBranch": "main",
+			"branches": [
+				"main"
+			],
+			"readme": "ARTEX Autonomous penetration testing that keeps its receipts. (upstream: Autumn-27/ARTEX, AGPL-3.0) Self-hosted multi-agent offensive security. A planner explores, workers run real tools, and every finding stays bound to the assets and HTTP traffic that prove it. Quick start · Screenshots · How it works · Install · Configuration · Security ARTEX is a self-hosted, LLM-driven penetration testing platform. It is not a chat wrapper around a scanner: a planner splits a goal into intents, workers execute them with real tools, and the results are written back into two linked graphs: one for what you"
+		},
+		{
+			"name": "PrivateI",
+			"full": "Ramnet-Lab/PrivateI",
+			"url": "https://github.com/Ramnet-Lab/PrivateI",
+			"homepage": null,
+			"description": null,
+			"language": "Python",
+			"languages": [
+				"Python",
+				"HTML",
+				"JavaScript"
+			],
+			"topics": [],
+			"stars": 0,
+			"forks": 0,
+			"watchers": 0,
+			"size": 1529,
+			"fork": false,
+			"parent": null,
+			"created": "2026-09-04T23:53:06Z",
+			"updated": "2026-09-21T17:59:09Z",
+			"pushed": "2026-09-21T17:59:05Z",
+			"defaultBranch": "main",
+			"branches": [
+				"main"
+			],
+			"readme": "PrivateI Upload documents, they get read and processed, and the people, places, and events in them appear as a graph you can click through. Everything runs on this Mac. After the models are pulled, nothing leaves it. What it does 1. You drop in PDFs, Word files, or images. 2. Each page is read, from the PDF's own text layer where there is one, by OCR where the page is clean printed text, and by a vision model where it is handwriting or a poor scan. 3. A text model turns each page into statements: who did what, where, when. 4. Those statements become a graph, with the exact quote and page"
+		},
+		{
+			"name": "unraid-docker-page-speedup",
+			"full": "Ramnet-Lab/unraid-docker-page-speedup",
+			"url": "https://github.com/Ramnet-Lab/unraid-docker-page-speedup",
+			"homepage": null,
+			"description": "Speeds up the Unraid Docker page and cuts its CPU/GPU load on servers with many containers, with a settings page to tune both. Fully reversible; uninstalling restores stock files.",
+			"language": null,
+			"languages": [
+				"Shell",
+				"Python"
+			],
+			"topics": [],
+			"stars": 0,
+			"forks": 0,
+			"watchers": 0,
+			"size": 63,
+			"fork": true,
+			"parent": "ghzgod/unraid-docker-page-speedup",
+			"created": "2026-08-29T18:11:13Z",
+			"updated": "2026-08-29T18:11:13Z",
+			"pushed": "2026-08-29T19:19:45Z",
+			"defaultBranch": "main",
+			"branches": [
+				"feat/container-search-box",
+				"main"
+			],
+			"readme": "Unraid Docker Page Speedup An Unraid plugin that makes the Docker page load dramatically faster and reduces its CPU/GPU load on systems with many containers, with a settings page to tune both. Two optimizations 1. Page-load speedup (template caching) Every time the Docker page renders, Unraid's DockerClient.php calls getTemplateValue() about nine times per container (WebUI, MyIP, Shell, Registry, Support, Project, DonateLink, ReadMe, icon). Each call re-parses every container-template XML on the USB flash from scratch, with no caching, so the work is O(containers × 9 fields × templates). On a"
+		},
+		{
+			"name": "unraid-modern-appstore",
+			"full": "Ramnet-Lab/unraid-modern-appstore",
+			"url": "https://github.com/Ramnet-Lab/unraid-modern-appstore",
+			"homepage": null,
+			"description": "Unraid Modern App Store: a modern front-end for the Community Applications page with a card grid, GitHub star counts, trending and full-catalog sorting. Never modifies Community Applications.",
+			"language": "PHP",
+			"languages": [
+				"PHP",
+				"JavaScript",
+				"CSS"
+			],
+			"topics": [],
+			"stars": 0,
+			"forks": 0,
+			"watchers": 0,
+			"size": 1341,
+			"fork": true,
+			"parent": "ghzgod/unraid-modern-appstore",
+			"created": "2026-08-23T04:00:13Z",
+			"updated": "2026-08-25T04:05:32Z",
+			"pushed": "2026-08-25T04:04:31Z",
+			"defaultBranch": "main",
+			"branches": [
+				"fix/search-row-behind-menu-narrow",
+				"main"
+			],
+			"readme": "Unraid Modern App Store A modern front-end for the Unraid Apps page. It replaces Community Applications' grid with a responsive card layout and adds the sorting CA cannot do on its own: GitHub stars, trending (stars gained today / this week / this month / this year / all time), Unraid downloads, newest to the App Store, or name. It never modifies Community Applications. Everything is layered on top and scoped to this plugin's own markup, so switching the view off, or uninstalling, returns the Apps page to stock. Requirements Unraid 6.12 or newer with the Community Applications plugin"
+		},
+		{
+			"name": "KCX",
+			"full": "Ramnet-Lab/KCX",
+			"url": "https://github.com/Ramnet-Lab/KCX",
+			"homepage": null,
+			"description": "Player-driven commodities exchange for Star Citizen, market terminal + player order board. Unofficial fan project.",
+			"language": "TypeScript",
+			"languages": [
+				"TypeScript",
+				"JavaScript",
+				"Shell"
+			],
+			"topics": [],
+			"stars": 0,
+			"forks": 0,
+			"watchers": 0,
+			"size": 887,
+			"fork": false,
+			"parent": null,
+			"created": "2026-08-04T05:29:57Z",
+			"updated": "2026-08-09T03:04:38Z",
+			"pushed": "2026-08-09T03:04:32Z",
+			"defaultBranch": "main",
+			"branches": [
+				"feat/contract-bidding",
+				"feat/service-contracts",
+				"main"
+			],
+			"readme": "KCX, Kestrel Commodities Exchange Player-driven commodities exchange for Star Citizen: a market-data terminal (per-terminal NPC prices, charts) fused with a player order board (buy/sell listings settled in-game, dual confirmation, reputation). Free, non-commercial fan project. Alongside the commodity market there is a bazaar for everything that isn't bulk cargo, ships, components, crafted goods, sold at a fixed price or by open ascending auction, and settled the same bilateral way. It never feeds the commodity price; see docs/bazaar.md. This is an unofficial Star Citizen fan site, not"
+		},
+		{
+			"name": "claim-jumper",
+			"full": "Ramnet-Lab/claim-jumper",
+			"url": "https://github.com/Ramnet-Lab/claim-jumper",
+			"homepage": null,
+			"description": "Nevada gold & mineral prospecting map, geology, geophysics, Sentinel-2 alteration, BLM claims/land status, USGS MRDS, TWI wetness. MapLibre + Flask, single Docker container, no API keys.",
+			"language": "TypeScript",
+			"languages": [
+				"TypeScript",
+				"Python",
+				"CSS"
+			],
+			"topics": [],
+			"stars": 0,
+			"forks": 0,
+			"watchers": 0,
+			"size": 108,
+			"fork": false,
+			"parent": null,
+			"created": "2026-06-21T04:19:22Z",
+			"updated": "2026-06-28T19:52:02Z",
+			"pushed": "2026-06-28T19:51:59Z",
+			"defaultBranch": "main",
+			"branches": [
+				"main"
+			],
+			"readme": "⛏️ Claim Jumper A Nevada gold &amp; mineral prospecting map, an integrated, browser-based field tool that stacks geology, geophysics, satellite alteration, terrain analysis, land ownership, and mining-claim data so you can find non-obvious targets and the open ground to chase them on. Built entirely on free, public data with no API keys. Open-source map engine (MapLibre GL JS), a small Python/Flask backend for the on-demand geospatial computes, and it all ships as one Docker container. ⚠️ Advisory tool, not legal authority. Always confirm land status, claims, and access with the BLM / Forest"
+		},
+		{
+			"name": "ArcTan",
+			"full": "Ramnet-Lab/ArcTan",
+			"url": "https://github.com/Ramnet-Lab/ArcTan",
+			"homepage": null,
+			"description": "Terrain horizon analysis tool",
+			"language": "JavaScript",
+			"languages": [
+				"JavaScript",
+				"Python",
+				"HTML"
+			],
+			"topics": [],
+			"stars": 0,
+			"forks": 0,
+			"watchers": 0,
+			"size": 951,
+			"fork": false,
+			"parent": null,
+			"created": "2026-02-21T06:50:29Z",
+			"updated": "2026-12-05T18:35:07Z",
+			"pushed": "2026-02-26T19:23:46Z",
+			"defaultBranch": "horizon-only-terrain-strip",
+			"branches": [
+				"horizon-only-terrain-strip"
+			],
+			"readme": "ArcTan (Terrain Horizon Splat) ArcTan now focuses on one workflow: Pick a POI. Compute terrain-driven horizon splat around that POI. Hover the horizon line to read bearing, horizon angle, peak distance, and peak elevation. Quick Start 1. Create and activate a Python virtual environment. 2. Install dependencies: 3. Run the app: 4. Open locally (or http:// :8000 from another device). API Endpoints POST /api/v1/horizon-splat - compute terrain horizon splat from observer POI. POST /api/v1/terrain-profile - profile terrain/elevation line between POI and selected target. GET /api/v1/health - health"
+		},
+		{
+			"name": "elkcert",
+			"full": "Ramnet-Lab/elkcert",
+			"url": "https://github.com/Ramnet-Lab/elkcert",
+			"homepage": null,
+			"description": null,
+			"language": "Python",
+			"languages": [
+				"Python"
+			],
+			"topics": [],
+			"stars": 0,
+			"forks": 0,
+			"watchers": 0,
+			"size": 73,
+			"fork": false,
+			"parent": null,
+			"created": "2026-01-31T08:51:07Z",
+			"updated": "2026-02-03T20:42:02Z",
+			"pushed": "2026-02-03T20:41:55Z",
+			"defaultBranch": "main",
+			"branches": [
+				"main"
+			],
+			"readme": null
+		},
+		{
+			"name": "bookbot",
+			"full": "Ramnet-Lab/bookbot",
+			"url": "https://github.com/Ramnet-Lab/bookbot",
+			"homepage": null,
+			"description": null,
+			"language": "Python",
+			"languages": [
+				"Python"
+			],
+			"topics": [],
+			"stars": 0,
+			"forks": 0,
+			"watchers": 0,
+			"size": 6,
+			"fork": false,
+			"parent": null,
+			"created": "2025-11-14T23:30:36Z",
+			"updated": "2025-11-16T03:53:19Z",
+			"pushed": "2025-11-16T03:53:16Z",
+			"defaultBranch": "main",
+			"branches": [
+				"main"
+			],
+			"readme": "bookbot BookBot is my first Boot.dev project!"
+		},
+		{
+			"name": "RooGPT",
+			"full": "Ramnet-Lab/RooGPT",
+			"url": "https://github.com/Ramnet-Lab/RooGPT",
+			"homepage": null,
+			"description": "Access OpenAI models programmatically through your ChatGPT subscription.",
+			"language": null,
+			"languages": [
+				"Python",
+				"Shell",
+				"Ruby"
+			],
+			"topics": [],
+			"stars": 0,
+			"forks": 0,
+			"watchers": 0,
+			"size": 198,
+			"fork": true,
+			"parent": "RayBytes/ChatMock",
+			"created": "2025-10-03T19:24:58Z",
+			"updated": "2025-10-03T19:24:58Z",
+			"pushed": "2025-10-02T07:31:18Z",
+			"defaultBranch": "main",
+			"branches": [
+				"main"
+			],
+			"readme": "ChatMock OpenAI & Ollama compatible API powered by your ChatGPT plan. Use your ChatGPT Plus/Pro account to call OpenAI models from code or alternate chat UIs. What It Does ChatMock runs a local server that creates an OpenAI/Ollama compatible API, and requests are then fulfilled using your authenticated ChatGPT login with the oauth client of Codex, OpenAI's coding CLI tool. This allows you to use GPT-5, GPT-5-Codex, and other models right through your OpenAI account, without requiring an api key. You are then able to use it in other chat apps or other coding tools. This does require a paid"
+		},
+		{
+			"name": "devdocs",
+			"full": "Ramnet-Lab/devdocs",
+			"url": "https://github.com/Ramnet-Lab/devdocs",
+			"homepage": "https://devdocs.io",
+			"description": "API Documentation Browser",
+			"language": null,
+			"languages": [
+				"Ruby",
+				"JavaScript",
+				"SCSS"
+			],
+			"topics": [],
+			"stars": 0,
+			"forks": 0,
+			"watchers": 0,
+			"size": 32259,
+			"fork": true,
+			"parent": "freeCodeCamp/devdocs",
+			"created": "2025-09-25T22:28:15Z",
+			"updated": "2025-09-25T22:28:15Z",
+			"pushed": "2025-09-25T20:05:14Z",
+			"defaultBranch": "main",
+			"branches": [
+				"main"
+			],
+			"readme": "DevDocs, API Documentation Browser DevDocs combines multiple developer documentations in a clean and organized web UI with instant search, offline support, mobile version, dark theme, keyboard shortcuts, and more. DevDocs was created by Thibaut Courouble and is operated by freeCodeCamp. We are currently searching for maintainers Please reach out to the community on Discord if you would like to join the team! Keep track of development news: Join the devdocs chat room on Discord Watch the repository on GitHub Follow @DevDocs on Twitter Table of Contents: Quick Start · Vision · App · Scraper ·"
+		},
+		{
+			"name": "Prometheus",
+			"full": "Ramnet-Lab/Prometheus",
+			"url": "https://github.com/Ramnet-Lab/Prometheus",
+			"homepage": null,
+			"description": "Beta release of Archon OS - the knowledge and task management backbone for AI coding assistants.",
+			"language": "Python",
+			"languages": [
+				"Python",
+				"TypeScript",
+				"PLpgSQL"
+			],
+			"topics": [],
+			"stars": 0,
+			"forks": 0,
+			"watchers": 0,
+			"size": 3643,
+			"fork": true,
+			"parent": "coleam00/Archon",
+			"created": "2025-08-15T00:58:21Z",
+			"updated": "2025-09-10T01:48:43Z",
+			"pushed": "2025-09-10T01:48:27Z",
+			"defaultBranch": "main",
+			"branches": [
+				"main"
+			],
+			"readme": "Power up your AI coding assistants with your own custom knowledge base and task management as an MCP server Quick Start • Upgrading • What's Included • Architecture • Troubleshooting 🎯 What is Archon? Archon is currently in beta! Expect things to not work 100%, and please feel free to share any feedback and contribute with fixes/new features! Thank you to everyone for all the excitement we have for Archon already, as well as the bug reports, PRs, and discussions. It's a lot for our small team to get through but we're committed to addressing everything and making Archon into the best tool it"
+		},
+		{
+			"name": "suricata-setup",
+			"full": "Ramnet-Lab/suricata-setup",
+			"url": "https://github.com/Ramnet-Lab/suricata-setup",
+			"homepage": null,
+			"description": null,
+			"language": "Python",
+			"languages": [
+				"Python",
+				"Shell"
+			],
+			"topics": [],
+			"stars": 0,
+			"forks": 0,
+			"watchers": 0,
+			"size": 10,
+			"fork": false,
+			"parent": null,
+			"created": "2025-09-05T03:34:51Z",
+			"updated": "2025-09-05T03:49:14Z",
+			"pushed": "2025-09-05T03:49:10Z",
+			"defaultBranch": "main",
+			"branches": [
+				"main"
+			],
+			"readme": "Suricata Interactive Setup Tool This project provides a modular, interactive command-line utility for configuring and managing Suricata on Ubuntu systems. It simplifies Suricata setup, ensures safe configuration updates, and validates changes before restarting the service. Features Interactive setup via prompts (choose interface, IDS/IPS mode, log directory, ruleset) Automatic backup of /etc/suricata/suricata.yaml before changes Ensures Suricata YAML headers (%YAML 1.1 + ---) are preserved Config validation with suricata -T before restarting service Safe service restart only on valid configs"
+		},
+		{
+			"name": "semantic-router",
+			"full": "Ramnet-Lab/semantic-router",
+			"url": "https://github.com/Ramnet-Lab/semantic-router",
+			"homepage": "https://www.aurelio.ai/semantic-router",
+			"description": "Superfast AI decision making and intelligent processing of multi-modal data.",
+			"language": null,
+			"languages": [
+				"Python",
+				"Makefile",
+				"JavaScript"
+			],
+			"topics": [],
+			"stars": 0,
+			"forks": 0,
+			"watchers": 0,
+			"size": 113750,
+			"fork": true,
+			"parent": "aurelio-labs/semantic-router",
+			"created": "2025-08-14T03:45:02Z",
+			"updated": "2025-08-14T03:45:02Z",
+			"pushed": "2025-08-12T06:29:33Z",
+			"defaultBranch": "main",
+			"branches": [
+				"main"
+			],
+			"readme": "Semantic Router is a superfast decision-making layer for your LLMs and agents. Rather than waiting for slow LLM generations to make tool-use decisions, we use the magic of semantic vector space to make those decisions, routing our requests using semantic meaning. Read the Docs Quickstart To get started with semantic-router we install it like so: ❗️ If wanting to use a fully local version of semantic router you can use HuggingFaceEncoder and LlamaCppLLM (pip install -qU \"semantic-router[local]\", see here). To use the HybridRouteLayer you must pip install -qU \"semantic-router[hybrid]\". We begin"
+		},
+		{
+			"name": "UltronVoice",
+			"full": "Ramnet-Lab/UltronVoice",
+			"url": "https://github.com/Ramnet-Lab/UltronVoice",
+			"homepage": "https://resemble-ai.github.io/chatterbox_demopage/",
+			"description": "SoTA open-source TTS",
+			"language": null,
+			"languages": [
+				"Python"
+			],
+			"topics": [],
+			"stars": 0,
+			"forks": 0,
+			"watchers": 0,
+			"size": 45,
+			"fork": true,
+			"parent": "resemble-ai/chatterbox",
+			"created": "2025-06-06T04:29:59Z",
+			"updated": "2025-06-06T04:29:59Z",
+			"pushed": "2025-06-04T13:54:02Z",
+			"defaultBranch": "master",
+			"branches": [
+				"master"
+			],
+			"readme": "Chatterbox TTS Made with ♥️ by We're excited to introduce Chatterbox, Resemble AI's first production-grade open source TTS model. Licensed under MIT, Chatterbox has been benchmarked against leading closed-source systems like ElevenLabs, and is consistently preferred in side-by-side evaluations. Whether you're working on memes, videos, games, or AI agents, Chatterbox brings your content to life. It's also the first open source TTS model to support emotion exaggeration control, a powerful feature that makes your voices stand out. Try it now on our Hugging Face Gradio app. If you like the model"
+		},
+		{
+			"name": "PCAP_HELL",
+			"full": "Ramnet-Lab/PCAP_HELL",
+			"url": "https://github.com/Ramnet-Lab/PCAP_HELL",
+			"homepage": null,
+			"description": "Repository for PCAP_HELL",
+			"language": "Python",
+			"languages": [
+				"Python"
+			],
+			"topics": [],
+			"stars": 2,
+			"forks": 0,
+			"watchers": 2,
+			"size": 2440,
+			"fork": false,
+			"parent": null,
+			"created": "2025-05-22T03:51:15Z",
+			"updated": "2025-06-09T05:27:31Z",
+			"pushed": "2025-06-03T04:41:26Z",
+			"defaultBranch": "main",
+			"branches": [
+				"main"
+			],
+			"readme": "Note: This pipeline is specifically designed for environments where installing standard Elastic ingestion tools such as Filebeat or Logstash is impractical or impossible. It provides an alternative solution for ingesting .pcap data into Elasticsearch when those tools cannot be used. PCAP-to-Elasticsearch Pipeline Purpose This project implements a robust, event-driven, and concurrent pipeline for processing .pcap files and ingesting their contents into Elasticsearch. The system is designed for reliability, modularity, and efficient disk usage, with all configuration loaded from a .env file."
+		},
+		{
+			"name": "web-ui",
+			"full": "Ramnet-Lab/web-ui",
+			"url": "https://github.com/Ramnet-Lab/web-ui",
+			"homepage": null,
+			"description": "🖥️ Run AI Agent in your browser.",
+			"language": null,
+			"languages": [
+				"Python",
+				"Dockerfile"
+			],
+			"topics": [],
+			"stars": 0,
+			"forks": 0,
+			"watchers": 0,
+			"size": 19233,
+			"fork": true,
+			"parent": "browser-use/web-ui",
+			"created": "2025-05-26T21:57:37Z",
+			"updated": "2025-05-26T21:57:37Z",
+			"pushed": "2025-05-21T13:42:35Z",
+			"defaultBranch": "main",
+			"branches": [
+				"main"
+			],
+			"readme": "This project builds upon the foundation of the browser-use, which is designed to make websites accessible for AI agents. We would like to officially thank WarmShao for his contribution to this project. WebUI: is built on Gradio and supports most of browser-use functionalities. This UI is designed to be user-friendly and enables easy interaction with the browser agent. Expanded LLM Support: We've integrated support for various Large Language Models (LLMs), including: Google, OpenAI, Azure OpenAI, Anthropic, DeepSeek, Ollama etc. And we plan to add support for even more models in the future."
+		},
+		{
+			"name": "data-science-agent",
+			"full": "Ramnet-Lab/data-science-agent",
+			"url": "https://github.com/Ramnet-Lab/data-science-agent",
+			"homepage": null,
+			"description": "A data science agent that uses LangChain and OpenAI to generate and execute data analysis code",
+			"language": "Python",
+			"languages": [
+				"Python",
+				"Jupyter Notebook",
+				"Shell"
+			],
+			"topics": [],
+			"stars": 1,
+			"forks": 0,
+			"watchers": 1,
+			"size": 9487,
+			"fork": false,
+			"parent": null,
+			"created": "2025-03-25T23:44:29Z",
+			"updated": "2025-05-22T05:19:12Z",
+			"pushed": "2025-03-25T23:47:13Z",
+			"defaultBranch": "main",
+			"branches": [
+				"main",
+				"restructure"
+			],
+			"readme": "Data Science Agent This project converts a Jupyter notebook-based data science agent into a Python application with a Streamlit interface. The agent uses LangChain and OpenAI to generate and execute data analysis code. Features Upload CSV or Excel files for analysis Configure analysis objectives and hardware specifications Generate optimized Python code for data analysis Run in Docker with automatic container management Configure maximum iterations for analysis Focus on data analysis results without code explanations Execute the generated code and display results Visualize data with"
+		},
+		{
+			"name": "Elastic_DS",
+			"full": "Ramnet-Lab/Elastic_DS",
+			"url": "https://github.com/Ramnet-Lab/Elastic_DS",
+			"homepage": null,
+			"description": "Elastic Data Science toolkit for knowledge graph modeling and semantic search",
+			"language": "Jupyter Notebook",
+			"languages": [
+				"Jupyter Notebook",
+				"Python"
+			],
+			"topics": [],
+			"stars": 0,
+			"forks": 0,
+			"watchers": 0,
+			"size": 15282,
+			"fork": false,
+			"parent": null,
+			"created": "2025-03-19T20:22:39Z",
+			"updated": "2025-03-24T22:32:46Z",
+			"pushed": "2025-03-24T22:32:43Z",
+			"defaultBranch": "main",
+			"branches": [
+				"main"
+			],
+			"readme": "Elastic Data Science Pipeline A comprehensive security log analysis solution that transforms raw security data into actionable intelligence through data acquisition, processing, knowledge graph modeling, and semantic search capabilities. Executive Summary The Elastic Data Science Pipeline empowers security teams to quickly identify patterns, detect anomalies, and respond to threats more effectively. By integrating multiple data sources and advanced analysis techniques, this tool provides a unified approach to security log analysis. Key Benefits: Unified Analysis: Consolidates multiple security"
+		},
+		{
+			"name": "My_MCP_svrs",
+			"full": "Ramnet-Lab/My_MCP_svrs",
+			"url": "https://github.com/Ramnet-Lab/My_MCP_svrs",
+			"homepage": null,
+			"description": "Repository containing MCP servers",
+			"language": null,
+			"languages": [],
+			"topics": [],
+			"stars": 0,
+			"forks": 0,
+			"watchers": 0,
+			"size": 0,
+			"fork": false,
+			"parent": null,
+			"created": "2025-03-19T21:55:33Z",
+			"updated": "2025-03-19T21:55:33Z",
+			"pushed": "2025-03-19T21:55:33Z",
+			"defaultBranch": "main",
+			"branches": [],
+			"readme": null
+		},
+		{
+			"name": "Capstan-Drive",
+			"full": "Ramnet-Lab/Capstan-Drive",
+			"url": "https://github.com/Ramnet-Lab/Capstan-Drive",
+			"homepage": "https://www.aaedmusa.com/projects/capstandrive",
+			"description": "Robotic actuator test stand utilizing a Capstan Drive reducer",
+			"language": null,
+			"languages": [],
+			"topics": [],
+			"stars": 0,
+			"forks": 0,
+			"watchers": 0,
+			"size": 16164,
+			"fork": true,
+			"parent": "aaedmusa/Capstan-Drive",
+			"created": "2025-03-21T06:16:55Z",
+			"updated": "2025-03-21T06:16:55Z",
+			"pushed": "2024-06-14T21:23:14Z",
+			"defaultBranch": "main",
+			"branches": [
+				"main"
+			],
+			"readme": "Capstan-Drive A Capstan Drive is a cheap rope-driven speed reducer that has low backlash, low inertia, low noise, and high torque transparency. When it comes to building robots a Capstan Drive can be quite beneficial. This test stand has the following features: -3D printed in PLA -Weighs 852g -120° rotation -8.55:1 reduction (quasi-direct drive) -Helical pattern on both drums for guided unraveling -Lead screw to tension the rope -ODrive S1 FOC Controller -Eagle Power 90KV BLDC Motor"
+		},
+		{
+			"name": "OpenQDD-V1",
+			"full": "Ramnet-Lab/OpenQDD-V1",
+			"url": "https://github.com/Ramnet-Lab/OpenQDD-V1",
+			"homepage": "https://www.aaedmusa.com/projects/openqdd",
+			"description": "Open source 3D printed Robotic Actuator",
+			"language": null,
+			"languages": [],
+			"topics": [],
+			"stars": 1,
+			"forks": 0,
+			"watchers": 1,
+			"size": 13577,
+			"fork": true,
+			"parent": "aaedmusa/OpenQDD-V1",
+			"created": "2025-03-21T05:43:35Z",
+			"updated": "2025-03-21T05:43:46Z",
+			"pushed": "2023-06-23T07:49:24Z",
+			"defaultBranch": "main",
+			"branches": [
+				"main"
+			],
+			"readme": "OpenQDD V1 OpenQDD is a 3D-printed open-source robotic actuator that I designed to be a powerful, easy-to-build, and relatively inexpensive solution for creating dynamic robots. Robots like Spot, Atlas, and the MIT mini cheetah easily impress the eye with their agility, speed, and overall ability to mimic natural motion. With OpenQDD, creating high-performing actuators at an affordable price is possible."
+		}
+	]
+}

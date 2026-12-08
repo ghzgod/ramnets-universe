@@ -1,0 +1,500 @@
+import './ui.css';
+import { icon, esc } from './icons.js';
+import { GalaxyChart } from './GalaxyChart.js';
+import { formatDate, formatClock } from './format.js';
+
+const THEME_KEY = 'ru-theme';
+
+export { formatDate, formatClock };
+
+export class UI {
+
+	constructor( { root, home, galaxy, callbacks = {} } ) {
+
+		this.root = root;
+		this.home = home;
+		this.galaxy = galaxy;
+		this.cb = callbacks;
+		this.repos = home.repos || [];
+		this.byName = new Map( this.repos.map( ( r ) => [ r.name, r ] ) );
+		this.mode = 'explore';
+		this._hidden = false;
+		this.selected = null;
+		this.segment = 'orig';
+		this.query = '';
+		this.spin = 0.94;
+		this._last = {};
+		this.musicOn = true; // the lo-fi theme starts on the first key or pointer press
+		this.track = 'main';
+		this.view = 'explore';
+		this.login = 'Ramnet-Lab';
+		this._lostTimer = 0;
+
+		const el = this.el = document.createElement( 'div' );
+		el.className = 'ru-ui';
+		el.dataset.mode = 'explore';
+		const nOrig = this.repos.filter( ( r ) => ! r.fork ).length;
+		const nFork = this.repos.length - nOrig;
+		el.innerHTML = `
+<div class="layer">
+ <div class="main">
+  <div class="mark"><h1>Ramnets Universe</h1><p data-mark>The public work of Ramnet-Lab, in orbit around a spinning black hole.</p></div>
+  <div class="views" data-views>
+   <div class="vrow" role="group" aria-label="View">
+    <button type="button" class="ctlbtn" data-view="cockpit" aria-pressed="false">Cockpit<kbd>1</kbd></button>
+    <button type="button" class="ctlbtn" data-view="chase" aria-pressed="false">Chase<kbd>2</kbd></button>
+    <button type="button" class="ctlbtn" data-view="explore" aria-pressed="true">Explore<kbd>3</kbd></button>
+    <button type="button" class="ctlbtn" data-a="home" hidden>Home<kbd>0</kbd></button>
+   </div>
+   <p class="verr" data-verr role="alert" hidden></p>
+  </div>
+  <div class="topright">
+   <div class="reads">
+    <div class="r"><span class="lbl">Distance</span><span class="val"><span data-r="dist">0.0</span><small>M</small></span></div>
+    <div class="r"><span class="lbl">Clock rate</span><span class="val" data-r="clock">1.000</span></div>
+    <div class="r"><span class="lbl">Bodies</span><span class="val" data-bodies>${ this.repos.length }</span></div>
+   </div>
+   <div class="tools">
+    <button type="button" class="hidebtn icon" data-a="theme"></button>
+    <button type="button" class="hidebtn" data-a="hide" aria-label="Hide interface">${ icon( 'eyeoff' ) }<span class="txt">Hide interface</span><kbd>H</kbd></button>
+   </div>
+  </div>
+  <div class="sheet">
+   <div class="grab"></div>
+   <aside class="panel card" hidden data-card></aside>
+   <aside class="panel list">
+    <header><span class="lbl" data-listlbl>Bodies in orbit</span><span data-count>${ this.repos.length }</span></header>
+    <label class="search">${ icon( 'search' ) }<input type="text" data-search placeholder="Find a project" aria-label="Find a project" autocomplete="off" spellcheck="false"></label>
+    <div class="seg"><button type="button" class="on" data-seg="orig">Original <span data-n="orig">${ nOrig }</span></button><button type="button" data-seg="fork">Forks <span data-n="fork">${ nFork }</span></button></div>
+    <div class="rows" data-rows></div>
+   </aside>
+  </div>
+  <aside class="panel snd" data-snd>
+   <div class="srow"><span class="lbl">Music</span><button type="button" class="tog" data-a="music" aria-pressed="true">On</button></div>
+   <div class="tracks" role="group" aria-label="Track">
+    <button type="button" data-track="main" aria-pressed="true">Lo-fi main theme</button>
+    <button type="button" data-track="alt1" aria-pressed="false">Lo-fi Interstellar</button>
+    <button type="button" data-track="alt2" aria-pressed="false">Stay</button>
+   </div>
+   <div class="srow vol"><span class="lbl">Volume</span><div class="track"><input type="range" min="0" max="1" step="0.01" value="0.6" data-vol aria-label="Volume"></div></div>
+   <p class="note" data-msnote hidden>Music could not load. Ambience still plays.</p>
+  </aside>
+  <div class="keys"><span><kbd>WASD</kbd>Fly</span><span><kbd>Drag</kbd>Look</span><span><kbd>C</kbd>Board the ship</span><span><kbd>G</kbd>Galaxy chart</span></div>
+  <div class="spin"><div class="top"><span class="lbl">Black hole spin</span><span class="val" data-spinval>a 0.94</span></div>
+   <div class="track"><input type="range" min="0" max="0.998" step="0.001" value="0.94" data-spin aria-label="Black hole spin"></div>
+   <div class="tk"><span>0</span><span>0.5</span><span>0.998</span></div></div>
+ </div>
+ <div class="lostscreen"><div class="lostc">
+  <h3>Past the event horizon</h3><p>Your ship clock stopped at</p><div class="clock" data-lostclock>00:00:00.00</div>
+  <div class="sub">Outside, that moment never arrives.</div>
+  <button type="button" class="btn pri" data-a="return">Return to the start orbit<kbd>Space</kbd></button>
+  <div class="sub" style="margin-top:12px" data-lostcount>Returning in 5 s</div></div></div>
+ <div class="chart" data-chart></div>
+</div>
+<div class="dock">
+ <button type="button" class="ctlbtn" data-a="controls" aria-pressed="true" aria-label="Controls">Controls<kbd>H</kbd></button>
+ <button type="button" class="ctlbtn" data-a="sound" aria-pressed="true">Sound</button>
+ <div class="sndhost" data-sndhost aria-hidden="true"></div>
+</div>`;
+		root.appendChild( el );
+
+		const q = ( s ) => el.querySelector( s );
+		this.$ = { dist: q( '[data-r=dist]' ), clock: q( '[data-r=clock]' ), card: q( '[data-card]' ), rows: q( '[data-rows]' ), search: q( '[data-search]' ),
+			count: q( '[data-count]' ), spin: q( '[data-spin]' ), spinval: q( '[data-spinval]' ), theme: q( '[data-a=theme]' ), lostclock: q( '[data-lostclock]' ),
+			lostcount: q( '[data-lostcount]' ), controls: q( '[data-a=controls]' ), sound: q( '[data-a=sound]' ), sndhost: q( '[data-sndhost]' ), music: q( '[data-a=music]' ), vol: q( '[data-vol]' ), msnote: q( '[data-msnote]' ), nOrig: q( '[data-n=orig]' ), nFork: q( '[data-n=fork]' ), home: q( '[data-a=home]' ), verr: q( '[data-verr]' ), mark: q( '[data-mark]' ), bodies: q( '[data-bodies]' ), lbl: q( '[data-listlbl]' ) };
+
+		this.chart = new GalaxyChart( {
+			el: q( '[data-chart]' ), galaxy, home,
+			callbacks: { onTravel: ( l ) => { this._toggleGalaxy( false ); if ( this.cb.onTravel ) this.cb.onTravel( l ); }, onClose: () => this._toggleGalaxy( false ) },
+		} );
+
+		// theme: the stored choice, else dark
+		let theme = null;
+		try { theme = localStorage.getItem( THEME_KEY ); } catch { /* storage blocked */ }
+		if ( theme !== 'light' && theme !== 'dark' ) theme = 'dark'; // the near-black glass is the look; light is an explicit choice
+		this._applyTheme( theme );
+
+		el.addEventListener( 'click', ( e ) => this._click( e ) );
+		this.$.search.addEventListener( 'input', () => { this.query = this.$.search.value; this._renderList(); } );
+		this.$.search.addEventListener( 'keydown', ( e ) => { if ( e.key === 'Escape' ) { this.$.search.blur(); e.stopPropagation(); } } );
+		this.$.spin.addEventListener( 'input', () => this._setSpin( parseFloat( this.$.spin.value ), true ) );
+		this._setSpin( this.spin, false );
+		this.$.vol.addEventListener( 'input', () => this._setVol( parseFloat( this.$.vol.value ), true ) );
+		this._setVol( parseFloat( this.$.vol.value ), false );
+		this._key = ( e ) => this._onKey( e );
+		window.addEventListener( 'keydown', this._key );
+		this._renderList();
+		if ( document.fonts ) document.fonts.ready.then( () => this.chart.redraw() );
+
+	}
+
+	get hidden() {
+
+		return this._hidden;
+
+	}
+
+	get theme() {
+
+		return this.el.dataset.theme;
+
+	}
+
+	destroy() {
+
+		window.removeEventListener( 'keydown', this._key );
+		clearInterval( this._lostTimer );
+		this.chart.destroy();
+		this.el.remove();
+
+	}
+
+	// ---------------------------------------------------------------- per-frame
+
+	setReadouts( { distance, clockRate } ) {
+
+		const d = distance.toFixed( 1 ), c = clockRate.toFixed( 3 );
+		if ( d !== this._last.d ) { this._last.d = d; this.$.dist.textContent = d; }
+		if ( c !== this._last.c ) { this._last.c = c; this.$.clock.textContent = c; }
+
+	}
+
+	// ---------------------------------------------------------------- selection and card
+
+	select( name, phys ) {
+
+		const repo = name ? this.byName.get( name ) : null;
+		this.selected = repo ? repo.name : null;
+		this.el.classList.toggle( 'has-sel', !! repo );
+		if ( ! repo ) {
+
+			this.$.card.hidden = true;
+			this._markRows();
+			return;
+
+		}
+
+		if ( !! repo.fork !== ( this.segment === 'fork' ) ) { this.segment = repo.fork ? 'fork' : 'orig'; this._renderList(); }
+		const p = phys || {};
+		const num = ( v, d ) => Number.isFinite( v ) ? v.toFixed( d ) : '-';
+		const pushed = formatDate( repo.pushed || repo.pushed_at );
+		const lang = repo.fork ? 'Fork' : repo.language;
+		const sub = [ lang, pushed ? `pushed ${ pushed }` : '' ].filter( Boolean ).join( ', ' );
+		const url = repo.url || repo.html_url;
+		const branches = repo.branches || [];
+		this.$.card.innerHTML = `
+<h2>${ esc( repo.name ) }</h2>
+<div class="lang">${ esc( sub ) }</div>
+<p class="d">${ esc( repo.description || 'No description on GitHub.' ) }</p>
+<div class="grid">
+ <div class="g1"><div class="lbl">Orbit radius</div><div class="val">${ num( p.orbitRadius, 1 ) }<small>M</small></div></div>
+ <div class="g2"><div class="lbl">Clock rate there</div><div class="val">${ num( p.clockRate, 3 ) }</div></div>
+ <div class="g3"><div class="lbl">Orbital speed</div><div class="val">${ num( p.orbitalSpeed, 3 ) }<small>c</small></div></div>
+ <div class="g4"><div class="lbl">Stars</div><div class="val">${ repo.stars || 0 }</div></div>
+</div>
+${ branches.length ? `<div class="moons"><span class="lbl">Branches, shown as moons</span><ul>${ branches.map( ( b ) => `<li>${ esc( b ) }</li>` ).join( '' ) }</ul></div>` : '' }
+<div class="acts">
+ <button type="button" class="btn pri" data-a="fly">${ icon( 'nav' ) }<span class="long">Fly to ${ esc( repo.name ) }</span><span class="short">Fly to</span><kbd>F</kbd></button>
+ <a class="btn" href="${ esc( url ) }" target="_blank" rel="noopener">${ icon( 'ext' ) }<span class="long">Open on GitHub</span><span class="short">GitHub</span></a>
+ ${ repo.homepage ? `<a class="btn live" href="${ esc( repo.homepage ) }" target="_blank" rel="noopener">${ icon( 'ext' ) }Open live site</a>` : '' }
+</div>`;
+		this.$.card.hidden = false;
+		this._markRows( true );
+
+	}
+
+	// ---------------------------------------------------------------- modes
+
+	setMode( mode ) {
+
+		if ( mode === this.mode ) return;
+		if ( this.mode === 'galaxy' ) this.chart.setActive( false );
+		if ( this.mode === 'lost' ) clearInterval( this._lostTimer );
+		this.mode = mode;
+		this.el.dataset.mode = mode;
+		if ( mode === 'galaxy' ) this.chart.setActive( true );
+
+	}
+
+	showLost( { shipClock } ) {
+
+		if ( this._hidden ) { this._lostReHide = true; this.setHidden( false ); } // the lost screen must be seen
+		this.$.lostclock.textContent = formatClock( shipClock );
+		this.setMode( 'lost' );
+		clearInterval( this._lostTimer );
+		let n = 5;
+		this.$.lostcount.textContent = `Returning in ${ n } s`;
+		this._lostTimer = setInterval( () => {
+
+			n --;
+			if ( n <= 0 ) { clearInterval( this._lostTimer ); this._return(); return; }
+			this.$.lostcount.textContent = `Returning in ${ n } s`;
+
+		}, 1000 );
+
+	}
+
+	_return() {
+
+		clearInterval( this._lostTimer );
+		if ( this.cb.onReturn ) this.cb.onReturn();
+		if ( this._lostReHide ) { this._lostReHide = false; this.setHidden( true ); }
+
+	}
+
+	setHidden( v ) {
+
+		v = !! v;
+		if ( v === this._hidden ) return;
+		this._hidden = v;
+		this.el.classList.toggle( 'is-hidden', v );
+		this.$.controls.setAttribute( 'aria-pressed', v ? 'false' : 'true' );
+		if ( v && document.activeElement && this.el.contains( document.activeElement ) ) document.activeElement.blur();
+		if ( this.cb.onHiddenChange ) this.cb.onHiddenChange( v );
+
+	}
+
+	_setVol( v, emit ) {
+
+		this.$.vol.parentElement.style.setProperty( '--p', ( v * 100 ).toFixed( 1 ) + '%' );
+		if ( emit && this.cb.onVolume ) this.cb.onVolume( v );
+
+	}
+
+	setMusic( on ) {
+
+		this.musicOn = !! on;
+		this.$.music.setAttribute( 'aria-pressed', on ? 'true' : 'false' );
+		this.$.music.textContent = on ? 'On' : 'Off';
+
+	}
+
+	setTrack( key ) {
+
+		this.track = key;
+		for ( const b of this.el.querySelectorAll( '[data-track]' ) ) b.setAttribute( 'aria-pressed', b.dataset.track === key ? 'true' : 'false' );
+
+	}
+
+	setMusicError( on ) {
+
+		this.$.msnote.hidden = ! on;
+
+	}
+
+	// the Sound button: ambience and music together. The audio code listens through callbacks.onSound( pressed ) and mirrors state with setSound( on ): the audio code listens through callbacks.onSound( pressed ) and mirrors state with setSound( on )
+	setSound( on ) {
+
+		this.$.sound.setAttribute( 'aria-pressed', on ? 'true' : 'false' );
+
+	}
+
+	// the view switcher: the pressed one mirrors the App's camera mode
+	setView( mode ) {
+
+		this.view = mode;
+		for ( const b of this.el.querySelectorAll( '[data-view]' ) ) b.setAttribute( 'aria-pressed', b.dataset.view === mode ? 'true' : 'false' );
+
+	}
+
+	// the Home control shows only away from the home system
+	setHomeVisible( v ) {
+
+		this.$.home.hidden = ! v;
+
+	}
+
+	// a plain error line in the Controls area ( null clears it )
+	setTravelError( msg ) {
+
+		this.$.verr.textContent = msg || '';
+		this.$.verr.hidden = ! msg;
+
+	}
+
+	// the interface follows the system the ship is in: its bodies in the list, the card's links to its repos
+	setSystem( login, repos ) {
+
+		this.login = login;
+		this.repos = repos || [];
+		this.byName = new Map( this.repos.map( ( r ) => [ r.name, r ] ) );
+		this.selected = null;
+		this.query = '';
+		this.$.search.value = '';
+		this.segment = 'orig';
+		this.$.card.hidden = true;
+		this.el.classList.remove( 'has-sel' );
+		this.$.bodies.textContent = this.repos.length;
+		this.$.mark.textContent = `The public work of ${ login }, in orbit around a spinning black hole.`;
+		this._renderList();
+
+	}
+
+	// the galaxy chart, from anywhere ( the cockpit's galaxy screen ): shows the interface for the chart and puts it back on close
+	openChart() {
+
+		if ( this.mode === 'galaxy' || this.mode === 'lost' ) return;
+		if ( this._hidden ) { this._reHide = true; this.setHidden( false ); }
+		this._toggleGalaxy( true );
+
+	}
+
+	_toggleGalaxy( open ) {
+
+		if ( open ) this._chartFrom = this.mode === 'ship' ? 'ship' : 'explore';
+		this.setMode( open ? 'galaxy' : ( this._chartFrom || 'explore' ) );
+		if ( this.cb.onGalaxyOpen ) this.cb.onGalaxyOpen( open );
+		if ( ! open && this._reHide ) { this._reHide = false; this.setHidden( true ); }
+
+	}
+
+	_applyTheme( t ) {
+
+		this.el.dataset.theme = t;
+		this.$.theme.innerHTML = icon( t === 'light' ? 'moon' : 'sun' );
+		this.$.theme.setAttribute( 'aria-label', t === 'light' ? 'Switch to dark theme' : 'Switch to light theme' );
+
+	}
+
+	setTheme( t ) {
+
+		this._applyTheme( t );
+		try { localStorage.setItem( THEME_KEY, t ); } catch { /* storage blocked */ }
+		if ( this.cb.onThemeChange ) this.cb.onThemeChange( t );
+
+	}
+
+	_setSpin( a, emit ) {
+
+		this.spin = a;
+		this.$.spin.value = a;
+		this.$.spin.parentElement.style.setProperty( '--p', ( a / 0.998 * 100 ).toFixed( 2 ) + '%' );
+		this.$.spinval.textContent = 'a ' + a.toFixed( 2 );
+		if ( emit && this.cb.onSpin ) this.cb.onSpin( a );
+
+	}
+
+	setSpinValue( a ) {
+
+		this._setSpin( a, false );
+
+	}
+
+	// ---------------------------------------------------------------- list
+
+	_matches( r ) {
+
+		const q = this.query.trim().toLowerCase();
+		if ( ! q ) return true;
+		return [ r.name, r.description, r.language, ...( r.topics || [] ) ].some( ( s ) => s && String( s ).toLowerCase().includes( q ) );
+
+	}
+
+	_visible() {
+
+		return this.repos.filter( ( r ) => !! r.fork === ( this.segment === 'fork' ) && this._matches( r ) );
+
+	}
+
+	_renderList() {
+
+		const all = this.repos.filter( ( r ) => this._matches( r ) );
+		const nf = all.filter( ( r ) => r.fork ).length;
+		this.$.nOrig.textContent = all.length - nf;
+		this.$.nFork.textContent = nf;
+		this.$.count.textContent = all.length;
+		for ( const b of this.el.querySelectorAll( '[data-seg]' ) ) b.classList.toggle( 'on', b.dataset.seg === this.segment );
+		const rows = this._visible();
+		this.$.rows.innerHTML = rows.length ? rows.map( ( r ) =>
+			`<button type="button" class="row${ r.fork ? ' fork' : '' }" data-name="${ esc( r.name ) }"><b>${ esc( r.name ) }</b><span>${ esc( r.language || '' ) }</span></button>` ).join( '' )
+			: '<div class="empty">No project matches.</div>';
+		this._markRows();
+
+	}
+
+	_markRows( scroll ) {
+
+		for ( const b of this.$.rows.querySelectorAll( '.row' ) ) {
+
+			const on = b.dataset.name === this.selected;
+			b.classList.toggle( 'sel', on );
+			if ( on ) b.setAttribute( 'aria-current', 'true' ); else b.removeAttribute( 'aria-current' );
+			if ( on && scroll ) b.scrollIntoView( { block: 'nearest' } );
+
+		}
+
+	}
+
+	_step( dir ) {
+
+		const rows = this._visible();
+		if ( ! rows.length ) return;
+		let i = rows.findIndex( ( r ) => r.name === this.selected );
+		i = i < 0 ? ( dir > 0 ? 0 : rows.length - 1 ) : Math.min( rows.length - 1, Math.max( 0, i + dir ) );
+		if ( this.cb.onSelect ) this.cb.onSelect( rows[ i ].name );
+
+	}
+
+	// ---------------------------------------------------------------- events
+
+	_click( e ) {
+
+		const t = e.target.closest( '[data-a],[data-seg],[data-track],[data-view],.row' );
+		if ( ! t ) return;
+		if ( t.dataset.view ) { if ( this.cb.onView ) this.cb.onView( t.dataset.view ); return; }
+		if ( t.classList.contains( 'row' ) ) { if ( this.cb.onSelect ) this.cb.onSelect( t.dataset.name ); return; }
+		if ( t.dataset.track ) { this.setTrack( t.dataset.track ); if ( this.cb.onTrack ) this.cb.onTrack( t.dataset.track ); return; }
+		if ( t.dataset.seg ) { this.segment = t.dataset.seg; this._renderList(); return; }
+		switch ( t.dataset.a ) {
+
+			case 'hide': this.setHidden( true ); break;
+			case 'show': this.setHidden( false ); break;
+			case 'music': { const on = this.$.music.getAttribute( 'aria-pressed' ) !== 'true'; this.setMusic( on ); if ( this.cb.onMusic ) this.cb.onMusic( on ); break; }
+			case 'controls': this.setHidden( ! this._hidden ); break;
+			case 'sound': { const on = this.$.sound.getAttribute( 'aria-pressed' ) !== 'true'; this.setSound( on ); if ( this.cb.onSound ) this.cb.onSound( on ); break; }
+			case 'theme': this.setTheme( this.theme === 'light' ? 'dark' : 'light' ); break;
+			case 'fly': if ( this.selected && this.cb.onFly ) this.cb.onFly( this.selected ); break;
+			case 'return': this._return(); break;
+			case 'home': if ( this.cb.onHome ) this.cb.onHome(); break;
+
+		}
+
+	}
+
+	_onKey( e ) {
+
+		if ( e.ctrlKey || e.metaKey || e.altKey ) return;
+		const t = e.target;
+		const tag = t && t.tagName;
+		if ( tag === 'INPUT' && t.type !== 'range' ) return;
+		if ( tag === 'TEXTAREA' || ( t && t.isContentEditable ) ) return;
+		const k = e.key;
+		const onRange = tag === 'INPUT' && t.type === 'range';
+		const onButton = tag === 'BUTTON' || tag === 'A';
+
+		if ( this.mode === 'lost' ) {
+
+			if ( k === ' ' && ! onButton ) { e.preventDefault(); this._return(); }
+			return;
+
+		}
+
+		if ( k === 'h' || k === 'H' ) { if ( ! e.repeat ) this.setHidden( ! this._hidden ); return; }
+		if ( this._hidden ) return;
+
+		if ( ( k === 'g' || k === 'G' ) && ( this.mode === 'explore' || this.mode === 'ship' || this.mode === 'galaxy' ) ) { if ( ! e.repeat ) this._toggleGalaxy( this.mode !== 'galaxy' ); return; }
+		if ( this.mode !== 'explore' ) {
+
+			if ( this.mode === 'galaxy' && k === 'Escape' ) this._toggleGalaxy( false );
+			return;
+
+		}
+
+		if ( k === 'Escape' ) { if ( this.selected ) { this.select( null ); if ( this.cb.onSelect ) this.cb.onSelect( null ); } return; }
+		if ( ( k === 'f' || k === 'F' ) && this.selected && ! e.repeat ) { if ( this.cb.onFly ) this.cb.onFly( this.selected ); return; }
+		if ( k === 'Enter' && ! onButton && this.selected ) { if ( this.cb.onFly ) this.cb.onFly( this.selected ); return; }
+		if ( ( k === 'ArrowDown' || k === 'ArrowUp' ) && ! onRange ) { e.preventDefault(); this._step( k === 'ArrowDown' ? 1 : - 1 ); }
+
+	}
+
+}

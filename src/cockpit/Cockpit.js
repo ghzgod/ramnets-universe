@@ -1,0 +1,454 @@
+import { Mesh, Vector3, Quaternion, Euler, Matrix4, BufferGeometry, Float32BufferAttribute } from '../engine/index.js';
+import { Texture } from '../engine/gpu/Texture.js';
+import { GPU } from '../engine/gpu/GPU.js';
+import { generateMipmaps } from '../engine/gpu/Mipmaps.js';
+import { createScreens } from './screens/index.js';
+import { MARS, DEG, cockpitView } from './layout.js';
+import { screenMaterial, letterMaterial } from './CockpitMaterials.js';
+import { COCKPIT_EYE } from '../ship/ShipGeometry.js';
+import { buildMarsSlab, buildMarsCue } from './CockpitBuild.js';
+
+const SCREEN_KEYS = [ 'worlds', 'nav', 'flight', 'galaxy', 'clocks', 'mars' ];
+const YAW_LIM = 100 * DEG, PITCH_MIN = - 60 * DEG, PITCH_MAX = 50 * DEG;
+const DRAG_RAD_PER_PX = 0.0034; // 0.2 degrees per pixel
+const CLICK_SLOP = 5; // px
+const UPLOAD_EVERY = 0.1; // s, per screen
+const UPLOAD_EVERY_ZOOMED = 1 / 30; // the screen being read
+const ZOOM_TIME = 1.2; // s
+const FILL = 0.85; // the zoomed screen fills this share of the view height
+
+const _v = new Vector3();
+const _e = new Euler( 0, 0, 0, 'YXZ' );
+const _m = new Matrix4();
+const _q = new Quaternion();
+const _dir = new Vector3();
+const _o = new Vector3();
+
+const ease = ( k ) => k < 0.5 ? 4 * k * k * k : 1 - Math.pow( - 2 * k + 2, 3 ) / 2;
+
+function quadGeometry( q, withColor ) {
+
+	const hw = q.w / 2, hh = q.h / 2;
+	const P = [];
+	const corner = ( sx, sy ) => _v.copy( q.center ).addScaledVector( q.right, sx * hw ).addScaledVector( q.up, sy * hh ).toArray();
+	// uv: ( 0, 0 ) is the top left, as in the canvas
+	const tl = corner( - 1, 1 ), tr = corner( 1, 1 ), br = corner( 1, - 1 ), bl = corner( - 1, - 1 );
+	P.push( ...tl, ...bl, ...br, ...tl, ...br, ...tr );
+	const g = new BufferGeometry();
+	g.setAttribute( 'position', new Float32BufferAttribute( new Float32Array( P ), 3 ) );
+	const n = [];
+	for ( let i = 0; i < 6; i ++ ) n.push( q.normal.x, q.normal.y, q.normal.z );
+	g.setAttribute( 'normal', new Float32BufferAttribute( new Float32Array( n ), 3 ) );
+	g.setAttribute( 'uv', new Float32BufferAttribute( new Float32Array( [ 0, 0, 0, 1, 1, 1, 0, 0, 1, 1, 1, 0 ] ), 2 ) );
+	if ( withColor ) g.setAttribute( 'color', new Float32BufferAttribute( new Float32Array( 18 ), 3 ) );
+	g.userData.keepUV = true;
+	return g;
+
+}
+
+// The first-person cockpit: the windshield cabin ( built by the Ship, see ShipGeometry ), six canvas screens drawn
+// by src/cockpit/screens and uploaded to GPU textures when they repaint, Mars, the head, the pointer and the zoom.
+//
+//   const cockpit = new Cockpit( { ship, camera } );  shipCamera.cockpit = cockpit;
+//   each frame ( cockpit mode ):  cockpit.update( dt )
+//   pointer:  const { action, consumed } = cockpit.pointerDown / pointerMove / pointerUp( x, y, viewW, viewH, button )
+export class Cockpit {
+
+	constructor( { ship, camera } ) {
+
+		this.ship = ship;
+		this.camera = camera;
+		this.screens = createScreens();
+		this.quads = ship.cockpitQuads;
+		this.active = false;
+
+		// head: yaw / pitch ( radians, relative to the ship ), targets and smoothed values
+		this.yawT = 0; this.pitchT = 0; this.yaw = 0; this.pitch = 0;
+		this.eye = COCKPIT_EYE.clone(); // camera position, ship space metres ( the seat, or the zoom pose )
+		this.headQuat = new Quaternion(); // camera orientation relative to the ship
+		this.seatQuat = new Quaternion();
+
+		// zoom: toward a screen along its normal, 1.2 s cubic ease
+		this.zoomName = null;
+		this.zoomDir = 0; // +1 going in, -1 going back, 0 at the seat
+		this.zoomK = 0;
+		this.zoomPos = new Vector3();
+		this.zoomQuat = new Quaternion();
+		this.aspect = 16 / 9;
+
+		this.down = null; // { x, y, moved }
+		this.hoverName = null;
+		this.cursor = 'grab';
+		this.time = 0;
+
+		// GPU textures, one per screen, created once and refreshed in place
+		this.tex = {};
+		this.meshes = {};
+		this.last = {};
+		for ( const k of SCREEN_KEYS ) {
+
+			const s = this.screens[ k ];
+			const t = this.tex[ k ] = new Texture( {
+				label: 'cockpit ' + k, width: s.canvas.width, height: s.canvas.height, format: 'rgba8unorm-srgb',
+				usage: [ 'sample', 'copyDst', 'render' ], mips: true, sampler: 'anisoClamp',
+			} );
+			t.getGPU();
+			this.last[ k ] = - 1;
+			const q = this.quads[ k ];
+			const mat = k === 'mars' ? screenMaterial( k, t, { seam: MARS.gap, width: q.w } ) : screenMaterial( k, t );
+			this.meshes[ k ] = ship.addInterior( 'cockpit_screen_' + k, new Mesh( quadGeometry( q, false ), mat ) );
+
+		}
+
+		// MARS lettering: baked once into a small canvas ( Michroma ), amber paint on the second slab
+		this._buildLettering();
+
+		this._buildMarsSlabs();
+		this._updateHead( 0 );
+
+	}
+
+	// Mars as four meshes instead of the ship's merged one, so two slabs can slide a few millimetres at idle
+	_buildMarsSlabs() {
+
+		const ship = this.ship;
+		const merged = ship.parts.cockpit_mars;
+		if ( ! merged ) { this.slabs = []; return; }
+		ship.group.remove( merged );
+		delete ship.parts.cockpit_mars;
+		this.slabs = [ 0, 1, 2, 3 ].map( ( i ) => ship.addInterior( 'cockpit_mars_' + i, new Mesh( buildMarsSlab( i ), merged.material ) ) );
+		const lamps = ship.cockpitMaterials.lamps;
+		this.cueRest = ship.addInterior( 'cockpit_mars_cue_rest', new Mesh( buildMarsCue( 0.2 ), lamps ) );
+		this.cueLit = ship.addInterior( 'cockpit_mars_cue_lit', new Mesh( buildMarsCue( 1 ), lamps ) );
+		this.idle = { next: 6 + Math.random() * 4, t: - 1, sign: 1, a: 0, b: 3 }; // seconds to the next shift, progress of the current one
+
+	}
+
+	// Mars' idle: every 8 to 12 s the two outer slabs slide against each other ( up to 4 mm, eased, out and back )
+	_marsIdle( dt ) {
+
+		const m = this.idle;
+		if ( ! m || ! this.slabs.length ) return;
+		if ( m.t < 0 ) {
+
+			m.next -= dt;
+			if ( m.next > 0 ) return;
+			m.t = 0;
+			m.sign = - m.sign;
+
+		}
+
+		m.t += dt / 2.4;
+		const k = Math.min( 1, m.t );
+		const w = Math.sin( k * Math.PI ); // 0 -> 1 -> 0
+		const e = w * w * ( 3 - 2 * w );
+		this.slabs[ m.a ].position.y = m.sign * 0.004 * e;
+		this.slabs[ m.b ].position.y = - m.sign * 0.0025 * e;
+		if ( k >= 1 ) { m.t = - 1; m.next = 8 + Math.random() * 4; this.slabs[ m.a ].position.y = 0; this.slabs[ m.b ].position.y = 0; }
+
+	}
+
+	_buildLettering() {
+
+		const w = 64, h = 512;
+		const canvas = document.createElement( 'canvas' );
+		canvas.width = w;
+		canvas.height = h;
+		const draw = () => {
+
+			const c = canvas.getContext( '2d' );
+			c.clearRect( 0, 0, w, h );
+			c.save();
+			c.translate( w / 2, h / 2 );
+			c.rotate( - Math.PI / 2 );
+			c.fillStyle = '#fff';
+			c.textAlign = 'center';
+			c.textBaseline = 'middle';
+			c.font = "400 38px 'Michroma', 'Barlow', sans-serif";
+			c.letterSpacing = '18px';
+			c.fillText( 'MARS', 9, 2 );
+			c.restore();
+
+		};
+
+		draw();
+		const t = this.letterTex = new Texture( { label: 'mars lettering', width: w, height: h, format: 'rgba8unorm', usage: [ 'sample', 'copyDst', 'render' ], mips: true, sampler: 'anisoClamp' } );
+		const up = () => {
+
+			GPU.queue.copyExternalImageToTexture( { source: canvas }, { texture: t.getGPU() }, [ w, h ] );
+			generateMipmaps( t );
+
+		};
+
+		t.getGPU();
+		this._letterUpload = () => { draw(); up(); };
+		this._letterPending = true;
+		document.fonts?.load( "400 38px 'Michroma'" ).then( () => { this._letterPending = true; } ).catch( () => {} );
+
+		// a strip on slab 2, lower half, reading upward
+		const slabX = ( 1 - 1.5 ) * MARS.pitch;
+		const c = MARS.base.clone().addScaledVector( MARS.right, slabX ).addScaledVector( MARS.normal, MARS.d / 2 + 0.0008 );
+		c.y = MARS.base.y + MARS.h * ( 1 - 0.78 );
+		const q = { center: c, right: MARS.right, up: new Vector3( 0, 1, 0 ), normal: MARS.normal, w: 0.056, h: 0.448 };
+		this.ship.addInterior( 'cockpit_lettering', new Mesh( quadGeometry( q, true ), letterMaterial( t ) ) );
+
+	}
+
+	// ---- activation ---------------------------------------------------------------------------------
+
+	setActive( on ) {
+
+		this.active = !! on;
+		if ( ! on ) {
+
+			this.zoomName = null; this.zoomDir = 0; this.zoomK = 0; this.down = null;
+			this._hover( null, 0, 0 );
+
+		} else {
+
+			for ( const k of SCREEN_KEYS ) { this.screens[ k ].dirty = true; this.last[ k ] = - 1; }
+			this._letterPending = true;
+
+		}
+
+	}
+
+	// ---- zoom ---------------------------------------------------------------------------------------
+
+	get zoomed() {
+
+		return this.zoomName !== null && this.zoomDir > 0;
+
+	}
+
+	zoomTo( name ) {
+
+		if ( ! name || ! this.quads[ name ] ) {
+
+			if ( this.zoomName !== null ) this.zoomDir = - 1;
+			return;
+
+		}
+
+		// target pose: in front of the screen along its normal, the screen filling FILL of the view height
+		// ( or of the width, whichever limits )
+		const q = this.quads[ name ];
+		const th = Math.tan( this.camera.fov * DEG / 2 );
+		const d = Math.max( q.h / FILL / ( 2 * th ), q.w / 0.92 / ( 2 * th * this.aspect ) );
+		this.zoomPos.copy( q.center ).addScaledVector( q.normal, d );
+		_m.makeBasis( q.right, q.up, q.normal );
+		this.zoomQuat.setFromRotationMatrix( _m );
+		this.zoomName = name;
+		this.zoomDir = 1;
+
+	}
+
+	escape() {
+
+		if ( this.zoomName === null || this.zoomDir < 0 ) return false;
+		this.zoomTo( null );
+		return true;
+
+	}
+
+	// ---- per frame ----------------------------------------------------------------------------------
+
+	_updateHead( dt ) {
+
+		const k = dt > 0 ? 1 - Math.exp( - dt * 12 ) : 1;
+		this.yaw += ( this.yawT - this.yaw ) * k;
+		this.pitch += ( this.pitchT - this.pitch ) * k;
+		this.seatQuat.setFromEuler( _e.set( this.pitch + cockpitView( this.aspect ).pitch, this.yaw, 0 ) );
+		const z = ease( this.zoomK );
+		this.headQuat.copy( this.seatQuat );
+		this.eye.copy( COCKPIT_EYE );
+		if ( z > 0 ) {
+
+			this.headQuat.slerp( this.zoomQuat, z );
+			this.eye.lerp( this.zoomPos, z );
+
+		}
+
+	}
+
+	update( dt ) {
+
+		if ( ! this.active ) return;
+		this.time += dt;
+		if ( this.camera.aspect ) this.aspect = this.camera.aspect;
+
+		if ( this.zoomDir !== 0 ) {
+
+			this.zoomK = Math.min( 1, Math.max( 0, this.zoomK + this.zoomDir * dt / ZOOM_TIME ) );
+			if ( this.zoomDir < 0 && this.zoomK <= 0 ) { this.zoomName = null; this.zoomDir = 0; }
+
+		}
+
+		this._updateHead( dt );
+		this._marsIdle( dt );
+		if ( this.cueLit ) {
+
+			const m = this.screens.mars, lit = m.talk > 0 && m.blink;
+			this.cueLit.visible = lit;
+			this.cueRest.visible = ! lit;
+
+		}
+
+		for ( const k of SCREEN_KEYS ) {
+
+			const s = this.screens[ k ];
+			s.update( dt );
+			const gap = k === this.zoomName ? UPLOAD_EVERY_ZOOMED : UPLOAD_EVERY;
+			if ( this.time - this.last[ k ] < gap && this.last[ k ] >= 0 ) continue;
+			if ( ! s.draw() ) continue;
+			this.last[ k ] = this.time;
+			GPU.queue.copyExternalImageToTexture( { source: s.canvas }, { texture: this.tex[ k ].getGPU() }, [ s.canvas.width, s.canvas.height ] );
+			generateMipmaps( this.tex[ k ] );
+
+		}
+
+		if ( this._letterPending ) { this._letterPending = false; this._letterUpload(); }
+
+	}
+
+	// ---- picking ------------------------------------------------------------------------------------
+
+	// ray through the pointer, ship space ( origin = the camera, direction unit )
+	_ray( x, y, w, h ) {
+
+		this.aspect = w / h;
+		const th = Math.tan( this.camera.fov * DEG / 2 );
+		_dir.set( ( x / w * 2 - 1 ) * th * this.aspect, ( 1 - y / h * 2 ) * th, - 1 ).normalize().applyQuaternion( this.headQuat );
+		_o.copy( this.eye );
+
+	}
+
+	// nearest screen under the ray, with ( u, v ) from the top left; Mars' body counts as the 'mars' screen
+	_pick( x, y, w, h ) {
+
+		this._ray( x, y, w, h );
+		let best = null, bt = 1e9;
+		for ( const k of SCREEN_KEYS ) {
+
+			const q = this.quads[ k ];
+			const dn = _dir.dot( q.normal );
+			if ( dn >= - 1e-4 ) continue;
+			const t = _v.copy( q.center ).sub( _o ).dot( q.normal ) / dn;
+			if ( t <= 0 || t >= bt ) continue;
+			_v.copy( _o ).addScaledVector( _dir, t ).sub( q.center );
+			const lx = _v.dot( q.right ), ly = _v.dot( q.up );
+			if ( Math.abs( lx ) > q.w / 2 || Math.abs( ly ) > q.h / 2 ) continue;
+			bt = t;
+			best = { name: k, u: lx / q.w + 0.5, v: 0.5 - ly / q.h, t, body: false };
+
+		}
+
+		// Mars' body: the front plane of the four slabs
+		{
+
+			const dn = _dir.dot( MARS.normal );
+			if ( dn < - 1e-4 ) {
+
+				_v.copy( MARS.base ).addScaledVector( MARS.normal, MARS.d / 2 );
+				const t = _v.sub( _o ).dot( MARS.normal ) / dn;
+				if ( t > 0 && t < bt ) {
+
+					_v.copy( _o ).addScaledVector( _dir, t ).sub( MARS.base );
+					const lx = _v.dot( MARS.right ), ly = _v.y;
+					if ( Math.abs( lx ) <= MARS.pitch * 2 && ly >= 0 && ly <= MARS.h ) best = { name: 'mars', u: - 1, v: - 1, t, body: true };
+
+				}
+
+			}
+
+		}
+
+		return best;
+
+	}
+
+	_hover( name, u, v ) {
+
+		if ( this.hoverName && this.hoverName !== name ) this.screens[ this.hoverName ].hover( - 1, - 1 );
+		this.hoverName = name;
+		if ( name ) this.screens[ name ].hover( u, v );
+
+	}
+
+	pointerDown( x, y, w, h, button = 0 ) {
+
+		if ( ! this.active || button !== 0 ) return { action: null, consumed: false };
+		this.down = { x, y, px: x, py: y, moved: 0 };
+		return { action: null, consumed: true };
+
+	}
+
+	pointerMove( x, y, w, h ) {
+
+		if ( ! this.active ) return { action: null, consumed: false, cursor: '' };
+		const d = this.down;
+		if ( d ) {
+
+			d.moved = Math.max( d.moved, Math.hypot( x - d.x, y - d.y ) );
+			if ( ! this.zoomName && d.moved >= 3 ) {
+
+				// grab the view: dragging right turns the head left, like a panorama
+				this.yawT = Math.min( YAW_LIM, Math.max( - YAW_LIM, this.yawT - ( x - d.px ) * DRAG_RAD_PER_PX ) );
+				this.pitchT = Math.min( PITCH_MAX, Math.max( PITCH_MIN, this.pitchT + ( y - d.py ) * DRAG_RAD_PER_PX ) );
+
+			}
+
+			d.px = x; d.py = y;
+			this.cursor = this.zoomName ? 'default' : 'grabbing';
+			return { action: null, consumed: true, cursor: this.cursor };
+
+		}
+
+		const hit = this._pick( x, y, w, h );
+		if ( hit && ! hit.body ) this._hover( hit.name, hit.u, hit.v ); else this._hover( null, 0, 0 );
+		this.cursor = hit ? 'pointer' : this.zoomName ? 'default' : 'grab';
+		return { action: null, consumed: true, cursor: this.cursor };
+
+	}
+
+	pointerUp( x, y, w, h, button = 0 ) {
+
+		const d = this.down;
+		this.down = null;
+		if ( ! this.active || ! d || button !== 0 ) return { action: null, consumed: !! d };
+		if ( d.moved >= CLICK_SLOP ) return { action: null, consumed: true };
+
+		const hit = this._pick( x, y, w, h );
+		if ( ! hit ) {
+
+			if ( this.zoomName ) this.zoomTo( null );
+			return { action: null, consumed: true };
+
+		}
+
+		if ( ! hit.body ) {
+
+			const action = this.screens[ hit.name ].hit( hit.u, hit.v );
+			if ( action ) return { action, consumed: true };
+
+		}
+
+		if ( this.zoomName !== hit.name || this.zoomDir < 0 ) this.zoomTo( hit.name );
+		return { action: null, consumed: true };
+
+	}
+
+	// wheel over the worlds screen scrolls it
+	wheel( x, y, dy, w, h ) {
+
+		if ( ! this.active ) return false;
+		const hit = this._pick( x, y, w, h );
+		if ( ! hit || hit.name !== 'worlds' ) return false;
+		this.screens.worlds.wheel( dy );
+		return true;
+
+	}
+
+}
+
+void _q;

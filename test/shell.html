@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<base href="/"><!-- the app fetches ./data and ./sky relative to the page: serve them from the root -->
+<link rel="icon" href="data:,">
+<title>shell test</title>
+<style>
+	html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+	#app { position: fixed; inset: 0; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="fps"></div>
+<script type="module" src="/test/shell.js"></script>
+</body>
+</html>
