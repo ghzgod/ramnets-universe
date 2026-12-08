@@ -1,5 +1,8 @@
 import * as THREE from '../engine/index.js';
 
+const RESPONSE = 4.5; // 1/s: the velocity's pull toward the keys' target
+const GESTURE_SECONDS = 1.5; // a pinch across the whole screen flies this long at WASD speed
+
 // Free-fly camera: drag (or pointer lock) to look, WASD to move, Q down / E up (Space also up), Shift = fast.
 // C is not handled here: it is reserved for switching to ship mode.
 export class FlyCamera {
@@ -17,6 +20,8 @@ export class FlyCamera {
 		this._fwd = new THREE.Vector3();
 		this._right = new THREE.Vector3();
 		this._move = new THREE.Vector3();
+		this._up = new THREE.Vector3();
+		this._g = new THREE.Vector3();
 		this._held = 0; // seconds a movement key has been held: the ease-in of the thrust
 
 	}
@@ -60,7 +65,19 @@ export class FlyCamera {
 		// a gentle ease-in on top of the exponential response: the first 0.25 s of a press ramps the thrust target in, so W accelerates smoothly
 		// instead of snapping to the first-order lerp's steepest slope; releasing the key decays at the plain rate
 		if ( move.lengthSq() > 0 ) { this._held += dt; const r = Math.min( 1, this._held / 0.25 ); move.normalize().multiplyScalar( speed * r * r * ( 3 - 2 * r ) ); } else this._held = 0;
-		this.velocity.lerp( move, 1 - Math.exp( - dt * 4.5 ) );
+		// touch: a pinch moves along the view, a two-finger drag slides. A full-screen pinch is about GESTURE_SECONDS of W. The distance is
+		// injected as a velocity impulse: the exponential response below carries exactly dist / 4.5 of it, so the motion eases like the keys
+		const dolly = inp.consumeDolly(), pan = inp.consumePan();
+		if ( dolly !== 0 || pan.x !== 0 || pan.y !== 0 ) {
+
+			const k = this.speed * GESTURE_SECONDS / Math.max( window.innerWidth, window.innerHeight, 1 );
+			this._up.crossVectors( this._right, this._fwd ).normalize();
+			this._g.set( 0, 0, 0 ).addScaledVector( this._fwd, dolly * k ).addScaledVector( this._right, - pan.x * k ).addScaledVector( this._up, pan.y * k );
+			this.velocity.addScaledVector( this._g, RESPONSE );
+
+		}
+
+		this.velocity.lerp( move, 1 - Math.exp( - dt * RESPONSE ) );
 		this.camera.position.addScaledVector( this.velocity, dt );
 
 	}

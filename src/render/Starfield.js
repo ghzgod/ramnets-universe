@@ -254,6 +254,8 @@ fn starsSample( dir: vec3f, lod: f32 ) -> vec3f {
 		const cx = cv.getContext( '2d', { willReadFrequently: true } );
 		cx.drawImage( bmp, 0, 0 );
 		const pixels = new Uint8Array( cx.getImageData( 0, 0, bmp.width, bmp.height ).data.buffer );
+		bmp.close(); // the decoded bitmap and the scratch canvas are not needed once the pixels are read
+		cv.width = cv.height = 0;
 		return { meta, pixels, stars: new Float32Array( bin ) };
 
 	}
@@ -332,6 +334,7 @@ fn starsSample( dir: vec3f, lod: f32 ) -> vec3f {
 		const starData = new StorageBuffer( { label: 'catalog stars', count: stars.length / 4, type: 'vec4f', data: stars } );
 		const tileStart = new StorageBuffer( { label: 'catalog tile starts', count: start.length, type: 'u32', data: start } );
 		const tileList = new StorageBuffer( { label: 'catalog tile lists', count: list.length, type: 'u32', data: list } );
+		this._owned = [ this.atlas, starData, tileStart, tileList ];
 
 		const f = ( x ) => x.toFixed( 8 );
 		// unresolved layers: whole sky counts per steradian, N(<V) = N( 6.5 ) 10^( 0.45 ( V - 6.5 ) )
@@ -418,6 +421,10 @@ ${ FAINT_LAYERS.map( ( l, i ) => `	c += starsFaint( d, ${ f( nCells ) }, ${ f( r
 		return GPU.device.queue.onSubmittedWorkDone().then( () => {
 
 			this.bakeMs = performance.now() - t0;
+			// the sky is baked: drop the CPU-side catalog, atlas pixels and the upload copies the GPU objects still point at
+			for ( const o of this._owned || [] ) o.pendingData = null;
+			this._owned = null;
+			this._data = null;
 			return this;
 
 		} );

@@ -239,6 +239,32 @@ async function checkWorld( blackbody ) {
 
 	}
 
+	// rings: the broad phase bound covers the ring's outer radius, and a ray through the ring ( off the sphere ) picks its planet
+	{
+
+		const ri = world2.bodies.findIndex( ( b ) => b.params.ring );
+		world2.update( 0, 50 );
+		const rb = world2.bodies[ ri ];
+		const hi = small.trace.params.get( 'bodyRMax' );
+		check( 'ring bounds in the broad phase', ri >= 0 && hi >= rb.position.length() + rb.params.reach, `bodyRMax ${ fmt( hi, 5 ) } vs ${ fmt( rb.position.length() + rb.params.reach, 5 ) }` );
+		const cam = rb.position.clone().add( { x: 0, y: 7, z: 0.6 } ).toArray();
+		const pxPerUnit = 180 / ( 7 * Math.tan( 25 * Math.PI / 180 ) );
+		let got = null;
+
+		for ( let k = 0; k < 24 && got !== ri; k ++ ) {
+
+			const rr = rb.radius * ( 1.5 + 1.0 * ( k % 8 ) / 8 ) * pxPerUnit, a = k < 12 ? 0 : Math.PI;
+			small.trace.setCursor( Math.round( 320 + rr * Math.cos( a ) ), Math.round( 180 + rr * Math.sin( a ) * 0.0 ) );
+			const waiting = small.trace.pick();
+			await shoot( small, cam, rb.position.toArray(), 50, () => world2.update( 0, 50 ) );
+			got = await waiting;
+
+		}
+
+		check( 'ring picks its planet', got === ri, `ring planet ${ ri } -> ${ got }` );
+
+	}
+
 	check( 'picking', results.every( ( r ) => r.got === r.index ), results.map( ( r ) => `${ r.kind } ${ r.index } -> ${ r.got }` ).join( ', ' ) );
 
 }

@@ -4,3 +4,4 @@ docs/superpowers/
 .DS_Store
 tools/.cache/
 .impeccable/
+test/.shots/

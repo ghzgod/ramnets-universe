@@ -2,16 +2,28 @@ import './ui.css';
 import { icon, esc } from './icons.js';
 import { GalaxyChart } from './GalaxyChart.js';
 import { formatDate, formatClock } from './format.js';
+import { TRACKS } from '../audio/SpaceAudio.js';
 
 const THEME_KEY = 'ru-theme';
 
 export { formatDate, formatClock };
 
+function trackButtons( kind ) {
+
+	return Object.entries( TRACKS ).filter( ( [ , t ] ) => t.kind === kind ).map( ( [ key, t ] ) =>
+		`<button type="button" data-track="${ esc( key ) }" aria-pressed="${ key === 'immersed' ? 'true' : 'false' }">${ esc( t.label ) }</button>` ).join( '' );
+
+}
+
 export class UI {
 
-	constructor( { root, home, galaxy, callbacks = {} } ) {
+	constructor( { root, home, galaxy, callbacks = {}, input = null } ) {
 
 		this.root = root;
+		this.input = input; // the App's Input: the touch buttons hold its keys
+		this._held = new Map(); // touch buttons: data-hold -> pointerId
+		this._keyRefs = new Map(); // key code -> number of buttons holding it
+		this._touch = !! ( input && input.touch );
 		this.home = home;
 		this.galaxy = galaxy;
 		this.cb = callbacks;
@@ -25,7 +37,7 @@ export class UI {
 		this.spin = 0.94;
 		this._last = {};
 		this.musicOn = true; // the lo-fi theme starts on the first key or pointer press
-		this.track = 'main';
+		this.track = 'immersed';
 		this.view = 'explore';
 		this.login = 'Ramnet-Lab';
 		this._lostTimer = 0;
@@ -83,15 +95,18 @@ export class UI {
  <aside class="panel snd" data-snd id="ru-snd" aria-label="Sound">
   <div class="srow"><span class="lbl">Sound</span><button type="button" class="tog" data-a="soundmute" aria-pressed="true">On</button></div>
   <div class="srow"><span class="lbl">Music</span><button type="button" class="tog" data-a="music" aria-pressed="true">On</button></div>
-  <div class="tracks" role="group" aria-label="Track">
-   <button type="button" data-track="main" aria-pressed="true">Lo-fi main theme</button>
-   <button type="button" data-track="alt1" aria-pressed="false">Lo-fi Interstellar</button>
-   <button type="button" data-track="alt2" aria-pressed="false">Stay</button>
-  </div>
+  <div class="tracks" role="group" aria-label="Track">${ trackButtons( 'file' ) }</div>
+  <div class="subhead">SoundCloud</div>
+  <div class="tracks" role="group" aria-label="SoundCloud tracks">${ trackButtons( 'soundcloud' ) }</div>
   <div class="srow vol"><span class="lbl">Volume</span><div class="track"><input type="range" min="0" max="1" step="0.01" value="0.6" data-vol aria-label="Volume"></div></div>
   <p class="note" data-msnote hidden>Music could not load. Ambience still plays.</p>
  </aside>
  <div class="hotkeys" data-hotkeys aria-label="Keys"></div>
+<div class="thrust" data-thrust role="group" aria-label="Flight controls">
+ <button type="button" class="ctlbtn tbtn" data-hold="boost" aria-pressed="false" aria-label="Boost">Boost</button>
+ <button type="button" class="ctlbtn tbtn" data-hold="thrust" aria-pressed="false" aria-label="Thrust">Thrust</button>
+ <button type="button" class="ctlbtn tbtn" data-hold="reverse" aria-pressed="false" aria-label="Reverse">Reverse</button>
+</div>
 <div class="dock">
  <button type="button" class="ctlbtn" data-a="controls" aria-pressed="true" aria-label="Controls">Controls<kbd>H</kbd></button>
  <button type="button" class="ctlbtn" data-a="sound" aria-pressed="true" aria-expanded="false" aria-controls="ru-snd">Sound</button>
@@ -124,7 +139,8 @@ export class UI {
 		this._setVol( parseFloat( this.$.vol.value ), false );
 		this._key = ( e ) => this._onKey( e );
 		window.addEventListener( 'keydown', this._key );
-		this._renderKeys();
+		this._bindHold();
+		this.setTouch( this._touch );
 		this.setLabels( true );
 		let keysOn = true;
 		try { keysOn = localStorage.getItem( 'ru.keys' ) !== '0'; } catch { /* default shown */ }
@@ -136,11 +152,98 @@ export class UI {
 
 	}
 
+	// a touch device: the legend shows gestures, the ship views get the thrust buttons
+	setTouch( on ) {
+
+		this._touch = !! on;
+		this.el.dataset.touch = on ? 'on' : 'off';
+		if ( ! on ) this._releaseAll();
+		this._renderKeys();
+
+	}
+
+	// the thrust buttons hold keys in the Input while a finger is down: Thrust = W, Boost = W + Shift, Reverse = S. Never left stuck.
+	_bindHold() {
+
+		const CODES = { thrust: [ 'KeyW' ], boost: [ 'KeyW', 'ShiftLeft' ], reverse: [ 'KeyS' ] };
+		const box = this.el.querySelector( '[data-thrust]' );
+		this.$.thrust = box;
+		const hold = ( b, id ) => {
+
+			const name = b.dataset.hold;
+			if ( this._held.has( name ) || ! this.input ) return;
+			this._held.set( name, id );
+			b.setAttribute( 'aria-pressed', 'true' );
+			for ( const c of CODES[ name ] ) {
+
+				const n = this._keyRefs.get( c ) || 0;
+				this._keyRefs.set( c, n + 1 );
+				if ( ! n ) this.input.keys.add( c );
+
+			}
+
+		};
+		const release = ( b ) => {
+
+			const name = b.dataset.hold;
+			if ( ! this._held.has( name ) ) return;
+			this._held.delete( name );
+			b.setAttribute( 'aria-pressed', 'false' );
+			for ( const c of CODES[ name ] ) {
+
+				const n = ( this._keyRefs.get( c ) || 1 ) - 1;
+				if ( n > 0 ) this._keyRefs.set( c, n );
+				else { this._keyRefs.delete( c ); if ( this.input ) this.input.keys.delete( c ); }
+
+			}
+
+		};
+		this._releaseAll = () => { for ( const b of box.querySelectorAll( '[data-hold]' ) ) release( b ); };
+		for ( const b of box.querySelectorAll( '[data-hold]' ) ) {
+
+			b.addEventListener( 'pointerdown', ( e ) => {
+
+				e.preventDefault();
+				try { b.setPointerCapture( e.pointerId ); } catch { /* a synthesized event has no active pointer */ }
+				hold( b, e.pointerId );
+
+			} );
+			const up = ( e ) => { if ( this._held.get( b.dataset.hold ) === e.pointerId ) release( b ); };
+			b.addEventListener( 'pointerup', up );
+			b.addEventListener( 'pointercancel', up );
+			b.addEventListener( 'lostpointercapture', up );
+			b.addEventListener( 'contextmenu', ( e ) => e.preventDefault() );
+
+		}
+
+		window.addEventListener( 'blur', () => this._releaseAll() );
+
+	}
+
 	// the hotkey legend ( bottom left ): the keys that work in the current view. [ [ keys ], label, id ]
 	_renderKeys() {
 
 		const v = this.view;
 		const hk = this._hidden ? 'Show interface' : 'Hide interface';
+		if ( this._touch ) {
+
+			// gestures, not keys. The tap rule mirrors App._bindPointer: a tap opens a planet in the explore view with the planet list available
+			const lines = v === 'explore' ? [ 'Drag: look around', 'Pinch: fly forward or back', 'Two fingers: slide', this.mode === 'explore' ? 'Tap a planet: open it' : null ]
+				: [ v === 'chase' ? 'Drag: steer' : 'Drag: look around', 'Hold Thrust, Boost or Reverse to fly' ];
+			this.$.hotkeys.replaceChildren();
+			for ( const t of lines.filter( Boolean ) ) {
+
+				const l = document.createElement( 'span' );
+				l.className = 'l g';
+				l.textContent = t;
+				this.$.hotkeys.appendChild( l );
+
+			}
+
+			return;
+
+		}
+
 		const rows = ( v === 'explore' ? [
 			[ [ 'WASD' ], 'Move' ], [ [ 'Q', 'E' ], 'Down and up' ], [ [ 'Drag' ], 'Look' ], [ [ 'F' ], 'Fly to selected' ],
 			[ [ 'L' ], 'Labels', 'labels' ], [ [ 'C' ], 'Board the ship' ], [ [ 'G' ], 'Galaxy chart' ], [ [ 'H' ], hk ], [ [ 'K' ], 'Hide keys' ],
@@ -236,6 +339,7 @@ export class UI {
 
 			this.$.card.hidden = true;
 			this._markRows();
+			if ( this._selReHide ) { this._selReHide = false; this.setHidden( true ); }
 			return;
 
 		}
@@ -278,6 +382,8 @@ ${ branches.length ? `<div class="moons"><span class="lbl">Branches, shown as mo
 		if ( this.mode === 'lost' ) clearInterval( this._lostTimer );
 		this.mode = mode;
 		this.el.dataset.mode = mode;
+		if ( mode !== 'ship' && this._releaseAll ) this._releaseAll();
+		if ( this._touch && this.$ && this.$.hotkeys ) this._renderKeys();
 		if ( mode === 'galaxy' ) this.chart.setActive( true );
 
 	}
@@ -362,6 +468,7 @@ ${ branches.length ? `<div class="moons"><span class="lbl">Branches, shown as mo
 	setView( mode ) {
 
 		this.view = mode;
+		if ( mode === 'explore' ) this._releaseAll();
 		this._renderKeys();
 		for ( const b of this.el.querySelectorAll( '[data-view]' ) ) b.setAttribute( 'aria-pressed', b.dataset.view === mode ? 'true' : 'false' );
 
@@ -397,6 +504,13 @@ ${ branches.length ? `<div class="moons"><span class="lbl">Branches, shown as mo
 		this.$.bodies.textContent = this.repos.length;
 		this.$.mark.textContent = `The public work of ${ login }, in orbit around a spinning black hole.`;
 		this._renderList();
+
+	}
+
+	// a planet picked in the scene while the interface is hidden: show it for the card, and put it back when the selection is cleared
+	revealForSelection() {
+
+		if ( this._hidden && this.selected ) { this._selReHide = true; this.setHidden( false ); }
 
 	}
 
@@ -520,7 +634,7 @@ ${ branches.length ? `<div class="moons"><span class="lbl">Branches, shown as mo
 			case 'hide': this.setHidden( true ); break;
 			case 'show': this.setHidden( false ); break;
 			case 'music': { const on = this.$.music.getAttribute( 'aria-pressed' ) !== 'true'; this.setMusic( on ); if ( this.cb.onMusic ) this.cb.onMusic( on ); break; }
-			case 'controls': this.setHidden( ! this._hidden ); break;
+			case 'controls': this._selReHide = false; this.setHidden( ! this._hidden ); break;
 			case 'sound': this.setSoundPanel( ! this.$.snd.classList.contains( 'open' ) ); break;
 			case 'soundmute': { const on = this.$.soundmute.getAttribute( 'aria-pressed' ) !== 'true'; this.setSound( on ); if ( this.cb.onSound ) this.cb.onSound( on ); break; }
 			case 'theme': this.setTheme( this.theme === 'light' ? 'dark' : 'light' ); break;
@@ -553,10 +667,10 @@ ${ branches.length ? `<div class="moons"><span class="lbl">Branches, shown as mo
 		}
 
 		if ( ( k === 'k' || k === 'K' ) && ! e.repeat ) { this.setKeys( this.el.dataset.keys !== 'on' ); return; }
-		if ( k === 'h' || k === 'H' ) { if ( ! e.repeat ) this.setHidden( ! this._hidden ); return; }
-		if ( this._hidden ) return;
+		if ( k === 'h' || k === 'H' ) { if ( ! e.repeat ) { this._selReHide = false; this.setHidden( ! this._hidden ); } return; }
 
-		if ( ( k === 'g' || k === 'G' ) && ( this.mode === 'explore' || this.mode === 'ship' || this.mode === 'galaxy' ) ) { if ( ! e.repeat ) this._toggleGalaxy( this.mode !== 'galaxy' ); return; }
+		// hidden only hides the chrome: every action below works with the interface hidden ( the chart and the card show it while they are open )
+		if ( ( k === 'g' || k === 'G' ) && ( this.mode === 'explore' || this.mode === 'ship' || this.mode === 'galaxy' ) ) { if ( ! e.repeat ) { if ( this.mode === 'galaxy' ) this._toggleGalaxy( false ); else this.openChart(); } return; }
 		if ( this.mode !== 'explore' ) {
 
 			if ( this.mode === 'galaxy' && k === 'Escape' ) this._toggleGalaxy( false );
@@ -567,7 +681,7 @@ ${ branches.length ? `<div class="moons"><span class="lbl">Branches, shown as mo
 		if ( k === 'Escape' ) { if ( this.selected ) { this.select( null ); if ( this.cb.onSelect ) this.cb.onSelect( null ); } return; }
 		if ( ( k === 'f' || k === 'F' ) && this.selected && ! e.repeat ) { if ( this.cb.onFly ) this.cb.onFly( this.selected ); return; }
 		if ( k === 'Enter' && ! onButton && this.selected ) { if ( this.cb.onFly ) this.cb.onFly( this.selected ); return; }
-		if ( ( k === 'ArrowDown' || k === 'ArrowUp' ) && ! onRange ) { e.preventDefault(); this._step( k === 'ArrowDown' ? 1 : - 1 ); }
+		if ( ( k === 'ArrowDown' || k === 'ArrowUp' ) && ! onRange && ! this._hidden ) { e.preventDefault(); this._step( k === 'ArrowDown' ? 1 : - 1 ); }
 
 	}
 

@@ -202,6 +202,30 @@ async function run() {
 		const desel = await until( () => app.selected === - 1 && ui.$.card.hidden, 6000 );
 		check( 'pick: a click on empty space deselects', desel, `selected ${ app.selected }` );
 
+		// the interface hidden only hides the chrome: a click still selects, G still opens the chart ( and loads the full galaxy )
+		ui.setHidden( true );
+		placeCamera( app, eye, qb.position );
+		await frames( 6 );
+		const [ hx, hy ] = projectCss( app, qb.position );
+		pointer( app, 'pointerdown', hx, hy );
+		pointer( app, 'pointerup', hx, hy );
+		const selHidden = await until( () => app.selected === qi, 6000 );
+		check( 'hidden: a click selects a planet while the interface is hidden', selHidden, `selected ${ app.selected } of ${ qi }, ui.hidden ${ ui.hidden }` );
+		app.selectByName( null );
+		ui.setHidden( true );
+		await frames( 4 );
+		const slice0 = app.galaxy.full;
+		window.dispatchEvent( new KeyboardEvent( 'keydown', { key: 'g', bubbles: true } ) );
+		const chartOpen = await until( () => ui.mode === 'galaxy', 4000 );
+		const fullLoaded = await until( () => app.galaxy.full === true && app.galaxy.accounts.size > 1000, 40000 );
+		check( 'hidden: G opens the chart while hidden, and the chart loads the full galaxy on demand', chartOpen && fullLoaded && slice0 === false, `mode ${ ui.mode }, full before ${ slice0 }, systems ${ app.galaxy.accounts.size }` );
+		window.dispatchEvent( new KeyboardEvent( 'keydown', { key: 'Escape', bubbles: true } ) );
+		await frames( 4 );
+		check( 'hidden: closing the chart puts the hidden interface back', ui.mode !== 'galaxy' && ui.hidden, `mode ${ ui.mode }, hidden ${ ui.hidden }` );
+		ui.setHidden( false );
+		app.selectByName( null );
+		await frames( 4 );
+
 		// tags on the real images ( labels are off on a first visit: key L turns them on )
 		check( 'labels: off on a first visit', app.labels === false, `labels ${ app.labels }` );
 		app.setLabels( true );
@@ -318,8 +342,8 @@ async function run() {
 		app.clockPaused = true;
 		const chaseTags = await until( () => app.tags.length > 0, 8000 );
 		check( 'labels: tags show in the chase view', chaseTags, `${ app.tags.length } tags` );
-		const rgb = app.hud._ops ? app.hud._ops.filter( ( o ) => o.k === 'circle' ).length : 0;
-		check( 'labels: the HUD draws the rings in the chase view', rgb > 0, `${ rgb } ring ops` );
+		const rgb = app.hud.tagLayer ? app.hud.tagLayer.count : 0;
+		check( 'labels: the HUD draws the rings in the chase view', rgb > 0, `${ rgb } tag instances` );
 		app.setMode( 'cockpit' );
 		const ckTags = await until( () => app.tags.length > 0, 8000 );
 		const screensPx = app._cockpitRects();
@@ -339,7 +363,7 @@ async function run() {
 		check( 'labels: L again brings them back', app.labels === true && localStorage.getItem( 'ru.labels' ) === '1' && backOn, `labels ${ app.labels }, ${ app.tags.length } tags` );
 		ui.setHidden( true );
 		await frames( 10 );
-		check( 'labels: they stay on while the interface is hidden ( L is the only switch )', app.tags.length > 0 && app.hud._drawn, `${ app.tags.length } tags, hud drawn ${ app.hud._drawn }` );
+		check( 'labels: they stay on while the interface is hidden ( L is the only switch )', app.tags.length > 0 && app.hud.tagLayer.count > 0 && app.hud.hidden === true, `${ app.tags.length } tags, tag layer ${ app.hud.tagLayer.count }` );
 		ui.setHidden( false );
 
 		// ship controls: arrows steer in every view, S is reverse thrust

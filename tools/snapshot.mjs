@@ -3,6 +3,7 @@
 import { mkdir, writeFile, rename } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { writeGalaxyHome } from './galaxy-home.mjs';
 
 const USER = 'Ramnet-Lab';
 const GRAPH_URL = 'https://ramnet-lab.github.io/graph.json';
@@ -131,8 +132,9 @@ async function main() {
 	const res = await fetch( GRAPH_URL, { headers: { 'User-Agent': 'ramnets-universe-snapshot' } } );
 	if ( ! res.ok ) throw new Error( 'graph.json ' + res.status );
 	const text = await res.text();
-	JSON.parse( text );
+	const graph = JSON.parse( text );
 	await atomicWrite( join( OUT, 'graph.json' ), text );
+	await writeGalaxyHome( graph, join( OUT, 'galaxy-home.json' ) );
 
 	const forks = repos.filter( ( r ) => r.fork ).length;
 	console.log( 'snapshot: ' + repos.length + ' repos (' + ( repos.length - forks ) + ' own, ' + forks + ' forks), graph ' + ( text.length / 1e6 ).toFixed( 1 ) + ' MB' );

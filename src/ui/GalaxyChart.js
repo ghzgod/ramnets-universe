@@ -1,4 +1,5 @@
 import { icon, esc } from './icons.js';
+import { knownSystems } from '../data/galaxy.js';
 
 const fmt = ( n ) => ( n || 0 ).toLocaleString( 'en-US' );
 
@@ -25,26 +26,27 @@ export class GalaxyChart {
 		this.screen = null;
 		this._fontsReady = false;
 
-		const known = this.root ? ( this.root.follows || [] ).filter( ( l ) => galaxy.accounts.has( l ) ) : [];
-		this.wormholes = new Set( known );
-		this.pts = [ ...galaxy.accounts.values() ].filter( ( a ) => Number.isFinite( a.x ) && Number.isFinite( a.y ) );
-		this.m = this.pts.map( ( a ) => Math.log10( ( a.fw || 0 ) + 1 ) );
+		this._index();
 
 		el.innerHTML = `
 <canvas data-c aria-label="Galaxy chart"></canvas>
 <div class="mark"><h1>Galaxy chart</h1><p>Every account in ${ esc( galaxy.root ) }'s network. Pick one to travel there.</p></div>
 <div class="topright">
- <div class="reads"><div class="r"><span class="lbl">Systems</span><span class="val">${ fmt( galaxy.accounts.size ) }</span></div><div class="r"><span class="lbl">Wormholes from home</span><span class="val">${ fmt( known.length ) }</span></div></div>
+ <div class="reads"><div class="r"><span class="lbl">Systems</span><span class="val" data-systems>${ fmt( galaxy.accounts.size ) }</span></div><div class="r"><span class="lbl">Wormholes from home</span><span class="val" data-worms>${ fmt( this.wormholes.size ) }</span></div></div>
  <div class="tools"><button type="button" class="hidebtn" data-close><span class="txt">Close chart</span><kbd>G</kbd></button></div>
 </div>
 <div class="panel find"><label class="search">${ icon( 'search' ) }<input type="text" data-q placeholder="Find an account" aria-label="Find an account" autocomplete="off" spellcheck="false"></label><div class="res" data-res></div></div>
 <aside class="panel card" hidden data-card></aside>
+<div class="loading" role="status" aria-live="polite" hidden data-loading></div>
 <div class="legend"><span><i style="width:7px;height:7px;background:#f2f1ee;border-radius:50%"></i>Home</span><span><i style="width:22px;height:1px;background:rgba(242,241,238,.5)"></i>Wormhole</span><span><i style="width:4px;height:4px;background:rgba(242,241,238,.5);border-radius:50%"></i>Uncharted system</span></div>`;
 		this.canvas = el.querySelector( '[data-c]' );
 		this.ctx = this.canvas.getContext( '2d' );
 		this.$q = el.querySelector( '[data-q]' );
 		this.$res = el.querySelector( '[data-res]' );
 		this.$card = el.querySelector( '[data-card]' );
+		this.$loading = el.querySelector( '[data-loading]' );
+		this.$systems = el.querySelector( '[data-systems]' );
+		this.$worms = el.querySelector( '[data-worms]' );
 
 		el.querySelector( '[data-close]' ).addEventListener( 'click', () => this.cb.onClose && this.cb.onClose() );
 		this.$q.addEventListener( 'input', () => this._search() );
@@ -118,6 +120,52 @@ export class GalaxyChart {
 
 	}
 
+	// the points and the home wormholes from the galaxy's Maps ( the home slice at boot, the whole graph after ensureFull )
+	_index() {
+
+		const galaxy = this.galaxy;
+		this.root = galaxy.accounts.get( galaxy.root ) || null;
+		const known = this.root ? ( this.root.follows || [] ).filter( ( l ) => galaxy.accounts.has( l ) ) : [];
+		this.wormholes = new Set( known );
+		this.pts = [ ...galaxy.accounts.values() ].filter( ( a ) => Number.isFinite( a.x ) && Number.isFinite( a.y ) );
+		this.m = this.pts.map( ( a ) => Math.log10( ( a.fw || 0 ) + 1 ) );
+		this.screen = null;
+
+	}
+
+	// the whole galaxy has arrived: rebuild the points, the readouts and any open search
+	refresh() {
+
+		this._index();
+		if ( this.$systems ) this.$systems.textContent = fmt( this.galaxy.accounts.size );
+		if ( this.$worms ) this.$worms.textContent = fmt( this.wormholes.size );
+		this.$loading.hidden = true;
+		this.$q.disabled = false;
+		if ( this.$q.value.trim() ) this._search();
+		if ( this.selected ) this.select( this.selected );
+		this.redraw();
+
+	}
+
+	// the chart needs every account: the first opening fetches the graph and shows a short loading state
+	_needFull() {
+
+		const g = this.galaxy;
+		if ( g.full || this._loadingFull ) return;
+		this._loadingFull = true;
+		this.$loading.hidden = false;
+		this.$loading.innerHTML = `<span>Charting ${ fmt( knownSystems( g ) ) } systems</span>`;
+		g.ensureFull().then( () => { this._loadingFull = false; this.refresh(); } ).catch( () => {
+
+			this._loadingFull = false;
+			this.$loading.hidden = false;
+			this.$loading.innerHTML = '<span>The full chart could not load.</span><button type="button" data-retry>Try again</button>';
+			this.$loading.querySelector( '[data-retry]' ).addEventListener( 'click', () => this._needFull() );
+
+		} );
+
+	}
+
 	destroy() {
 
 		this._ro.disconnect();
@@ -127,7 +175,7 @@ export class GalaxyChart {
 	setActive( v ) {
 
 		this.active = v;
-		if ( v ) { this._size(); this.redraw(); }
+		if ( v ) { this._size(); this.redraw(); this._needFull(); }
 
 	}
 
@@ -145,6 +193,7 @@ export class GalaxyChart {
 	_search() {
 
 		const q = this.$q.value;
+		if ( q.trim() ) this._needFull(); // an account search covers every account
 		if ( ! q.trim() ) this.results = [];
 		else {
 

@@ -68,7 +68,10 @@ export class ShipCamera {
 
 		if ( this.snapNext ) this.quat.copy( ship.quaternion );
 		this.quat.slerp( ship.quaternion, 1 - Math.exp( - dt * 4 ) );
-		_want.copy( CHASE ).applyQuaternion( this.quat );
+		// a portrait screen ( a phone ) sees a narrow slice of the width: the camera backs off so the craft keeps about the same share of
+		// the width it has on a landscape screen ( up to 1.9 x the distance ), clear of the readouts
+		const back = cam.aspect < 1 ? Math.min( 1.9, Math.pow( 1 / cam.aspect, 0.75 ) ) : 1;
+		_want.copy( CHASE ).multiplyScalar( back ).applyQuaternion( this.quat );
 		if ( this.snapNext ) { this.rel.copy( _want ); this.relVel.set( 0, 0, 0 ); this.snapNext = false; }
 		// critically damped spring, sub-stepped for stability at low frame rates
 		const k = 70, c = 2 * Math.sqrt( k ), n = Math.max( 1, Math.ceil( dt / 0.004 ) ), h = dt / n;

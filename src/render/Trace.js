@@ -173,6 +173,8 @@ struct TrHit {
 	toC: vec3f, // portal: unit vector from the closest approach to the centre
 	bendAxis: vec3f, // unit axis of the strongest wormhole bend this step
 	bendAngle: f32,
+	ringT: f32, // step fraction of the nearest planetary ring crossing, 2 = none
+	ringId: u32,
 };
 
 // the straight step w0 -> w1 (world) against the bodies in the radial bins it spans
@@ -185,6 +187,8 @@ fn trBodies( w0: vec3f, w1: vec3f, rLo: f32, rHi: f32 ) -> TrHit {
 	hit.toC = vec3f( 0.0, 1.0, 0.0 );
 	hit.bendAxis = vec3f( 0.0, 1.0, 0.0 );
 	hit.bendAngle = 0.0;
+	hit.ringT = 2.0;
+	hit.ringId = NO_BODY;
 	let d = w1 - w0;
 	let dd = max( dot( d, d ), 1e-12 );
 	let dh = d * inverseSqrt( dd );
@@ -205,10 +209,13 @@ fn trBodies( w0: vec3f, w1: vec3f, rLo: f32, rHi: f32 ) -> TrHit {
 			m &= m - 1u;
 			let cr = bodies[ 2u * i ];
 			let R = cr.w;
-			// closest approach first: most candidates die here
+			// closest approach first: most candidates die here. A ringed body is bounded by its ring's outer radius
+			let flags = u32( bodies[ 2u * i + 1u ].w + 0.5 );
+			let ringed = ( flags & 1u ) != 0u;
+			let Rb = select( R, R * bodyRingOuter( flags ), ringed );
 			let tc = dot( cr.xyz - w0, d ) * inv;
 			let oc = cr.xyz - ( w0 + d * clamp( tc, 0.0, 1.0 ) );
-			if ( dot( oc, oc ) >= R * R ) { continue; }
+			if ( dot( oc, oc ) >= Rb * Rb ) { continue; }
 			let kind = u32( bodies[ 2u * i + 1u ].x + 0.5 );
 			if ( kind == BODY_WORMHOLE ) {
 				// the closest approach of the whole line must fall inside this step: once per ray
@@ -234,6 +241,21 @@ fn trBodies( w0: vec3f, w1: vec3f, rLo: f32, rHi: f32 ) -> TrHit {
 					}
 				}
 			} else {
+				if ( ringed ) {
+					// the ring: the equatorial plane ( the spin axis of bodyShade ) crossed inside the annulus
+					let ax = bodyAxis( u32( bodies[ 2u * i + 1u ].y + 0.5 ) );
+					let dn = dot( d, ax );
+					if ( abs( dn ) > 1e-9 ) {
+						let tr = dot( cr.xyz - w0, ax ) / dn;
+						if ( tr >= 0.0 && tr <= 1.0 && tr < hit.ringT ) {
+							let rr = length( w0 + d * tr - cr.xyz ) / R;
+							if ( rr > bodyRingInner( flags ) && rr < bodyRingOuter( flags ) ) {
+								hit.ringT = tr;
+								hit.ringId = i;
+							}
+						}
+					}
+				}
 				let o = w0 - cr.xyz;
 				let bq = dot( o, d );
 				let cq = dot( o, o ) - R * R;
@@ -321,6 +343,8 @@ fn main( @builtin( global_invocation_id ) gid: vec3u ) {
 		hit.t = 2.0;
 		hit.kind = HIT_NONE;
 		hit.bendAngle = 0.0;
+		hit.ringT = 2.0;
+		hit.ringId = NO_BODY;
 		let w0 = kerrFromKS( st.P );
 		let w1 = kerrFromKS( nx.P );
 		if ( hasBodies && max( rPrev, r1 ) >= traceParams.bodyRMin && min( rPrev, r1 ) <= traceParams.bodyRMax ) {
@@ -373,13 +397,23 @@ fn main( @builtin( global_invocation_id ) gid: vec3u ) {
 			}
 		}
 
+		// a planetary ring in front of the surface hit ( or alone ): a translucent layer
+		if ( hit.ringId != NO_BODY && hit.ringT < hit.t ) {
+			let rg = bodyRing( hit.ringId, mix( w0, w1, hit.ringT ), normalize( w0 - w1 ) );
+			acc += T * rg.a * rg.rgb;
+			T *= 1.0 - rg.a;
+			if ( rg.a > 0.3 && pickId == NO_BODY ) { pickId = hit.ringId; }
+			if ( rg.a > 0.5 && ( sDepth < 0.0 || ( s + seg * hit.ringT ) < sDepth ) ) { sDepth = s + seg * hit.ringT; velBody = hit.ringId; }
+			if ( T < 0.01 ) { stop = true; }
+		}
+
 		if ( hit.kind == HIT_SURFACE ) {
 			let cr = bodies[ 2u * hit.id ];
 			let Pw = mix( w0, w1, hit.t );
 			let N = normalize( Pw - cr.xyz );
 			acc += T * bodyShade( hit.id, Pw, N, normalize( w0 - w1 ) );
 			T = 0.0;
-			pickId = hit.id;
+			if ( pickId == NO_BODY ) { pickId = hit.id; }
 			if ( sDepth < 0.0 || ( s + seg * hit.t ) < sDepth ) { sDepth = s + seg * hit.t; velBody = hit.id; }
 			stop = true;
 		} else if ( hit.kind == HIT_PORTAL ) {

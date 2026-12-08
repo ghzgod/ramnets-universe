@@ -14,8 +14,9 @@ import { Blackbody } from '../src/render/Blackbody.js';
 import { Trace } from '../src/render/Trace.js';
 import * as K from '../src/physics/kerrCPU.js';
 import { pointToOut, jacobianToOut, mulMV, dot4, uFromState, stateFromU, zamoGamma } from '../src/flight/charts.js';
-import { exploreTetrad } from '../src/flight/tetrad.js';
-import { ShipFlight } from '../src/flight/ShipFlight.js';
+import { exploreTetrad, viewTetrad, buildTetrad } from '../src/flight/tetrad.js';
+import { zamoU } from '../src/flight/charts.js';
+import { ShipFlight, BETA_CRUISE, GAMMA_MAX } from '../src/flight/ShipFlight.js';
 import { stretchS, tidalGPerM, tideReadouts, TAIL_Z, NOSE_Z, HULL_LEN, TAU_LOST } from '../src/flight/tide.js';
 import { EXIT_Z, HULL } from '../src/ship/ShipGeometry.js';
 
@@ -511,6 +512,30 @@ async function checkErgosphereTrace() {
 
 // ---------------------------------------------------------------------------------- main
 
+// W must read as forward: the main engine holds BETA_CRUISE ( a long W burn from rest never passes it ), and below 0.3 c the view is the
+// ZAMO's, so the scene ahead grows on approach instead of shrinking into an aberration cone; at 0.9 c the full boost is back
+function checkForwardView() {
+
+	const f = new ShipFlight( {} );
+	let gMax = 0;
+	for ( let i = 0; i < 240; i ++ ) {
+
+		f.update( 1 / 60, { forward: [ 1, 0, 0 ], up: [ 0, 1, 0 ], throttle: 1, afterburner: false } );
+		gMax = Math.max( gMax, zamoGamma( f.s.P, f.s.p, f.s.pt, K.shipParams ) );
+
+	}
+	const bMax = Math.sqrt( 1 - 1 / ( gMax * gMax ) );
+	check( 'cruise: a 4 s main engine burn sideways at r = 40 holds the cruise speed', bMax <= BETA_CRUISE + 0.01 && bMax > BETA_CRUISE - 0.05, `max speed ${ bMax.toFixed( 3 ) } c ( cruise ${ BETA_CRUISE } )` );
+	const P = K.toKS( [ 0, 0, 30 ] ), seeds = [ [ 1, 0, 0 ], [ 0, 1, 0 ], [ 0, 0, 1 ] ];
+	const z = buildTetrad( P, zamoU( P, K.cpuParams ), seeds, K.cpuParams );
+	const boosted = ( b ) => { const g = 1 / Math.sqrt( 1 - b * b ); return z.e0.map( ( x, i ) => g * ( x - b * z.e3[ i ] ) ); }; // moving along - e3 ( forward )
+	const d = ( a, c ) => Math.max( ...a.e0.map( ( x, i ) => Math.abs( x - c.e0[ i ] ) ) );
+	const full = buildTetrad( P, boosted( 0.9 ), seeds, K.cpuParams );
+	const slow = viewTetrad( P, boosted( 0.2 ), seeds, K.cpuParams ), fast = viewTetrad( P, boosted( 0.9 ), seeds, K.cpuParams );
+	check( 'view: at 0.2 c the picture is the ZAMO\'s, at 0.9 c the full relativistic boost', d( slow, z ) < 1e-9 && d( fast, full ) < 1e-6, `0.2 c: offset from the ZAMO frame ${ d( slow, z ).toExponential( 1 ) }; 0.9 c: offset from the craft's own frame ${ d( fast, full ).toExponential( 1 ) }` );
+
+}
+
 try {
 
 	await GPU.init( { canvas: document.createElement( 'canvas' ) } );
@@ -521,6 +546,7 @@ try {
 	checkBelowHorizon();
 	checkEscape();
 	checkThrustEscape();
+	checkForwardView();
 	await checkTetradRoundTrip();
 	await checkErgosphereTrace();
 	window.__result = { checks };

@@ -14,7 +14,7 @@
 
 import * as K from '../physics/kerrCPU.js';
 import { pointToOut, pointToIn, jacobianToOut, invert4, mulMV, dot4, uFromState, stateFromU, zamoU, zamoGamma } from './charts.js';
-import { buildTetrad, boostTetrad } from './tetrad.js';
+import { buildTetrad, boostTetrad, viewTetrad } from './tetrad.js';
 import { tideReadouts, tideFade, TAU_LOST } from './tide.js';
 
 const sp = K.shipParams, op = K.cpuParams;
@@ -30,6 +30,11 @@ const DTDTAU_MAX = 50;
 const R_STOP = 0.3; // below this the integration freezes ( ring singularity )
 const MAX_SUBSTEPS = 4000;
 export const GAMMA_MAX = 20; // a thrust kick that would take the ZAMO Lorentz factor past this is not applied
+// the main engine ( W, S ) holds a cruise speed of 0.2 c relative to the local ZAMO: above it, a kick that would speed the craft up is
+// skipped. Faster, the aberration squeezes the view ahead into a shrinking cone and flying forward reads as backing away. The
+// afterburner ( Shift ) goes to GAMMA_MAX. Gravity is not capped: a fall still gathers speed.
+export const BETA_CRUISE = 0.2;
+const GAMMA_CRUISE = 1 / Math.sqrt( 1 - BETA_CRUISE * BETA_CRUISE );
 const FORECAST_NEAR = 15; // M: the escape forecast exists only this close to the hole
 const FORECAST_EVERY = 250; // ms between forecast recomputes
 const FORECAST_TAU = 300; // M of proper time before a burn that has not failed counts as escaped
@@ -140,12 +145,13 @@ export class ShipFlight {
 	advanceProper( dtau, controls = null, { force = false } = {} ) {
 
 		const s = this.s;
-		let A = 0, fwd = null;
+		let A = 0, fwd = null, cap = GAMMA_MAX;
 		if ( controls && ( this.state === 'flying' || force ) && controls.throttle ) {
 
 			const th = Math.max( - 1, Math.min( 1, controls.throttle ) );
 			A = this.thrust * Math.abs( th ) * ( controls.afterburner ? this.afterburner : 1 );
 			fwd = norm3( controls.forward ).map( ( x ) => x * Math.sign( th ) );
+			if ( ! controls.afterburner ) cap = GAMMA_CRUISE;
 
 		}
 
@@ -157,7 +163,7 @@ export class ShipFlight {
 			const r = K.radius( s.P, sp );
 			if ( r < R_STOP || ! Number.isFinite( r ) ) break;
 			const h = Math.min( left, Math.min( 0.1, Math.max( 0.004, 0.1 * K.stepSize( s.P, 1, sp ) ) ) );
-			this._substep( s, h, A, fwd );
+			this._substep( s, h, A, fwd, cap );
 			if ( ! finiteState( s ) ) { save( s, good ); break; }
 			save( good, s );
 			left -= h;
@@ -169,16 +175,16 @@ export class ShipFlight {
 	}
 
 	// one RK4 step of the geodesic, then the engine kick
-	_substep( s, h, A, fwd ) {
+	_substep( s, h, A, fwd, cap = GAMMA_MAX ) {
 
 		K.shipStep( s, null, h, sp );
-		if ( A > 0 ) this._kick( s, A * h, fwd );
+		if ( A > 0 ) this._kick( s, A * h, fwd, cap );
 
 	}
 
 	// u += dv e, e the unit spacelike vector orthogonal to u along the commanded direction. Skipped when it would
-	// raise the ZAMO Lorentz factor past GAMMA_MAX ( a kick that lowers it always applies ).
-	_kick( s, dv, fwd ) {
+	// raise the ZAMO Lorentz factor past cap ( GAMMA_MAX, or GAMMA_CRUISE for the main engine; a kick that lowers it always applies ).
+	_kick( s, dv, fwd, cap = GAMMA_MAX ) {
 
 		const Jf = jacobianToOut( s.P, sp );
 		const o = pointToOut( 0, s.P, sp );
@@ -195,7 +201,7 @@ export class ShipFlight {
 		const st = stateFromU( s.P, uIn.map( ( x, i ) => x + dv * eIn[ i ] ), sp );
 		const gNew = zamoGamma( s.P, st.p, st.pt, sp );
 		if ( ! Number.isFinite( gNew ) ) return;
-		if ( gNew > GAMMA_MAX && gNew > zamoGamma( s.P, s.p, s.pt, sp ) ) return;
+		if ( gNew > cap && gNew > zamoGamma( s.P, s.p, s.pt, sp ) ) return;
 		s.p = st.p;
 		s.pt = st.pt;
 
@@ -235,7 +241,7 @@ export class ShipFlight {
 			else {
 
 				const h = Math.min( 0.25, Math.max( 0.01, 0.12 * K.stepSize( j.c.P, 1, sp ) ) );
-				this._substep( j.c, h, this.thrust * ( j.ab ? this.afterburner : 1 ), j.out );
+				this._substep( j.c, h, this.thrust * ( j.ab ? this.afterburner : 1 ), j.out, j.ab ? GAMMA_MAX : GAMMA_CRUISE );
 				j.tau += h;
 				const rn = finiteState( j.c ) ? K.radius( j.c.P, sp ) : NaN;
 				if ( ! ( rn >= j.rFail ) ) verdict = false;
@@ -322,8 +328,8 @@ export class ShipFlight {
 		const fz = this._frozen;
 		if ( ! fz ) return this.cameraTetrad;
 		const P = world ? K.toKS( world ) : fz.Pout;
-		let t = buildTetrad( P, fz.uout, this._basis, op );
-		if ( this.state !== 'flying' ) t = this._collapse( t );
+		if ( this.state === 'flying' ) return viewTetrad( P, fz.uout, this._basis, op ); // see viewTetrad: no backwards look on a burn
+		const t = this._collapse( buildTetrad( P, fz.uout, this._basis, op ) );
 		return t;
 
 	}

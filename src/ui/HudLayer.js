@@ -14,6 +14,7 @@ import { UniformBlock } from '../engine/gpu/Uniforms.js';
 import { RenderTarget, StorageBuffer, Texture } from '../engine/gpu/Texture.js';
 import { FullscreenPass } from '../engine/render/FullscreenPass.js';
 import { formatClock } from './format.js';
+import { TagLayer, TAG_WGSL } from './TagLayer.js';
 
 const INK = [ 246, 243, 236 ];
 const DANGER = [ 255, 74, 61 ];
@@ -26,6 +27,7 @@ const UNIT_FONT = ( s ) => `400 ${ 16 * s }px 'Barlow', sans-serif`;
 
 const DRAW_MS = 125; // the ink layer is redrawn at most this often ( 8 Hz ) unless something jumps
 const SHADE_MS = 800; // the blurred underlay is rebuilt at most this often
+const NOTAGS = [];
 const SNAP_PX = 24; // a tag that moved this far redraws at once ( a whip pan )
 
 // Display list: built each frame, rendered twice (ink, then black underlay)
@@ -86,7 +88,7 @@ class Rec {
 
 }
 
-const SHADER = /* wgsl */`
+const SHADER = TAG_WGSL + /* wgsl */`
 fn fragment( in: FSIn ) -> vec4f {
 	let uv = in.uv;
 	let hdr = textureSampleLevel( hudIn, smpLinearClamp, uv, 0.0 );
@@ -98,8 +100,14 @@ fn fragment( in: FSIn ) -> vec4f {
 	let gain = clamp( 1.0 / max( hudExp[ 0 ], 1e-4 ), 1.0, 12.0 );
 	var boost = 1.0;
 	if ( lc.r > 0.9 && lc.g < 0.4 ) { boost = hud.redBoost; }
-	let add = vec3f( lr.r * lr.a, lc.g * lc.a, lb.b * lb.a ) * hud.k * boost * gain;
-	return vec4f( hdr.rgb * ( 1.0 - sh * hud.shadeAmt ) + add, hdr.a );
+	var add = vec3f( lr.r * lr.a, lc.g * lc.a, lb.b * lb.a ) * hud.k * boost * gain;
+	var shade = sh;
+	if ( tagData[ 0 ].x > 0.5 ) {
+		let tg = tagEval( uv * tagData[ 0 ].yz );
+		add += tg.ink * hud.k * gain;
+		shade = 1.0 - ( 1.0 - shade ) * ( 1.0 - tg.sh );
+	}
+	return vec4f( hdr.rgb * ( 1.0 - shade * hud.shadeAmt ) + add, hdr.a );
 }
 `;
 
@@ -136,6 +144,7 @@ export class HudLayer {
 		this.hasFilter = this.sctx.filter === 'blur(1px)';
 		this.sctx.filter = 'none';
 		this.rec = new Rec( this.lctx );
+		this.tagLayer = new TagLayer( { width, height, dpr } ); // the planet tags: drawn on the GPU every frame
 		this.exposure = exposure || new StorageBuffer( { label: 'hud exposure', count: 1, type: 'f32', data: new Float32Array( [ 1 ] ) } );
 
 		const pw = Math.max( 1, Math.round( width * dpr ) ), ph = Math.max( 1, Math.round( height * dpr ) );
@@ -160,7 +169,8 @@ export class HudLayer {
 		};
 		this.pass = new FullscreenPass( {
 			label: 'hud composite', colorFormats: [ 'rgba16float' ],
-			bindings: { hud: { uniform: this.uniforms }, hudIn: { texture: this._in }, hudLight: { texture: () => this.lightTex }, hudShade: { texture: () => this.shadeTex }, hudExp: { storage: this.exposure, access: 'read' } },
+			bindings: { hud: { uniform: this.uniforms }, hudIn: { texture: this._in }, hudLight: { texture: () => this.lightTex }, hudShade: { texture: () => this.shadeTex }, hudExp: { storage: this.exposure, access: 'read' },
+				tagData: { storage: this.tagLayer.buffer, access: 'read' }, tagInk: { texture: () => this.tagLayer.atlasInk }, tagShade: { texture: () => this.tagLayer.atlasShade } },
 			code: SHADER,
 		} );
 
@@ -185,6 +195,7 @@ export class HudLayer {
 		this.width = width; this.height = height; this.dpr = dpr;
 		const pw = Math.max( 1, Math.round( width * dpr ) ), ph = Math.max( 1, Math.round( height * dpr ) );
 		this._setCanvasSize( pw, ph );
+		this.tagLayer.resize( width, height, dpr );
 		this.lightTex.resize( pw, ph );
 		this.shadeTex.resize( pw, ph );
 		this.target.setSize( pw, ph );
@@ -203,6 +214,9 @@ export class HudLayer {
 
 		const wantHidden = !! ( state.hidden || this.hidden );
 		const ship = state.mode === 'ship' && state.ship;
+		// the tags go to the GPU layer every frame ( the layers below carry the rest of the HUD at their own pace )
+		this.tagLayer.update( wantHidden || ship || state.mode === 'explore' ? state.tags || [] : NOTAGS );
+		state = { ...state, tags: NOTAGS };
 		const now = typeof performance !== 'undefined' ? performance.now() : 0;
 		const cockpit = !! ( ship && state.ship.cockpit );
 		const modeSig = wantHidden ? 'hidden' : cockpit ? 'cockpit' : ship ? 'ship' : state.mode;
@@ -705,7 +719,7 @@ export class HudLayer {
 		lbl( 'Outside', outR, by + 7, 'right' );
 		mid( outStr, outR, by + 30 * s, 'right' );
 		let ny = by;
-		if ( nearR - wNear < outR + 12 ) { nearR = W - edge; ny = by + 62 * s; } // no room beside Outside: Nearest gets a row of its own
+		if ( nearR - wNear < outR + 12 ) { nearR = W < 640 ? Math.min( L + wNear, W - edge - 100 - 12 ) : W - edge; ny = by + 62 * s; } // a phone: left-aligned, clear of the thrust buttons on the right // no room beside Outside: Nearest gets a row of its own
 		lbl( 'Nearest', nearR, ny + 7, 'right' );
 		mid( nearStr, nearR, ny + 30 * s, 'right' );
 
@@ -753,7 +767,8 @@ export class HudLayer {
 	// hidden, draw() leaves only the planet labels ( key L ) in the layers, so those still composite.
 	composite( encoder, hdrView ) {
 
-		if ( ! this._drawn || ( this.hidden && ! this._drawnHidden ) ) return hdrView; // just hidden, not redrawn yet: pass through
+		const tags = this.tagLayer.count > 0;
+		if ( ! tags && ( ! this._drawn || ( this.hidden && ! this._drawnHidden ) ) ) return hdrView; // just hidden, not redrawn yet: pass through
 		if ( this._in._v !== hdrView ) { this._in._v = hdrView; this._in.version ++; }
 		this.pass.render( { colorViews: [ this.target.texture ], encoder } );
 		return this.target.texture.view();

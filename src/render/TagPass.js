@@ -16,7 +16,9 @@ import { Vector3 } from '../engine/math/index.js';
 // CPU: update() turns the numbers into tags: centroid of the image (or the snapped unlensed projection for
 // an arc), ring radius = half the bbox diagonal clamped to 8..60 CSS px. Centre and radius go through an
 // exponential filter ( TAU 120 ms, snapped for a new body or a jump over a quarter radius ) so the TAA jitter
-// of the source does not show. A body's second, tiny lensed image ( a few pixels near the shadow rim, flickering
+// of the source does not show. The filter acts on the lensing OFFSET ( readback centroid minus the unlensed projection at the
+// frame the readback belongs to ), not on the position: the tag sits at the projection of the current camera plus that offset, so a
+// camera move carries the labels in the same frame as the planets, with no readback latency and no filter lag. A body's second, tiny lensed image ( a few pixels near the shadow rim, flickering
 // in and out ) must not stretch the bbox: the split between the two images is held for HOLD_SPLIT seconds, and a
 // frame where the bbox grew with no matching growth in pixels is read as a stray and keeps the last extent.
 // Tags for the selected body, the hovered one and the
@@ -42,6 +44,7 @@ const MIN_PIXELS = 3;
 const NEAREST = 4;
 const NUDGES = [ 0, 38, - 38, 76, - 76 ]; // label offsets tried, px
 const HOLD = 0.25; // seconds a tag survives a frame without pixels
+const HIST_N = 16; // frames of projections kept to pair with a late readback
 
 const _v = new Vector3();
 
@@ -60,12 +63,16 @@ export class TagPass {
 		this.readback = new Readback( { byteLength: TOTAL * 4, label: 'tag stats' } );
 		this.latest = null; // Uint32Array of the newest readback
 		this.latestSize = [ 1, 1 ];
+		this.latestFrame = - 1; // GPU frame the newest readback was recorded in
+		this._hist = []; // per update(): { frame, width, p: [ unlensed projection in CSS px | null per body ] }, the last HIST_N frames
+		this._pc = []; // the projections of the current update
 		this._sizeAtRecord = [ 1, 1 ];
 		this._pending = new Map(); // readback frame -> size
 		this.readback.onData = ( data, frame ) => {
 
 			this.latest = new Uint32Array( data );
 			this.latestSize = this._pending.get( frame ) || this._sizeAtRecord;
+			this.latestFrame = frame;
 			this._pending.delete( frame );
 
 		};
@@ -286,9 +293,15 @@ fn main( @builtin( global_invocation_id ) gid: vec3u ) {
 
 			}
 
-			info.push( { i, b, dist, front, proj: px, rExp: Math.max( 2, b.radius * fy / Math.max( dist, 1e-3 ) ) } );
+			info.push( { i, b, dist, front, proj: px, pc: px ? [ px[ 0 ] * cssPerInternal, px[ 1 ] * cssPerInternal ] : null, rExp: Math.max( 2, b.radius * fy / Math.max( dist, 1e-3 ) ) } );
 
 		}
+
+		// the projections of this frame, kept by GPU frame: a readback comes 1 to 3 frames late and is paired with its own frame's projection
+		const pc = this._pc = info.map( ( e ) => e.pc );
+		const last = this._hist[ this._hist.length - 1 ];
+		if ( last && last.frame === GPU.frame ) { last.p = pc; last.width = width; } else { this._hist.push( { frame: GPU.frame, width, p: pc } ); if ( this._hist.length > HIST_N ) this._hist.shift(); }
+		const hist = hits ? this._hist.find( ( h ) => h.frame === this.latestFrame && h.width === width ) : null;
 
 		// the image of every candidate: hits mode from the stats, otherwise the projection
 		const seen = ( e ) => {
@@ -310,7 +323,7 @@ fn main( @builtin( global_invocation_id ) gid: vec3u ) {
 		for ( const e of vis ) {
 
 			const idx = e.i;
-			let x, y, rad;
+			let x, y, rad, ox = 0, oy = 0, hasOff = false;
 			if ( hits ) {
 
 				const s = this._body( idx );
@@ -348,20 +361,23 @@ fn main( @builtin( global_invocation_id ) gid: vec3u ) {
 				}
 
 				rad = hd * cssPerInternal;
+				x *= cssPerInternal;
+				y *= cssPerInternal;
+				const ph = hist ? hist.p[ idx ] : null; // where the unlensed body was when this image was traced
+				if ( ph ) { ox = x - ph[ 0 ]; oy = y - ph[ 1 ]; hasOff = true; }
 
 			} else {
 
 				if ( ! seen( e ) ) continue;
-				x = e.proj[ 0 ];
-				y = e.proj[ 1 ];
+				x = e.pc[ 0 ];
+				y = e.pc[ 1 ];
+				hasOff = true; // the projection itself: no offset
 				rad = e.rExp * cssPerInternal;
 
 			}
 
-			x *= cssPerInternal;
-			y *= cssPerInternal;
 			rad = Math.min( R_MAX, Math.max( R_MIN, rad ) );
-			out.push( { index: idx, x, y, r: rad, dist: e.dist, name: ctx.name( e.b ), sub: ctx.sub( e.b ), selected: idx === ctx.selected, dim: e.b.kind === 'fork' } );
+			out.push( { index: idx, x, y, ox, oy, hasOff, r: rad, dist: e.dist, name: ctx.name( e.b ), sub: ctx.sub( e.b ), selected: idx === ctx.selected, dim: e.b.kind === 'fork' } );
 
 		}
 
@@ -472,7 +488,9 @@ fn main( @builtin( global_invocation_id ) gid: vec3u ) {
 
 	}
 
-	// exponential smoothing of centre and radius ( frame-rate independent ), hold through a short dropout, the HUD records
+	// Exponential smoothing ( frame-rate independent ) of the lensing offset and the radius, hold through a short dropout, the HUD records.
+	// The tag sits at the CURRENT unlensed projection plus the filtered offset. Without an offset ( no projection history for the readback,
+	// or the body behind the camera ) the smoothed absolute image position is used instead, as before.
 	_finish( found, ctx, dt ) {
 
 		dt = Math.min( Math.max( dt, 1e-4 ), 0.1 );
@@ -480,16 +498,24 @@ fn main( @builtin( global_invocation_id ) gid: vec3u ) {
 		for ( const f of found ) {
 
 			let s = this._springs.get( f.index );
+			const thr = s ? Math.max( 6, SNAP_FRAC * s.r ) : 0;
 			// new body, or a jump past a quarter of the ring ( a whip pan, a split flipping to the other image ): no lag, no slide
-			if ( ! s || Math.hypot( f.x - s.x, f.y - s.y ) > Math.max( 6, SNAP_FRAC * s.r ) ) {
+			if ( ! s ) {
 
-				s = { x: f.x, y: f.y, r: f.r, miss: 0 };
+				s = { ax: f.x, ay: f.y, ox: f.ox, oy: f.oy, off: f.hasOff, r: f.r, miss: 0 };
 				this._springs.set( f.index, s );
 
-			} else if ( Math.abs( f.r - s.r ) > SNAP_FRAC * s.r ) s.r = f.r;
+			} else {
+
+				if ( Math.hypot( f.x - s.ax, f.y - s.ay ) > thr ) { s.ax = f.x; s.ay = f.y; }
+				if ( f.hasOff && ( ! s.off || Math.hypot( f.ox - s.ox, f.oy - s.oy ) > thr ) ) { s.ox = f.ox; s.oy = f.oy; }
+				s.off = f.hasOff;
+				if ( Math.abs( f.r - s.r ) > SNAP_FRAC * s.r ) s.r = f.r;
+
+			}
 
 			s.miss = 0;
-			s.tx = f.x; s.ty = f.y; s.tr = f.r; s.dist = f.dist;
+			s.tx = f.x; s.ty = f.y; s.tox = f.ox; s.toy = f.oy; s.tr = f.r; s.dist = f.dist;
 
 		}
 
@@ -503,8 +529,10 @@ fn main( @builtin( global_invocation_id ) gid: vec3u ) {
 
 			}
 
-			s.x += ( s.tx - s.x ) * k;
-			s.y += ( s.ty - s.y ) * k;
+			s.ax += ( s.tx - s.ax ) * k;
+			s.ay += ( s.ty - s.ay ) * k;
+			s.ox += ( s.tox - s.ox ) * k;
+			s.oy += ( s.toy - s.oy ) * k;
 			s.r += ( s.tr - s.r ) * k;
 
 		}
@@ -513,7 +541,9 @@ fn main( @builtin( global_invocation_id ) gid: vec3u ) {
 		for ( const [ i, s ] of this._springs ) {
 
 			const b = ctx.bodies[ i ];
-			tags.push( { index: i, x: s.x, y: s.y, r: s.r, dist: s.dist, name: ctx.name( b ), sub: ctx.sub( b ), selected: i === ctx.selected, dim: b.kind === 'fork' } );
+			const p = this._pc[ i ];
+			const glued = s.off && p;
+			tags.push( { index: i, x: glued ? p[ 0 ] + s.ox : s.ax, y: glued ? p[ 1 ] + s.oy : s.ay, r: s.r, dist: s.dist, name: ctx.name( b ), sub: ctx.sub( b ), selected: i === ctx.selected, dim: b.kind === 'fork' } );
 
 		}
 

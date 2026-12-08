@@ -30,14 +30,41 @@ import { setSpin, kerrParams } from './physics/kerr.js';
 import * as K from './physics/kerrCPU.js';
 import { circularClockRate, zamoOrbitalSpeed } from './physics/orbits.js';
 
-// GPU frame time the adaptive render scale aims for (ms). Every step re-creates the internal targets, so it is calm:
-// down only after 3 consecutive 2 s windows over target, up only after 6 s well under it and never while moving,
-// and never twice within 4 s
+// GPU frame time the adaptive quality aims for (ms). Every step re-creates the internal targets, so it is calm:
+// a 2 s window median over 1.3 x target jumps at once to the rung that should fit ( 2 s apart at most ); between 1 x and 1.3 x it takes
+// 3 consecutive windows to step one rung; up only after 6 s well under target, never while moving, and never twice within 4 s
 const TARGET_MS = 16.5;
+const JUMP_OVER = 1.3, JUMP_AIM = 0.85, JUMP_GAP_MS = 2000, JUDGE_DELAY_MS = 1000;
+const STEPS_REST = 600, STEPS_MOVING = 300, STEPS_CUT_REST = 450, STEPS_CUT_MOVING = 220; // Trace.js defaults and the last rung's budget
+const PLUNGE_R = 3; // M: an explore camera inside this radius ( the photon sphere region ) hands over to the ship's flight model
+const PLUNGE_BETA_MAX = 0.5; // the camera's speed in c at the handoff is capped here
 const SCALE_MIN = 0.5, SCALE_MAX = 1;
 const SCALE_WINDOW_MS = 2000, SCALE_DOWN_WINDOWS = 3, SCALE_UP_MS = 6000, SCALE_GAP_MS = 4000, SCALE_UP_FRAC = 0.6;
 const GPU_SAMPLE_EVERY = 4; // frames between GPU time samples
 const GPU_WINDOW = 8; // samples per median ( about 32 frames )
+
+const floor05 = ( v ) => Math.floor( v * 20 + 1e-6 ) / 20;
+// the quality ladder, best first: output dpr D with scale 1 .. 0.5, then dpr 1.5 and dpr 1 ( where D is above them ) from the scale that
+// keeps the internal pixel count continuous, then a last rung at dpr 1, scale 0.5 with the trace's step budget cut. pinned ( ?dpr ): only D.
+export function buildLadder( D, pinned = false ) {
+
+	const L = [];
+	for ( let s = 20; s >= 10; s -- ) L.push( { dpr: D, scale: s / 20, cut: false } );
+	let last = D * 0.5;
+	for ( const d of pinned ? [] : [ 1.5, 1 ].filter( ( x ) => D > x ) ) {
+
+		const s0 = Math.round( Math.min( 1, Math.max( 0.5, floor05( last / d ) ) ) * 20 );
+		for ( let s = s0; s >= 10; s -- ) L.push( { dpr: d, scale: s / 20, cut: false } );
+		last = d * 0.5;
+
+	}
+
+	L.push( { dpr: pinned ? D : 1, scale: 0.5, cut: true } );
+	return L;
+
+}
+
+const rungPixels = ( r ) => ( r.dpr * r.scale ) ** 2;
 const DT_MIN = 1 / 240, DT_MAX = 1 / 20, DT_EMA = 2 / ( 8 + 1 ); // the simulation's smoothed dt: an EMA over about 8 frames
 // simulation time in M per real second
 const TIME_RATE = 10;
@@ -109,6 +136,12 @@ export class App {
 		this.gpuMs = undefined; // smoothed GPU time of a frame (ms)
 		this.fps = 0;
 		this._lastScaleChange = 0;
+		this._judgeAt = Infinity; // performance.now() from which the quality controller judges ( set 1 s after the reveal )
+		this._ladder = [ { dpr: 1, scale: 1, cut: false } ];
+		this._rung = 0;
+		this._plungeFrom = null;
+		this._prevCam = new Vector3();
+		this._havePrevCam = false;
 		this._gpuStart = 0;
 		this._gpuPending = false;
 		this._gpuWin = new Float32Array( GPU_WINDOW );
@@ -191,6 +224,7 @@ export class App {
 		camera.updateProjectionMatrix();
 
 		this.input = new Input( engine.canvas );
+		this.input.onTouch = () => this.ui && this.ui.setTouch( true );
 		this.fly = new FlyCamera( camera, engine.canvas, this.input );
 		this.fly.setPose( new Vector3( 0, 6, 38 ), 0, Math.atan2( - 6, 38 ) ); // looking at the origin
 
@@ -225,16 +259,15 @@ export class App {
 		this.shipCamera = new ShipCamera( camera, this.ship );
 		// the first-person cockpit: its screens are drawn by src/cockpit/screens and uploaded when they repaint
 		this.galaxy = galaxy;
-		this.cockpit = new Cockpit( { ship: this.ship, camera } );
-		this.shipCamera.cockpit = this.cockpit;
+		// built on first need ( _ensureCockpit ): in idle time after the reveal, or at once on entering cockpit mode
 		this.mode = 'explore';
 		this.setMode( qs.get( 'mode' ) || 'explore' ); // a first visit opens in the free-fly view; ?mode=cockpit or ?mode=chase starts aboard
 		this._bindPointer( engine.canvas );
-		this._initCockpitData( home, galaxy );
 		this._initAudio();
 		this.ui.setLabels( this.labels );
 		if ( ! qs.has( 'ui' ) ) this.ui.setHidden( true ); // the interface starts hidden behind the Controls button ( ?ui=1 shows it )
 
+		this._initQuality( qs );
 		if ( qs.has( 'scale' ) ) {
 
 			this.adaptive = false;
@@ -278,7 +311,7 @@ export class App {
 			window.removeEventListener( 'pointerdown', first, true );
 			window.removeEventListener( 'keydown', first, true );
 			a.start().catch( () => {} );
-			a.setTrack( TRACKS[ this.ui.track ] || TRACKS.main );
+			a.setTrack( TRACKS[ this.ui.track ] || TRACKS.immersed );
 			if ( this.ui.musicOn ) a.playMusic();
 
 		};
@@ -318,7 +351,7 @@ export class App {
 
 	_onTrack( key ) {
 
-		this.audio.setTrack( TRACKS[ key ] || TRACKS.main );
+		this.audio.setTrack( TRACKS[ key ] || TRACKS.immersed );
 
 	}
 
@@ -331,6 +364,47 @@ export class App {
 
 	// the tide: the flight model's readouts drive the hull's vertex uniforms. At the first stretching frame the view goes to
 	// chase ( the cockpit would sit inside the stretching hull ), the throttle is cut and Mars speaks. Back outside, the intact ship.
+	// explore mode: the free camera inside the photon sphere region ( or crossing it between two frames ) becomes the ship. The flight
+	// model is placed at the camera with its velocity, the view switches to chase and the plunge, the tide, the lost screen and the
+	// respawn run as in a ship mode; onReturn goes back to explore.
+	_plungeCheck() {
+
+		const p = this.camera.position;
+		if ( this.mode !== 'explore' || this._travel || this._fly || this.flight.state !== 'flying' ) { this._havePrevCam = false; return; }
+		const a = this._prevCam, had = this._havePrevCam;
+		let hit = p.length() < PLUNGE_R ? p : null;
+		if ( ! hit && had ) {
+
+			// the segment from last frame's position to this one against the sphere of radius PLUNGE_R
+			const dx = p.x - a.x, dy = p.y - a.y, dz = p.z - a.z;
+			const A = dx * dx + dy * dy + dz * dz, B = 2 * ( a.x * dx + a.y * dy + a.z * dz ), C = a.lengthSq() - PLUNGE_R * PLUNGE_R;
+			const disc = B * B - 4 * A * C;
+			if ( A > 1e-12 && disc >= 0 ) {
+
+				const t = ( - B - Math.sqrt( disc ) ) / ( 2 * A );
+				if ( t >= 0 && t <= 1 ) hit = _tmp.set( a.x + dx * t, a.y + dy * t, a.z + dz * t );
+
+			}
+
+		}
+
+		a.copy( p );
+		this._havePrevCam = true;
+		if ( ! hit ) return;
+		const v = this.fly.velocity, speed = v.length();
+		const dir = speed > 1e-3 ? [ v.x / speed, v.y / speed, v.z / speed ] : [ - hit.x, - hit.y, - hit.z ];
+		this.flight.setPose( { world: [ hit.x, hit.y, hit.z ], beta: Math.min( PLUNGE_BETA_MAX, speed / TIME_RATE ), dir, observer: 'zamo' } );
+		this.ship.quaternion.copy( this.camera.quaternion );
+		this.ship.position.copy( hit );
+		this._plungeFrom = 'explore';
+		this._havePrevCam = false;
+		this._lostShown = false;
+		this._stretchSeen = false;
+		this.setMode( 'chase' );
+		this._plungeFrom = 'explore'; // setMode clears it for a manual switch; the handoff is not one
+
+	}
+
 	_tideFrame() {
 
 		const t = this.flight.tide;
@@ -341,7 +415,7 @@ export class App {
 		if ( t.phase === 'stretching' && ! this._stretchSeen ) {
 
 			this._stretchSeen = true;
-			this._modeBeforeStretch = this.mode;
+			this._modeBeforeStretch = this._plungeFrom || this.mode;
 			if ( this.mode !== 'chase' ) this.setMode( 'chase' );
 			this.ship.throttle = 0;
 			if ( this.cockpit ) this.cockpit.screens.mars.say( 'Horizon crossed. It is gentle here. It will not stay gentle.', 'warn' );
@@ -385,26 +459,44 @@ export class App {
 		const el = this._bootEl;
 		if ( el ) { el.style.opacity = '0'; setTimeout( () => el.remove(), 450 ); }
 		this.revealed = true;
+		this._judgeAt = performance.now() + JUDGE_DELAY_MS;
+		// the cockpit is built in idle time so entering it is usually instant; its feed still waits for the first entry
+		( window.requestIdleCallback || ( ( f ) => setTimeout( f, 2000 ) ) )( () => { try { this._ensureCockpit(); } catch { /* built on entry instead */ } }, { timeout: 8000 } );
 
 	}
 
 	// ---------------------------------------------------------------- cockpit screens
 
-	_initCockpitData( home, galaxy ) {
+	// the cockpit, built once on first need: geometry, materials, screen canvases and their data. No feed yet.
+	_ensureCockpit() {
 
-		const sc = this.cockpit.screens;
-		sc.worlds.setWorlds( this._cockpitWorlds(), this.world.login );
+		if ( this.cockpit ) return this.cockpit;
+		this.cockpit = new Cockpit( { ship: this.ship, camera: this.camera } );
+		this.shipCamera.cockpit = this.cockpit;
+		this.cockpit.setActive( this.mode === 'cockpit' );
+		this.cockpit.screens.worlds.setWorlds( this._cockpitWorlds(), this.world.login );
 		this._galaxyScreen();
-		this._feed = startFeed( { home, galaxy, onUpdate: ( items ) => { sc.mars.setFeed( items ); for ( const j of this._jumps ) sc.mars.push( j ); }, onPoll: ( s ) => sc.mars.setLastPoll( s ) } );
+		this.galaxy.onFull( () => this._galaxyScreen() );
+		return this.cockpit;
+
+	}
+
+	// the data feed polls only once the cockpit has been entered
+	_startFeed() {
+
+		if ( this._feed || ! this.cockpit ) return;
+		const sc = this.cockpit.screens;
+		this._feed = startFeed( { home: this.home, galaxy: this.galaxy, onUpdate: ( items ) => { sc.mars.setFeed( items ); for ( const j of this._jumps ) sc.mars.push( j ); }, onPoll: ( s ) => sc.mars.setLastPoll( s ) } );
 
 	}
 
 	_galaxyScreen() {
 
+		if ( ! this.cockpit ) return;
 		const galaxy = this.galaxy;
 		const root = galaxy.accounts && galaxy.accounts.get( galaxy.root );
 		const followed = root ? ( root.follows || [] ).filter( ( l ) => galaxy.accounts.has( l ) ).length : 0;
-		this.cockpit.screens.galaxy.setGalaxy( { systems: galaxy.accounts ? galaxy.accounts.size : 0, followed } );
+		this.cockpit.screens.galaxy.setGalaxy( { systems: galaxy.total || ( galaxy.accounts ? galaxy.accounts.size : 0 ), followed } );
 
 	}
 
@@ -550,7 +642,7 @@ export class App {
 
 		}
 
-		this.ui = new UI( { root, home, galaxy, callbacks: {
+		this.ui = new UI( { root, home, galaxy, input: this.input, callbacks: {
 			onSelect: ( name ) => this.selectByName( name ),
 			onFly: ( name ) => this.flyTo( name ),
 			onSpin: ( a ) => this.setSpin( a ),
@@ -771,7 +863,14 @@ export class App {
 		else {
 
 			T.loading = true;
-			loadUncharted( login ).then( ( sys ) => { registerSystem( this.world.galaxy, sys ); T.ready = true; } ).catch( ( e ) => { T.failed = e; } );
+			// a system outside the home slice: the full galaxy first, then the account itself if it is still unknown
+			const full = this.galaxy.full ? Promise.resolve() : this.galaxy.ensureFull().catch( () => {} );
+			full.then( () => {
+
+				if ( this.world.hasSystem( login ) ) { T.ready = true; return null; }
+				return loadUncharted( login ).then( ( sys ) => { registerSystem( this.world.galaxy, sys ); T.ready = true; } );
+
+			} ).catch( ( e ) => { T.failed = e; } );
 
 		}
 
@@ -848,14 +947,18 @@ export class App {
 		setTideUniforms();
 		this.fly.setPose( new Vector3( 0, 6, 38 ), 0, Math.atan2( - 6, 38 ) );
 		this._startPose( 0.5 );
-		const sc = this.cockpit.screens;
-		sc.worlds.setWorlds( this._cockpitWorlds(), this.world.login );
-		this._galaxyScreen();
 		const jump = `jumped to ${ login }`;
 		this._jumps.push( jump );
 		if ( this._jumps.length > 20 ) this._jumps.shift();
-		sc.mars.say( `Arrived at ${ login }.` );
-		sc.mars.push( jump );
+		if ( this.cockpit ) {
+
+			const sc = this.cockpit.screens;
+			sc.worlds.setWorlds( this._cockpitWorlds(), this.world.login );
+			this._galaxyScreen();
+			sc.mars.say( `Arrived at ${ login }.` );
+			sc.mars.push( jump );
+
+		}
 
 	}
 
@@ -864,7 +967,7 @@ export class App {
 		const e = T.failed;
 		const msg = e && e.code === 'rate_limited' ? rateLimitMessage( e ) : e && e.code === 'not_found' ? `${ T.login } is not on GitHub.` : `Could not reach ${ T.login }. Try again in a moment.`;
 		this.ui.setTravelError( msg );
-		this.cockpit.screens.mars.say( msg, 'warn' );
+		if ( this.cockpit ) this.cockpit.screens.mars.say( msg, 'warn' );
 		this._wormBlock = T.login;
 		T.phase = 'abort';
 		T.t = 0;
@@ -961,12 +1064,22 @@ export class App {
 		this.ship.lookAt( new Vector3( 0, 0, 0 ) );
 		this._lostShown = false;
 		this._hasPrevShip = false;
-		const back = this._modeBeforeStretch || this.mode;
+		const back = this._modeBeforeStretch || this._plungeFrom || this.mode;
 		this._modeBeforeStretch = null;
+		this._plungeFrom = null;
 		this._stretchSeen = false;
 		this._tideLive = false;
 		setTideUniforms();
 		this.setMode( back );
+		if ( back === 'explore' ) {
+
+			// the camera is still wherever the ship's view left it: the free camera starts again from its opening pose
+			this.fly.velocity.set( 0, 0, 0 );
+			this.fly.setPose( new Vector3( 0, 6, 38 ), 0, Math.atan2( - 6, 38 ) );
+			this._havePrevCam = false;
+
+		}
+
 		this.ui.setMode( back === 'explore' ? 'explore' : 'ship' );
 
 	}
@@ -991,7 +1104,7 @@ export class App {
 		canvas.addEventListener( 'pointerdown', ( e ) => {
 
 			const c = ck();
-			if ( ! c ) return;
+			if ( ! c || ( e.pointerType === 'touch' && ! e.isPrimary ) ) return;
 			try { canvas.setPointerCapture( e.pointerId ); } catch { /* a synthesized event has no active pointer */ }
 			c.pointerDown( e.clientX, e.clientY, window.innerWidth, window.innerHeight, e.button );
 
@@ -999,13 +1112,13 @@ export class App {
 		canvas.addEventListener( 'pointermove', ( e ) => {
 
 			const c = ck();
-			if ( c ) canvas.style.cursor = c.pointerMove( e.clientX, e.clientY, window.innerWidth, window.innerHeight ).cursor || '';
+			if ( c && ! ( e.pointerType === 'touch' && ! e.isPrimary ) ) canvas.style.cursor = c.pointerMove( e.clientX, e.clientY, window.innerWidth, window.innerHeight ).cursor || '';
 
 		} );
 		canvas.addEventListener( 'pointerup', ( e ) => {
 
 			const c = ck();
-			if ( ! c ) return;
+			if ( ! c || ( e.pointerType === 'touch' && ! e.isPrimary ) ) return;
 			const r = c.pointerUp( e.clientX, e.clientY, window.innerWidth, window.innerHeight, e.button );
 			if ( r.action ) this._cockpitAction( r.action );
 
@@ -1022,7 +1135,7 @@ export class App {
 
 			const d = this._down;
 			this._down = null;
-			if ( e.button !== 0 || ! d || this.mode !== 'explore' || this.ui.mode !== 'explore' || this.ui.hidden ) return;
+			if ( e.button !== 0 || ! d || this.mode !== 'explore' || this.ui.mode !== 'explore' ) return;
 			if ( Math.hypot( e.clientX - d.x, e.clientY - d.y ) >= CLICK_SLOP ) return;
 			this._click( e.clientX, e.clientY );
 
@@ -1041,7 +1154,7 @@ export class App {
 			const b = this.world.bodies[ id ];
 			if ( id < 0 || ! b ) this.selectByName( null );
 			else if ( b.kind === 'moon' ) this.selectByName( this._bodyName( this.world.bodies[ b.parent ] ) );
-			else if ( b.kind !== 'wormhole' ) this.selectByName( this._bodyName( b ) );
+			else if ( b.kind !== 'wormhole' ) { this.selectByName( this._bodyName( b ) ); this.ui.revealForSelection(); }
 
 		} finally {
 
@@ -1077,6 +1190,41 @@ export class App {
 
 	}
 
+	get quality() {
+
+		return { rung: this._rung, dpr: this.engine.renderScale, scale: this.renderScale, steps: this.trace.maxStepsRest };
+
+	}
+
+	_initQuality( qs ) {
+
+		const pinned = qs.has( 'dpr' );
+		const D = pinned ? Number( qs.get( 'dpr' ) ) || 1 : Math.min( window.devicePixelRatio || 1, 2 );
+		this._ladder = buildLadder( D, pinned );
+		let rung = 0;
+		// a touch device starts where output dpr x scale is about 1.0: it will not sit at a few fps while the controller finds that out
+		if ( ! qs.has( 'scale' ) && window.matchMedia && window.matchMedia( '(pointer: coarse)' ).matches ) {
+
+			let best = Infinity;
+			this._ladder.forEach( ( r, i ) => { const d = Math.abs( r.dpr * r.scale - 1 ); if ( d < best - 1e-9 ) { best = d; rung = i; } } );
+
+		}
+
+		this._applyRung( rung );
+
+	}
+
+	_applyRung( i ) {
+
+		const r = this._ladder[ i ];
+		this._rung = i;
+		if ( r.dpr !== this.engine.renderScale ) this.engine.setRenderScale( r.dpr );
+		if ( r.scale !== this.renderScale ) this.setRenderScale( r.scale );
+		this.trace.maxStepsRest = r.cut ? STEPS_CUT_REST : STEPS_REST;
+		this.trace.maxStepsMoving = r.cut ? STEPS_CUT_MOVING : STEPS_MOVING;
+
+	}
+
 	// camera mode: 'explore' (free fly camera), 'chase', 'cockpit'
 	setMode( mode ) {
 
@@ -1101,7 +1249,10 @@ export class App {
 
 		} else this.shipCamera.setMode( mode );
 		this.fly.enabled = mode === 'explore';
+		if ( mode === 'explore' ) this._plungeFrom = null; // leaving a ship view by hand cancels the way back
+		this._havePrevCam = false;
 		this.shipControl.mouseSteer = mode !== 'cockpit'; // the cockpit moves the pilot's head with the mouse
+		if ( mode === 'cockpit' ) { this._ensureCockpit(); this._startFeed(); }
 		if ( this.cockpit ) this.cockpit.setActive( mode === 'cockpit' );
 		this.input.consumeLook();
 		if ( this.ui ) this.ui.setView( mode );
@@ -1159,6 +1310,8 @@ export class App {
 		if ( this._moving ) this._lastMoveT = performance.now();
 		this.fly.update( dt );
 		if ( this._fly ) this._flyStep();
+		this._plungeCheck();
+		if ( this.mode !== 'explore' ) { this.input.consumeDolly(); this.input.consumePan(); } // touch gestures steer only the free camera
 		const shipMode = this.mode !== 'explore';
 		if ( shipMode ) this.ship.velocity.set( 0, 0, 0 ); // the placeholder Newtonian motion is replaced by the flight model
 		this.shipControl.update( dt, shipMode );
@@ -1459,7 +1612,7 @@ export class App {
 		this.fps = this.fps ? this.fps + ( 1 / Math.max( dt, 1e-4 ) - this.fps ) * 0.05 : 60;
 		if ( this.fpsEl && this.engine.frame % 15 === 0 ) {
 
-			this.fpsEl.textContent = `${ this.fps.toFixed( 0 ) } fps  gpu ${ ( this.gpuMs ?? 0 ).toFixed( 1 ) } ms  scale ${ this.renderScale.toFixed( 2 ) }`;
+			this.fpsEl.textContent = `${ this.fps.toFixed( 0 ) } fps  gpu ${ ( this.gpuMs ?? 0 ).toFixed( 1 ) } ms  rung ${ this._rung }/${ this._ladder.length - 1 }  dpr ${ this.engine.renderScale.toFixed( 2 ) }  scale ${ this.renderScale.toFixed( 2 ) }  steps ${ this.trace.maxStepsRest }/${ this.trace.maxStepsMoving }`;
 
 		}
 
@@ -1480,31 +1633,45 @@ export class App {
 	_onGpuTime( ms ) {
 
 		this.gpuMs = ms;
-		if ( ! this.adaptive || this.engine.frame < 90 ) return;
 		const now = performance.now();
+		if ( ! this.adaptive || ! ( now >= this._judgeAt ) ) return;
 		if ( ! this._winStart ) this._winStart = now;
 		this._winMeds.push( ms );
 		// comfortably under target, and not moving: the only way back up
 		if ( ms < TARGET_MS * SCALE_UP_FRAC && ! this._moving && now - this._lastMoveT > 1000 ) { if ( ! this._underSince ) this._underSince = now; }
 		else this._underSince = 0;
 
+		let med = 0;
 		if ( now - this._winStart >= SCALE_WINDOW_MS ) {
 
 			const m = this._winMeds.slice().sort( ( a, b ) => a - b );
-			const med = m[ m.length >> 1 ];
+			med = m[ m.length >> 1 ];
 			this._winMeds.length = 0;
 			this._winStart = now;
 			this._overRun = med > TARGET_MS ? this._overRun + 1 : 0;
 
 		}
 
-		if ( now - this._lastScaleChange < SCALE_GAP_MS ) return;
-		let s = this.renderScale;
-		if ( this._overRun >= SCALE_DOWN_WINDOWS ) s -= 0.05;
-		else if ( this._underSince && now - this._underSince >= SCALE_UP_MS ) s += 0.05;
-		s = MathUtils.clamp( Math.round( s * 20 ) / 20, SCALE_MIN, SCALE_MAX );
-		if ( s === this.renderScale ) return;
-		this.setRenderScale( s );
+		const L = this._ladder, cur = this._rung, last = L.length - 1;
+		let next = cur;
+		if ( med > TARGET_MS * JUMP_OVER ) {
+
+			// far over: the first rung whose internal pixels fit the time budget, at once ( 2 s apart at most )
+			if ( now - this._lastScaleChange < JUMP_GAP_MS ) { this._overRun = Math.max( this._overRun, SCALE_DOWN_WINDOWS ); return; }
+			const want = rungPixels( L[ cur ] ) * JUMP_AIM * TARGET_MS / med;
+			next = L.findIndex( ( r, i ) => i > cur && rungPixels( r ) <= want );
+			if ( next < 0 ) next = last;
+
+		} else {
+
+			if ( now - this._lastScaleChange < SCALE_GAP_MS ) return;
+			if ( this._overRun >= SCALE_DOWN_WINDOWS ) next = Math.min( last, cur + 1 );
+			else if ( this._underSince && now - this._underSince >= SCALE_UP_MS ) next = Math.max( 0, cur - 1 );
+
+		}
+
+		if ( next === cur ) return;
+		this._applyRung( next );
 		this._lastScaleChange = now;
 		this._overRun = 0;
 		this._underSince = 0;

@@ -118,7 +118,8 @@
 .ru-ui .snd .tog { height: 24px; padding: 0 12px; border: 1px solid var(--hair); border-radius: 999px; font: 400 12px/1 var(--body); color: var(--ink2); }
 .ru-ui .snd .tog[aria-pressed="true"] { color: var(--ink); background: var(--sel); }
 .ru-ui .snd .tracks { display: flex; flex-direction: column; border: 1px solid var(--hair); border-radius: var(--r); overflow: hidden; }
-.ru-ui .snd .tracks button { height: 30px; padding: 0 12px; font: 400 14px/30px var(--body); color: var(--ink2); border-top: 1px solid var(--row-line); }
+.ru-ui .snd .subhead { font: 400 12px/1 var(--body); color: var(--ink3); margin: 2px 0 -6px; }
+.ru-ui .snd .tracks button { height: 30px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 12px; font: 400 14px/30px var(--body); color: var(--ink2); border-top: 1px solid var(--row-line); }
 .ru-ui .snd .tracks button:first-child { border-top: 0; }
 .ru-ui .snd .tracks button[aria-pressed="true"] { background: var(--sel); color: var(--ink); }
 .ru-ui .snd .note { font: 400 13px/18px var(--body); color: var(--amber); }
@@ -157,6 +158,14 @@
 .ru-ui .vrow { display: flex; gap: 8px; pointer-events: auto; }
 .ru-ui .verr { pointer-events: auto; padding: 10px 14px; border: 1px solid var(--hair); border-radius: var(--r); background: var(--panel); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); font: 400 13px/18px var(--body); color: var(--ink); text-align: center; }
 
+/* touch: hold buttons for the ship views, right edge above the view switcher; shown only on a touch device in chase and cockpit.
+   Outside the fade layer, so they work with the interface hidden. Same look as the view buttons, 48 px targets. */
+.ru-ui .thrust { display: none; position: absolute; right: 32px; bottom: 76px; z-index: 3; flex-direction: column; gap: 8px; align-items: stretch; pointer-events: none; }
+.ru-ui[data-touch="on"][data-mode="ship"] .thrust { display: flex; }
+.ru-ui .tbtn { min-width: 96px; min-height: 48px; height: 48px; justify-content: center; font-size: 14px; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; touch-action: none; }
+.ru-ui .tbtn[aria-pressed="true"] { color: var(--on-amber); background: var(--amber); border-color: var(--amber); }
+.ru-ui .hotkeys .l.g { grid-column: 1 / -1; }
+
 /* galaxy chart */
 .ru-ui .chart { position: absolute; inset: 0; background: rgba(6, 7, 8, .86); pointer-events: auto; }
 .ru-ui .chart canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: none; }
@@ -170,6 +179,8 @@
 .ru-ui .chart .res button.sel span { color: var(--ink2); }
 .ru-ui .chart .res .none { font: 400 13px/30px var(--body); color: var(--ink3); }
 .ru-ui .chart .card { width: 360px; }
+.ru-ui .chart .loading { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 12px; font: 400 14px/1 var(--body); color: var(--ink2); letter-spacing: .04em; pointer-events: none; text-shadow: 0 0 8px rgba(0, 0, 0, .8); }
+.ru-ui .chart .loading button { pointer-events: auto; height: 30px; padding: 0 14px; border: 1px solid var(--hair); border-radius: 999px; color: var(--ink); background: var(--panel); }
 .ru-ui .legend { position: absolute; left: 32px; bottom: 30px; display: flex; gap: 28px; font: 400 13px/1 var(--body); color: var(--ink2); align-items: center; }
 .ru-ui .legend i { display: inline-block; vertical-align: middle; margin-right: 8px; }
 
@@ -184,7 +195,11 @@
 	.ru-ui .main .hidebtn .txt, .ru-ui .main .hidebtn kbd { display: none; }
 	.ru-ui .main .hidebtn { width: 32px; padding: 0; justify-content: center; }
 	.ru-ui .main .hidebtn[data-a="hide"] { display: none; }
-	.ru-ui .hotkeys, .ru-ui .spin, .ru-ui .snd, .ru-ui .snd.open { display: none; }
+	.ru-ui .spin, .ru-ui .snd, .ru-ui[data-touch="off"] .hotkeys { display: none; }
+	.ru-ui .snd.open { left: 14px; right: 14px; top: 54px; bottom: auto; width: auto; display: flex; z-index: 4; }
+	.ru-ui[data-touch="on"] .hotkeys { left: 14px; top: 100px; bottom: auto; row-gap: 6px; font-size: 12px; max-width: 210px; white-space: normal; line-height: 1.25; color: var(--ink); text-shadow: 0 0 3px rgba(0, 0, 0, .9), 0 1px 6px rgba(0, 0, 0, .85); padding: 8px 12px 8px 10px; background: rgba(10, 11, 12, .55); border: 1px solid var(--hair); border-radius: var(--r); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+	.ru-ui[data-touch="on"].is-hidden .hotkeys { top: 54px; }
+	.ru-ui .thrust { right: 14px; bottom: 14px; gap: 6px; }
 	.ru-ui .dock { left: auto; right: 14px; bottom: auto; top: 10px; }
 	.ru-ui:not(.is-hidden) .dock { right: 54px; }
 	.ru-ui .ctlbtn kbd { display: none; }

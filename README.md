@@ -22,6 +22,7 @@ Live: https://ghzgod.github.io/ramnets-universe/
 | Esc | Clear the selection, or leave the galaxy chart |
 | H | Hide or show the interface |
 | Space | On the "past the event horizon" screen, return to the start orbit |
+| Touch | One finger looks (or steers the ship), two fingers pinch to fly and pan. In the ship, hold Thrust, Boost or Reverse |
 
 The interface also has a volume slider and a black hole spin slider (0 to 0.998, starting at 0.94).
 
@@ -55,6 +56,7 @@ Full list in [CREDITS.md](CREDITS.md).
 - Engine: [Tidewater](https://github.com/dgreenheck/tidewater) by Dan Greenheck, MIT licence (`third_party/tidewater/LICENSE`).
 - NASA SVS Deep Star Maps 2020, public domain: https://svs.gsfc.nasa.gov/4851
 - Yale Bright Star Catalog, 5th revised edition, public domain: http://tdc-www.harvard.edu/catalogs/bsc5.html
+- Music by Kevin MacLeod (incompetech.com), CC BY 4.0: "Immersed", "Mirage", "Eternal Hope".
 - Fonts, SIL Open Font License 1.1 (`public/fonts/OFL.txt`): Michroma, Barlow, Martian Mono.
 
 ## License

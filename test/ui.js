@@ -142,8 +142,9 @@ async function runChecks() {
 	check( 'Music toggle: Off, onMusic(false)', $( '[data-a=music]' ).getAttribute( 'aria-pressed' ) === 'false' && $( '[data-a=music]' ).textContent === 'Off' && events.at( - 1 )[ 0 ] === 'music' && events.at( - 1 )[ 1 ] === false, JSON.stringify( events.at( - 1 ) ) );
 	$( '[data-a=music]' ).click();
 	const tr = [ ...ui.el.querySelectorAll( '[data-track]' ) ];
+	const preTrack = tr.map( ( b ) => b.getAttribute( 'aria-pressed' ) ).join();
 	tr[ 2 ].click();
-	check( 'Track picker: three labelled options, one pressed, onTrack', tr.map( ( b ) => b.textContent ).join( '|' ) === 'Lo-fi main theme|Lo-fi Interstellar|Stay' && tr.map( ( b ) => b.getAttribute( 'aria-pressed' ) ).join() === 'false,false,true' && events.at( - 1 )[ 0 ] === 'track' && events.at( - 1 )[ 1 ] === 'alt2', JSON.stringify( events.at( - 1 ) ) );
+	check( 'Track picker: six labelled options ( hosted first, SoundCloud under its heading ), one pressed, onTrack', tr.map( ( b ) => b.textContent ).join( '|' ) === 'Immersed|Mirage|Eternal Hope|Lo-fi main theme|Lo-fi Interstellar|Stay' && tr.map( ( b ) => b.getAttribute( 'aria-pressed' ) ).join() === 'false,false,true,false,false,false' && preTrack === 'true,false,false,false,false,false' && ui.$.msnote.hidden && tr.every( ( b ) => b.type === 'button' ) && ui.el.querySelector( '.snd .subhead' )?.textContent === 'SoundCloud' && events.at( - 1 )[ 0 ] === 'track' && events.at( - 1 )[ 1 ] === 'eternal_hope', JSON.stringify( events.at( - 1 ) ) );
 	tr[ 0 ].click();
 	const vv = $( '[data-vol]' );
 	vv.value = '0.25'; vv.dispatchEvent( new Event( 'input' ) );
@@ -180,6 +181,16 @@ async function runChecks() {
 	key( 'g' );
 	gc.querySelector( '[data-travel]' ).click();
 	check( 'galaxy: travel callback, and the chart closes for the jump', events.at( - 1 )[ 0 ] === 'travel' && events.at( - 1 )[ 1 ] === 'karpathy' && ui.mode === 'explore', JSON.stringify( events.at( - 1 ) ) + ' ' + ui.mode );
+
+	// hidden only hides the chrome: G still opens the chart, and Esc puts the interface back hidden
+	ui.setHidden( true );
+	key( 'g' );
+	await wait( 50 );
+	const lay = $( '.layer' );
+	check( 'galaxy: G opens the chart while the interface is hidden, and it is visible', ui.mode === 'galaxy' && getComputedStyle( lay ).visibility === 'visible', `mode ${ ui.mode }, layer ${ getComputedStyle( lay ).visibility }` );
+	key( 'Escape' );
+	check( 'galaxy: closing it puts the hidden interface back', ui.mode === 'explore' && ui.hidden && ui.el.classList.contains( 'is-hidden' ), `mode ${ ui.mode }, hidden ${ ui.hidden }` );
+	ui.setHidden( false );
 
 	// the view switcher, the Home control, the travel error, a system swap
 	const vb = ( m ) => ui.el.querySelector( `[data-view=${ m }]` );

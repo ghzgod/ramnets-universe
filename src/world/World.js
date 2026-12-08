@@ -3,7 +3,7 @@ import { kerrParams, setSpin } from '../physics/kerr.js';
 import * as K from '../physics/kerrCPU.js';
 import { blackbodyRGB } from '../render/Blackbody.js';
 import { BODY_KIND, MAX_BODIES, LIGHT_COUNT, BODY_BINS } from '../render/bodies.wgsl.js';
-import { bodyParams, moonParams, fnv1a } from '../data/seed.js';
+import { bodyParams, moonParams, planSystem, fnv1a } from '../data/seed.js';
 
 // The world of orbiting bodies: the home system's planets and forks, the focused planet's moons, and
 // the wormholes to other accounts. Positions come from the circular-orbit model: every body circles
@@ -20,7 +20,11 @@ import { bodyParams, moonParams, fnv1a } from '../data/seed.js';
 //   world.setSystem( login ) rebuild from another account: new bodies, sky and spin
 //   world.update( dt, timeM ) positions, GPU buffers, broad-phase bounds, the disk light ring
 
-const SURFACE_KIND = { rocky: BODY_KIND.ROCKY, gas: BODY_KIND.GAS, ice: BODY_KIND.ICE, ocean: BODY_KIND.OCEAN, lava: BODY_KIND.LAVA };
+const SURFACE_KIND = {
+	barren: BODY_KIND.ROCKY, gas: BODY_KIND.GAS, ice: BODY_KIND.ICE, terran: BODY_KIND.OCEAN, lava: BODY_KIND.LAVA,
+	water: BODY_KIND.WATER, desert: BODY_KIND.DESERT, haze: BODY_KIND.HAZE, iceGiant: BODY_KIND.ICEGIANT,
+	city: BODY_KIND.CITY, crystal: BODY_KIND.CRYSTAL, eyeball: BODY_KIND.EYEBALL
+};
 const HOME = 'Ramnet-Lab';
 const HOME_SPIN = 0.94;
 const MAX_MOONS = 7;
@@ -107,8 +111,10 @@ export class World {
 
 		}
 
-		planets.forEach( ( repo, i ) => this._addBody( 'planet', repo, bodyParams( repo, i, 'planet', planets.length ) ) );
-		forks.forEach( ( repo, i ) => this._addBody( 'fork', repo, bodyParams( repo, i, 'fork', forks.length ) ) );
+		// one archetype and palette position per body for the whole system ( no two bodies share a look )
+		const [ planPlanets, planForks ] = planSystem( planets, forks );
+		planets.forEach( ( repo, i ) => this._addBody( 'planet', repo, bodyParams( repo, i, 'planet', planets.length, planPlanets[ i ] ) ) );
+		forks.forEach( ( repo, i ) => this._addBody( 'fork', repo, bodyParams( repo, i, 'fork', forks.length, planForks[ i ] ) ) );
 
 		const logins = sys ? sys.wormholes : [];
 		logins.forEach( ( name, i ) => this._addWormhole( name, i, logins.length ) );
@@ -130,6 +136,7 @@ export class World {
 			params,
 			radius: params.radius,
 			surface: SURFACE_KIND[ params.surface ] ?? BODY_KIND.ROCKY,
+			reach: params.reach,
 			position: new Vector3(),
 			parent: null,
 		} );
@@ -277,10 +284,11 @@ export class World {
 			data[ o + 4 ] = b.surface;
 			data[ o + 5 ] = b.params.seed & 0xffffff;
 			data[ o + 6 ] = b.params.hue ?? fract( b.params.seed * 0.0001 );
-			data[ o + 7 ] = 0;
+			data[ o + 7 ] = b.params.flags | 0; // ring bit and radii, see bodies.wgsl.js
 			const d = p.length();
-			rMin = Math.min( rMin, d - b.radius );
-			rMax = Math.max( rMax, d + b.radius );
+			const reach = b.reach ?? b.radius; // a ring reaches farther than the sphere
+			rMin = Math.min( rMin, d - reach );
+			rMax = Math.max( rMax, d + reach );
 
 		} );
 
@@ -297,8 +305,9 @@ export class World {
 		this.bodies.forEach( ( b, i ) => {
 
 			const d = b.position.length();
-			const first = Math.max( Math.floor( ( d - b.radius - BOUND_MARGIN - lo ) * inv ), 0 );
-			const last = Math.min( Math.floor( ( d + b.radius + BOUND_MARGIN - lo ) * inv ), BODY_BINS - 1 );
+			const reach = b.reach ?? b.radius;
+			const first = Math.max( Math.floor( ( d - reach - BOUND_MARGIN - lo ) * inv ), 0 );
+			const last = Math.min( Math.floor( ( d + reach + BOUND_MARGIN - lo ) * inv ), BODY_BINS - 1 );
 			for ( let k = first; k <= last; k ++ ) bins[ k * 2 + ( i >> 5 ) ] |= 1 << ( i & 31 );
 
 		} );

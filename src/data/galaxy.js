@@ -1,7 +1,10 @@
-// Galaxy of accounts: live graph.json with a bundled snapshot fallback.
+// Galaxy of accounts: the bundled snapshot ( the daily data workflow trims the live graph.json to about a fifth of
+// its size ), with the live graph.json as the fallback.
 
 const LIVE_URL = 'https://ramnet-lab.github.io/graph.json';
 const SNAPSHOT_URL = './data/graph.json';
+const HOME_URL = './data/galaxy-home.json';
+const SYSTEMS_KEY = 'ru-systems';
 const MAX_WORMHOLES = 8;
 const MAX_UNCHARTED = 4;
 
@@ -32,6 +35,9 @@ function stubRepo( full ) {
 }
 
 // Pure indexing step, shared by loadGalaxy and the node test.
+// A home slice ( public/data/galaxy-home.json, tools/galaxy-home.mjs ) carries `wh` ( the account's wormholes, sorted, known
+// in the FULL graph ) and `un` ( its first uncharted follows ) on every account, because the follows of its follows are not
+// in the slice. system() answers from those until galaxy.ensureFull() has merged the whole graph in.
 export function indexGraph( json ) {
 
 	const accounts = new Map( Object.entries( json.accounts || {} ) );
@@ -75,6 +81,8 @@ export function indexGraph( json ) {
 			planets.push( planet( full, false ) );
 
 		}
+
+		if ( ! g.full && account.wh ) return { account, planets, wormholes: account.wh.slice( 0, MAX_WORMHOLES ), uncharted: ( account.un || [] ).slice( 0, MAX_UNCHARTED ) };
 
 		const follows = account.follows || [];
 		const known = follows.filter( ( l ) => accounts.has( l ) );
@@ -123,23 +131,109 @@ export function indexGraph( json ) {
 
 	}
 
-	return { root: json.root, built: json.built, accounts, repos, communities, system, search };
+	const g = { root: json.root, built: json.built, accounts, repos, communities, system, search, full: true, total: accounts.size, ensureFull: () => Promise.resolve( g ), onFull: () => {} };
+	return g;
+
+}
+
+function communitiesOf( accounts ) {
+
+	const out = new Map();
+
+	for ( const a of accounts.values() ) {
+
+		if ( a.c === undefined || a.c === null ) continue;
+		out.set( a.c, ( out.get( a.c ) || 0 ) + 1 );
+
+	}
+
+	return out;
+
+}
+
+// The count the chart announces while it loads: the last live count this browser saw, else the slice's own total.
+export function knownSystems( g ) {
+
+	let n = 0;
+	try { n = Number( localStorage.getItem( SYSTEMS_KEY ) ) || 0; } catch { /* storage blocked */ }
+	return n > 0 ? n : g.total;
+
+}
+
+// The small boot slice as a galaxy with the same interface as indexGraph; full is false until ensureFull() resolves.
+export function indexSlice( slice ) {
+
+	const g = indexGraph( { root: slice.root, built: slice.built, accounts: slice.accounts, repos: slice.repos } );
+	const sliceAccounts = new Set( g.accounts.keys() );
+	const sliceRepos = new Set( g.repos.keys() );
+	const listeners = [];
+	let pending = null;
+
+	g.full = false;
+	g.total = ( slice.totals && slice.totals.systems ) || g.accounts.size;
+	g.onFull = ( cb ) => { if ( g.full ) cb(); else listeners.push( cb ); };
+	g.ensureFull = () => {
+
+		if ( g.full ) return Promise.resolve( g );
+		if ( pending ) return pending;
+		pending = ( async () => {
+
+			let json;
+			let source = 'snapshot';
+
+			try { json = await fetchJson( SNAPSHOT_URL, 20000 ); } catch { json = await fetchJson( LIVE_URL, 20000 ); source = 'live'; }
+
+			// merge in place, in the full graph's order; systems added since boot ( registerSystem ) stay
+			const extraA = [ ...g.accounts ].filter( ( [ l ] ) => ! sliceAccounts.has( l ) && ! ( l in json.accounts ) );
+			const extraR = [ ...g.repos ].filter( ( [ f ] ) => ! sliceRepos.has( f ) && ! ( f in json.repos ) );
+			g.accounts.clear();
+			g.repos.clear();
+			for ( const [ l, a ] of Object.entries( json.accounts || {} ) ) g.accounts.set( l, a );
+			for ( const [ f, r ] of Object.entries( json.repos || {} ) ) g.repos.set( f, r );
+			for ( const [ l, a ] of extraA ) g.accounts.set( l, a );
+			for ( const [ f, r ] of extraR ) g.repos.set( f, r );
+			g.communities.clear();
+			for ( const [ c, n ] of communitiesOf( g.accounts ) ) g.communities.set( c, n );
+			g.built = json.built || g.built;
+			g.source = source;
+			g.total = g.accounts.size;
+			g.full = true;
+			try { localStorage.setItem( SYSTEMS_KEY, String( g.total ) ); } catch { /* storage blocked */ }
+			for ( const cb of listeners.splice( 0 ) ) { try { cb(); } catch { /* a listener must not break the others */ } }
+			return g;
+
+		} )();
+		pending.catch( () => { pending = null; } ); // a failed load can be tried again
+		return pending;
+
+	};
+
+	return g;
 
 }
 
 export async function loadGalaxy() {
 
+	// the home slice, a few tens of KB; the full graph waits for ensureFull()
+	try {
+
+		const g = indexSlice( await fetchJson( HOME_URL, 12000 ) );
+		g.source = 'slice';
+		return g;
+
+	} catch { /* no slice on this deploy: load the whole graph as before */ }
+
 	let json;
-	let source = 'live';
+	let source = 'snapshot';
 
 	try {
 
-		json = await fetchJson( LIVE_URL, 12000 );
+		json = await fetchJson( SNAPSHOT_URL, 12000 );
 
 	} catch {
 
-		json = await fetchJson( SNAPSHOT_URL, 12000 );
-		source = 'snapshot';
+		json = await fetchJson( LIVE_URL, 12000 );
+		source = 'live';
 
 	}
 
