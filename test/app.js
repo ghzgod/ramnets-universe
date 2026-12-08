@@ -202,7 +202,9 @@ async function run() {
 		const desel = await until( () => app.selected === - 1 && ui.$.card.hidden, 6000 );
 		check( 'pick: a click on empty space deselects', desel, `selected ${ app.selected }` );
 
-		// tags on the real images
+		// tags on the real images ( labels are off on a first visit: key L turns them on )
+		check( 'labels: off on a first visit', app.labels === false, `labels ${ app.labels }` );
+		app.setLabels( true );
 		app.selectByName( 'quest-hud' );
 		placeCamera( app, new Vector3( 0, 6, 38 ), new Vector3( 0, 0, 0 ) );
 		await frames( 40 );
@@ -250,6 +252,7 @@ async function run() {
 		const sel1 = app.tags.find( ( t ) => t.selected ) || app.tags[ 0 ];
 		const px = ( sel1.x + sel1.r ) * dpr, py = sel1.y * dpr;
 		const lumBefore = around( before, w, bgra, px, py );
+		app.setLabels( false ); // H alone: the labels have their own key and stay up through H when on
 		window.dispatchEvent( new KeyboardEvent( 'keydown', { key: 'h', bubbles: true } ) );
 		await wait( 450 );
 		const after = await shot();
@@ -259,6 +262,7 @@ async function run() {
 		check( 'hide: the pixel on the tag ring goes dark', lumBefore > lumAfter + 25, `luminance ${ lumBefore.toFixed( 0 ) } -> ${ lumAfter.toFixed( 0 ) } at ${ px.toFixed( 0 ) }, ${ py.toFixed( 0 ) }` );
 		window.dispatchEvent( new KeyboardEvent( 'keydown', { key: 'h', bubbles: true } ) );
 		await wait( 100 );
+		app.setLabels( true );
 		app.post.outputTexture = null;
 		app.engine.start( ( dt ) => app._frame( dt ) );
 		await frames( 10 );
@@ -304,6 +308,71 @@ async function run() {
 		await frames( 10 );
 		check( 'lost: Return goes back to chase mode', app.mode === 'chase' && ui.mode === 'ship' && app.flight.state === 'flying', `mode ${ app.mode }, ui ${ ui.mode }, flight ${ app.flight.state }` );
 		app.setMode( 'explore' );
+
+		// planet labels ( key L ): explore, chase and cockpit; persisted; off hides them everywhere
+		const keyEv = ( type, code ) => window.dispatchEvent( new KeyboardEvent( type, { code, key: code.replace( 'Key', '' ).toLowerCase(), bubbles: true } ) );
+		const tap = async ( code ) => { keyEv( 'keydown', code ); await frames( 2 ); keyEv( 'keyup', code ); await frames( 2 ); };
+		check( 'labels: on after L, persisted under ru.labels', app.labels === true && localStorage.getItem( 'ru.labels' ) === '1', `labels ${ app.labels }, stored ${ localStorage.getItem( 'ru.labels' ) }` );
+		app.setMode( 'chase' );
+		app.flight.setPose( { world: [ 0, 4, 40 ], beta: 0, dir: [ 0, 0, - 1 ] } );
+		app.clockPaused = true;
+		const chaseTags = await until( () => app.tags.length > 0, 8000 );
+		check( 'labels: tags show in the chase view', chaseTags, `${ app.tags.length } tags` );
+		const rgb = app.hud._ops ? app.hud._ops.filter( ( o ) => o.k === 'circle' ).length : 0;
+		check( 'labels: the HUD draws the rings in the chase view', rgb > 0, `${ rgb } ring ops` );
+		app.setMode( 'cockpit' );
+		const ckTags = await until( () => app.tags.length > 0, 8000 );
+		const screensPx = app._cockpitRects();
+		let ckClash = 0;
+		for ( const t of app.tags ) for ( const r of app.tagPass._rects( t, t.dir || 1, t.dy || 0 ) ) for ( const sr of screensPx ) if ( overlap( r, sr ) ) ckClash ++;
+		check( 'labels: tags show in the cockpit and stay off the dashboard screens', ckTags && screensPx.length > 0 && ckClash === 0, `${ app.tags.length } tags, ${ screensPx.length } screen rects, ${ ckClash } overlaps` );
+		await tap( 'KeyL' );
+		check( 'labels: L switches them off in the cockpit and stores 0', app.labels === false && localStorage.getItem( 'ru.labels' ) === '0' && app.tags.length === 0, `labels ${ app.labels }, stored ${ localStorage.getItem( 'ru.labels' ) }, ${ app.tags.length } tags` );
+		app.setMode( 'chase' );
+		await frames( 20 );
+		const offChase = app.tags.length;
+		app.setMode( 'explore' );
+		await frames( 20 );
+		check( 'labels: off hides them in chase and explore too', offChase === 0 && app.tags.length === 0, `chase ${ offChase }, explore ${ app.tags.length }` );
+		await tap( 'KeyL' );
+		const backOn = await until( () => app.tags.length > 0, 8000 );
+		check( 'labels: L again brings them back', app.labels === true && localStorage.getItem( 'ru.labels' ) === '1' && backOn, `labels ${ app.labels }, ${ app.tags.length } tags` );
+		ui.setHidden( true );
+		await frames( 10 );
+		check( 'labels: they stay on while the interface is hidden ( L is the only switch )', app.tags.length > 0 && app.hud._drawn, `${ app.tags.length } tags, hud drawn ${ app.hud._drawn }` );
+		ui.setHidden( false );
+
+		// ship controls: arrows steer in every view, S is reverse thrust
+		for ( const view of [ 'chase', 'cockpit' ] ) {
+
+			app.setMode( view );
+			app.flight.setPose( { world: [ 0, 4, 40 ], beta: 0, dir: [ 0, 0, - 1 ] } );
+			await frames( 10 );
+			const q0 = app.ship.quaternion.clone();
+			keyEv( 'keydown', 'ArrowRight' );
+			await frames( 30 );
+			const yawOmega = app.shipControl.omega.y;
+			keyEv( 'keyup', 'ArrowRight' );
+			keyEv( 'keydown', 'ArrowUp' );
+			await frames( 30 );
+			const pitchOmega = app.shipControl.omega.x;
+			keyEv( 'keyup', 'ArrowUp' );
+			await frames( 5 );
+			check( `ship: arrow keys pitch and yaw in the ${ view } view`, yawOmega < - 0.3 && pitchOmega > 0.3 && q0.angleTo( app.ship.quaternion ) > 0.1, `yaw rate ${ yawOmega.toFixed( 3 ) }, pitch rate ${ pitchOmega.toFixed( 3 ) }, turned ${ q0.angleTo( app.ship.quaternion ).toFixed( 3 ) } rad` );
+
+		}
+
+		const selBefore = app.selected;
+		keyEv( 'keydown', 'KeyS' );
+		await frames( 5 );
+		const thr = app._flightCtl.throttle;
+		const shiftOn = ( keyEv( 'keydown', 'ShiftLeft' ), await frames( 3 ), app._flightCtl.afterburner );
+		keyEv( 'keyup', 'ShiftLeft' );
+		keyEv( 'keyup', 'KeyS' );
+		check( 'ship: S commands reverse thrust ( throttle -1 ), Shift adds the afterburner', thr === - 1 && shiftOn === true, `throttle ${ thr }, afterburner ${ shiftOn }` );
+		app.setMode( 'explore' );
+		app.clockPaused = true;
+		await frames( 5 );
 
 		// no WebGPU: the fallback in an iframe, with a device counter
 		const frame = document.createElement( 'iframe' );

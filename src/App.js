@@ -56,6 +56,9 @@ const TRAVEL_DIVE = 1.6, TRAVEL_THROAT = 0.3, TRAVEL_EMERGE = 1.6, TRAVEL_ABORT 
 const TRAVEL_FOV = 0.45; // the field of view at the throat, as a fraction of the mode's own
 const TRAVEL_DIM = 0.35; // exposure at the midpoint
 const WORMHOLE_TRIGGER = 1.5; // body radii
+const LABELS_KEY = 'ru.labels';
+const FORECAST_BUDGET_MS = 1; // main-thread time per frame for the escape forecast ( a full one can take 10 ms )
+const readLabels = () => { try { return localStorage.getItem( LABELS_KEY ) === '1'; } catch { return false; } };
 const MOVE_KEYS = [ 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'Space' ];
 const easeInOut = ( t ) => t < 0.5 ? 4 * t * t * t : 1 - Math.pow( - 2 * t + 2, 3 ) / 2;
 const lerpAngle = ( a, b, t ) => a + Math.atan2( Math.sin( b - a ), Math.cos( b - a ) ) * t;
@@ -148,6 +151,7 @@ export class App {
 		this._hasPrevShip = false;
 		this._lostShown = false;
 		this.tags = [];
+		this.labels = readLabels(); // planet labels ( key L ), kept in localStorage 'ru.labels'
 		this.cockpit = null;
 		this.course = null; // name of the laid-in course
 		this._courseIdx = - 1;
@@ -224,10 +228,11 @@ export class App {
 		this.cockpit = new Cockpit( { ship: this.ship, camera } );
 		this.shipCamera.cockpit = this.cockpit;
 		this.mode = 'explore';
-		this.setMode( qs.get( 'mode' ) || 'cockpit' ); // ?mode=explore keeps the free-fly start
+		this.setMode( qs.get( 'mode' ) || 'explore' ); // a first visit opens in the free-fly view; ?mode=cockpit or ?mode=chase starts aboard
 		this._bindPointer( engine.canvas );
 		this._initCockpitData( home, galaxy );
 		this._initAudio();
+		this.ui.setLabels( this.labels );
 		if ( ! qs.has( 'ui' ) ) this.ui.setHidden( true ); // the interface starts hidden behind the Controls button ( ?ui=1 shows it )
 
 		if ( qs.has( 'scale' ) ) {
@@ -290,7 +295,8 @@ export class App {
 		const f = this.flight, st = this._audioS, t = f.tide;
 		const r = shipMode ? f.radiusM : this.camera.position.length();
 		st.proximity = Math.min( 1, Math.max( 0, 1 - ( r - f.rHorizon ) / 30 ) );
-		st.thrust = ! shipMode ? 0 : ( this.input.down( 'ShiftLeft' ) || this.input.down( 'ShiftRight' ) ) ? 1 : Math.min( 1, Math.max( 0, this.ship.throttle ) );
+		// S, reverse thrust, is thrust too ( W without Shift reads 0.55 on the plume )
+		st.thrust = ! shipMode ? 0 : ( this.input.down( 'ShiftLeft' ) || this.input.down( 'ShiftRight' ) ) ? 1 : Math.min( 1, Math.max( 0, this.ship.throttle, this.input.down( 'KeyS' ) ? 0.55 : 0 ) );
 		st.stress = shipMode && t ? Math.min( 1, Math.max( 0, t.tideGPerM / 1e-4 ) ) : 0;
 		st.inside = shipMode && !! t && t.phase !== 'outside';
 		a.update( st );
@@ -335,7 +341,7 @@ export class App {
 		if ( t.phase === 'stretching' && ! this._stretchSeen ) {
 
 			this._stretchSeen = true;
-			this._modeBeforeStretch = this.mode === 'explore' ? 'cockpit' : this.mode;
+			this._modeBeforeStretch = this.mode;
 			if ( this.mode !== 'chase' ) this.setMode( 'chase' );
 			this.ship.throttle = 0;
 			if ( this.cockpit ) this.cockpit.screens.mars.say( 'Horizon crossed. It is gentle here. It will not stay gentle.', 'warn' );
@@ -604,7 +610,7 @@ export class App {
 		this._rectsDirty = true;
 		const dirty = () => { this._rectsDirty = true; };
 		const ro = new ResizeObserver( dirty );
-		for ( const el of this.ui.el.querySelectorAll( '.panel, .spin, .topright, .mark, .keys, .sheet, .views' ) ) ro.observe( el );
+		for ( const el of this.ui.el.querySelectorAll( '.panel, .spin, .topright, .mark, .hotkeys, .sheet, .views' ) ) ro.observe( el );
 		new MutationObserver( dirty ).observe( this.ui.el, { attributes: true, subtree: true, attributeFilter: [ 'hidden', 'data-mode', 'class' ] } );
 		window.addEventListener( 'resize', dirty );
 		document.fonts?.ready.then( dirty );
@@ -620,7 +626,7 @@ export class App {
 			this._rects = [];
 			const W = window.innerWidth, H = window.innerHeight, phone = W < 640;
 			let gl = 0, gr = W, sheetTop = H;
-			for ( const el of this.ui.el.querySelectorAll( '.panel, .spin, .topright, .mark, .keys, .sheet, .views' ) ) {
+			for ( const el of this.ui.el.querySelectorAll( '.panel, .spin, .topright, .mark, .hotkeys, .sheet, .views' ) ) {
 
 				const r = el.getBoundingClientRect();
 				if ( r.width <= 0 || r.height <= 0 ) continue;
@@ -955,13 +961,13 @@ export class App {
 		this.ship.lookAt( new Vector3( 0, 0, 0 ) );
 		this._lostShown = false;
 		this._hasPrevShip = false;
-		const back = this._modeBeforeStretch || ( this.mode === 'explore' ? 'cockpit' : this.mode );
+		const back = this._modeBeforeStretch || this.mode;
 		this._modeBeforeStretch = null;
 		this._stretchSeen = false;
 		this._tideLive = false;
 		setTideUniforms();
 		this.setMode( back );
-		this.ui.setMode( 'ship' );
+		this.ui.setMode( back === 'explore' ? 'explore' : 'ship' );
 
 	}
 
@@ -1103,6 +1109,16 @@ export class App {
 
 	}
 
+	// the planet labels ( the ring and name tags ) on or off in every view
+	setLabels( on ) {
+
+		this.labels = !! on;
+		try { localStorage.setItem( LABELS_KEY, this.labels ? '1' : '0' ); } catch { /* private mode: the switch still works for the session */ }
+		if ( this.ui ) this.ui.setLabels( this.labels );
+		if ( ! this.labels ) this.tags = [];
+
+	}
+
 	cycleMode() {
 
 		this.setMode( { explore: 'chase', chase: 'cockpit', cockpit: 'explore' }[ this.mode ] );
@@ -1130,6 +1146,7 @@ export class App {
 		const uiMode = this.ui.mode;
 		this.input.enabled = ! typing && uiMode !== 'galaxy' && uiMode !== 'lost' && ! this._travel;
 		if ( this.input.hit( 'KeyC' ) ) this.cycleMode();
+		if ( this.input.hit( 'KeyL' ) ) this.setLabels( ! this.labels );
 		for ( const [ key, mode ] of VIEW_KEYS ) if ( this.input.hit( key ) && this.mode !== mode ) this.setMode( mode );
 		if ( ( this.input.hit( 'Digit0' ) || this.input.hit( 'Numpad0' ) ) && this.world.login !== HOME ) this.goHome();
 		let keyHeld = false;
@@ -1197,8 +1214,12 @@ export class App {
 
 			}
 
-			if ( uiMode === 'ship' ) state = { mode: 'ship', hidden: ui.hidden, ship: this._shipState( dt ) };
-			this.tags = [];
+			if ( uiMode === 'ship' ) {
+
+				this.tags = this.labels ? this._tagFrame( dt, internal ) : [];
+				state = { mode: 'ship', hidden: ui.hidden, ship: this._shipState( dt ), tags: this.tags };
+
+			} else this.tags = [];
 
 		} else {
 
@@ -1219,12 +1240,8 @@ export class App {
 
 			if ( uiMode === 'explore' ) {
 
-				const a = this._tagArgs || ( this._tagArgs = { internal: [ 0, 0 ], lens: [ 0, 0 ], name: ( b ) => this._bodyName( b ), sub: ( b ) => this._bodySub( b ) } );
-				a.dt = dt; a.bodies = this.world.bodies; a.camera = cam; a.selected = this.selected; a.hover = this.hoverId;
-				a.width = window.innerWidth; a.height = window.innerHeight; a.internal[ 0 ] = internal.x; a.internal[ 1 ] = internal.y;
-				a.lens = this.lens || a.lens; a.avoid = this._panelRects();
-				this.tags = this.tagPass.update( a );
-				state = { mode: 'explore', hidden: ui.hidden, tags: this.tags, chevron: this._chevron() };
+				this.tags = this.labels ? this._tagFrame( dt, internal ) : [];
+				state = { mode: 'explore', hidden: ui.hidden, tags: this.tags, chevron: this.labels ? this._chevron() : null };
 
 			} else this.tags = [];
 
@@ -1233,6 +1250,56 @@ export class App {
 		if ( ! shipMode ) this._lostShown = false;
 		state.exact = this._manual;
 		this.hud.draw( state );
+
+	}
+
+	// the tags of this frame ( TagPass ), kept clear of the DOM panels and, in the cockpit, of the dashboard screens
+	_tagFrame( dt, internal ) {
+
+		const cam = this.camera;
+		const a = this._tagArgs || ( this._tagArgs = { internal: [ 0, 0 ], lens: [ 0, 0 ], name: ( b ) => this._bodyName( b ), sub: ( b ) => this._bodySub( b ) } );
+		a.dt = dt; a.bodies = this.world.bodies; a.camera = cam; a.selected = this.selected; a.hover = this.hoverId;
+		a.width = window.innerWidth; a.height = window.innerHeight; a.internal[ 0 ] = internal.x; a.internal[ 1 ] = internal.y;
+		a.lens = this.lens || a.lens;
+		const panels = this._panelRects();
+		a.avoid = this.mode === 'cockpit' ? panels.concat( this._cockpitRects() ) : this.mode === 'chase' ? panels.concat( HudLayer.shipAvoid( a.width, a.height ) ) : panels;
+		return this.tagPass.update( a );
+
+	}
+
+	// screen rects ( CSS px ) of the cockpit's dashboard screens, so no tag draws over them: the tags keep to the windshield
+	_cockpitRects() {
+
+		const ck = this.cockpit, cam = this.camera;
+		const out = this._ckRects || ( this._ckRects = [] );
+		out.length = 0;
+		if ( ! ck || ! ck.quads ) return out;
+		cam.updateMatrixWorld();
+		if ( cam.matrixWorldInverse ) cam.matrixWorldInverse.copy( cam.matrixWorld ).invert();
+		const W = window.innerWidth, H = window.innerHeight;
+		for ( const k of Object.keys( ck.quads ) ) {
+
+			const q = ck.quads[ k ], mesh = ck.meshes[ k ];
+			if ( ! q || ! mesh ) continue;
+			mesh.updateWorldMatrix( true, false );
+			let x0 = Infinity, y0 = Infinity, x1 = - Infinity, y1 = - Infinity, behind = false;
+			for ( const [ su, sv ] of [ [ - 1, - 1 ], [ 1, - 1 ], [ 1, 1 ], [ - 1, 1 ] ] ) {
+
+				_tmp.copy( q.center ).addScaledVector( q.right, su * q.w / 2 ).addScaledVector( q.up, sv * q.h / 2 );
+				mesh.localToWorld( _tmp );
+				const v = _tmp2.copy( _tmp ).applyMatrix4( cam.matrixWorldInverse );
+				if ( v.z >= - 1e-3 ) { behind = true; break; }
+				_tmp.project( cam );
+				x0 = Math.min( x0, ( _tmp.x * 0.5 + 0.5 ) * W ); x1 = Math.max( x1, ( _tmp.x * 0.5 + 0.5 ) * W );
+				y0 = Math.min( y0, ( 0.5 - _tmp.y * 0.5 ) * H ); y1 = Math.max( y1, ( 0.5 - _tmp.y * 0.5 ) * H );
+
+			}
+
+			if ( ! behind && x1 > 0 && x0 < W && y1 > 0 && y0 < H ) out.push( [ x0 - 6, y0 - 6, x1 + 6, y1 + 6 ] );
+
+		}
+
+		return out;
 
 	}
 
@@ -1269,7 +1336,7 @@ export class App {
 		this._prevShipPos.copy( pos );
 		this._hasPrevShip = true;
 
-		const target = this.input.down( 'KeyW' ) || ( this.shipControl.forced && this.shipControl.forced.throttle > 0 ) ? ( this.shipControl.forced ? this.shipControl.forced.throttle : 1 ) : 0;
+		const target = this.input.down( 'KeyW' ) || this.input.down( 'KeyS' ) || ( this.shipControl.forced && this.shipControl.forced.throttle > 0 ) ? ( this.shipControl.forced ? this.shipControl.forced.throttle : 1 ) : 0;
 		this._thrust += ( target - this._thrust ) * ( 1 - Math.exp( - dt * 5 ) );
 
 		// bearing of the hole relative to the nose, in the craft's horizontal plane ( degrees, right positive )
@@ -1320,11 +1387,12 @@ export class App {
 		const o = this._shipS;
 		o.speedC = f.speedC; o.radiusM = f.radiusM; o.rHorizon = f.rHorizon; o.rPhoton = f.rPhoton; o.rIsco = f.rIsco; o.thrust = this._thrust;
 		o.shipClock = f.shipClock; o.outsideClock = f.outsideClock; o.warn = f.warn; o.nearest = nearest; o.bearingDeg = bearingDeg; o.course = course; o.tide = f.state === 'stretching' ? f.tide : null; o.fpm = fpm; o.cockpit = this.mode === 'cockpit';
+		o.forecast = f.radiusM < 15 && f.state === 'flying' ? f.escapeForecast( FORECAST_BUDGET_MS ) : null;
 		return o;
 
 	}
 
-	// ship modes: throttle and afterburner from the keys ( W / Shift, or the forced test command ), flight step,
+	// ship modes: throttle and afterburner from the keys ( W / S / Shift, or the forced test command ), flight step,
 	// the craft is drawn where the flight model puts it ( outgoing chart, world axes )
 	_flightStep( dt ) {
 
@@ -1333,7 +1401,7 @@ export class App {
 		_tmp.set( 0, 1, 0 ).applyQuaternion( ship.quaternion ).toArray( this._upA );
 		const forced = this.shipControl.forced;
 		const ctl = this._flightCtl;
-		ctl.throttle = forced ? forced.throttle : ( inp.down( 'KeyW' ) ? 1 : 0 );
+		ctl.throttle = forced ? forced.throttle : ( inp.down( 'KeyW' ) ? 1 : 0 ) - ( inp.down( 'KeyS' ) ? 1 : 0 ); // S: reverse thrust
 		ctl.afterburner = inp.down( 'ShiftLeft' ) || inp.down( 'ShiftRight' );
 		f.update( dt, ctl );
 		ship.position.set( f.positionOut[ 0 ], f.positionOut[ 1 ], f.positionOut[ 2 ] );

@@ -1,80 +1,239 @@
 import {
-	BufferGeometry, Float32BufferAttribute, BoxGeometry, RoundedBoxGeometry, CylinderGeometry, ConeGeometry,
-	LatheGeometry, SphereGeometry, TorusGeometry, TubeGeometry, mergeGeometries,
-	Vector2, Vector3, Quaternion, CatmullRomCurve3,
+	BufferGeometry, Float32BufferAttribute, RoundedBoxGeometry, CylinderGeometry, ConeGeometry,
+	LatheGeometry, SphereGeometry, TorusGeometry, mergeGeometries,
+	Vector2, Vector3, Quaternion,
 } from '../engine/index.js';
 import { buildCockpitGeometry } from '../cockpit/CockpitBuild.js';
 
 // Procedural geometry of the survey craft, in metres, in the ship's own space: +X starboard, +Y up,
-// forward = -Z (the camera convention), nose at z = -9, engine nozzles ending at z = +9.4.
+// forward = -Z (the camera convention), nose at z = -9, main nozzle exit plane at z = +9.4.
 // Everything is baked into this one space, so a surface snippet reading the local position sees the same
-// coordinates on every part (panel lines, tiles and foil are all laid out in ship metres). Parts are
-// merged per material: the whole ship is about ten draw calls.
+// coordinates on every part (panel lines and tiles are laid out in ship metres). Parts are merged per
+// material: the whole ship is about ten draw calls.
 //
-// Every geometry leaves here with position, normal and uv, non-indexed. For the hull `uv` carries the
-// distance to the nearest facet edge (x from the left edge, y the facet width), see loft().
+// A near-future lifting body: a lofted fuselage (flat belly, a sharp chine, side walls leaning in 15 degrees,
+// a rounded super-elliptic deck), blended delta wings growing out of the chine, two canted tail fins, a recessed
+// aft bulkhead with three bell nozzles. White painted upper surfaces, black tiles below, dark carbon edges.
+//
+// Every geometry leaves here with position, normal and uv, non-indexed.
 
 const DEG = Math.PI / 180;
 const Y = new Vector3( 0, 1, 0 );
+const TAN15 = Math.tan( 15 * DEG );
 
-// hull stations: z, half width, height above the axis, depth below it, chamfer
+// fuselage stations: z, half width at the chine, deck height above the axis, belly depth below it, deck exponent
+// (2 = ellipse, higher = boxier). The deck peaks over the crew area and the dorsal hump, then falls to the tail.
 export const HULL = [
-	{ z: - 9.0, w: 0.16, hT: 0.14, hB: 0.12, c: 0.05 },
-	{ z: - 7.6, w: 0.75, hT: 0.55, hB: 0.45, c: 0.22 },
-	{ z: - 5.4, w: 1.40, hT: 1.05, hB: 0.80, c: 0.40 }, // crew module
-	{ z: - 3.4, w: 1.38, hT: 0.95, hB: 0.75, c: 0.38 },
-	{ z: - 2.4, w: 1.20, hT: 0.70, hB: 0.65, c: 0.30 }, // neck
-	{ z: - 1.4, w: 1.40, hT: 0.80, hB: 0.75, c: 0.35 },
-	{ z: 4.0, w: 1.55, hT: 0.85, hB: 0.85, c: 0.40 },
-	{ z: 7.5, w: 1.35, hT: 0.65, hB: 0.70, c: 0.33 },
+	{ z: - 9.0, w: 0.14, hT: 0.14, hB: 0.10, n: 2.2 },
+	{ z: - 8.0, w: 0.38, hT: 0.40, hB: 0.26, n: 2.3 },
+	{ z: - 6.5, w: 0.72, hT: 0.80, hB: 0.42, n: 2.4 },
+	{ z: - 5.0, w: 0.95, hT: 1.08, hB: 0.52, n: 2.5 },
+	{ z: - 3.0, w: 1.12, hT: 1.12, hB: 0.60, n: 2.6 },
+	{ z: - 1.0, w: 1.20, hT: 1.30, hB: 0.64, n: 2.8 },
+	{ z: 1.5, w: 1.32, hT: 1.22, hB: 0.66, n: 3.0 },
+	{ z: 4.0, w: 1.55, hT: 1.00, hB: 0.66, n: 3.2 },
+	{ z: 6.0, w: 1.70, hT: 0.88, hB: 0.66, n: 3.4 },
+	// the engine fairing: from about z 6.5 the aft fuselage widens and deepens into a block around the bulkhead and the bell throats
+	{ z: 7.2, w: 1.88, hT: 0.84, hB: 0.74, n: 3.8 },
+	{ z: 8.6, w: 1.96, hT: 0.80, hB: 0.74, n: 3.8 },
 ];
 
-// dorsal spine: height above the hull top, half width
-const SPINE = [
-	{ z: - 3.2, w: 0.30, a: 0.12 },
-	{ z: - 1.5, w: 0.42, a: 0.35 },
-	{ z: 1.0, w: 0.50, a: 0.55 },
-	{ z: 4.0, w: 0.45, a: 0.50 },
-	{ z: 7.3, w: 0.16, a: 0.25 },
-];
+const HULL_END_Z = 8.6; // the fairing shell ends here ...
+const WING_TE_Z = 7.8; // wing trailing edge
+const BULKHEAD_Z = 8.5; // ... and the aft bulkhead sits 0.1 inside it (the recess)
+export const NOZZLE_Z = 8.35; // bell start, inside the fairing; only the skirts ( z 8.6 .. 9.4 ) protrude
+export const EXIT_Z = 9.4; // bell exit plane (src/flight/tide.js TAIL_Z)
+export const NOZZLE_LEN = EXIT_Z - NOZZLE_Z;
+const BELL_EXIT_R = 0.95; // the exit radius of the bell profile below (outer wall), before scaling
+// three bells: centre and two outboard, exit radius r (metres), axes along +Z
+export const NOZZLES = [
+	{ name: 'centre', x: 0, y: - 0.05, r: 0.55 },
+	{ name: 'port', x: - 1.25, y: - 0.05, r: 0.4 },
+	{ name: 'starboard', x: 1.25, y: - 0.05, r: 0.4 },
+].map( ( n ) => ( { ...n, throatR: 0.36 * n.r } ) );
+export const THROAT_Z = NOZZLE_Z + 0.28 * NOZZLE_LEN; // throat glow disc, inside the bell
+export const PLUME_SCALE = ( n ) => n.r / BELL_EXIT_R; // the plume widths are authored for a 0.95 m bell
 
-const DISH_Z = 6.2;
-const STROBE_Z = 7.25;
-const NOZZLE_Z = 7.6; // pod rear face, nozzle start
-export const NOZZLE_LEN = 1.8;
-export const POD_X = 3.05;
-export const EXIT_Z = NOZZLE_Z + NOZZLE_LEN;
-export const THROAT_Z = NOZZLE_Z + 0.5; // throat glow disc, inside the bell
-export const THROAT_R = 0.34;
-// the pilot's eye in ship space: the cockpit is modelled around this point
+// wing planform: leading edge half span by z (straight from the nose strake to the tip), trailing edge and tip
+const WING_ROOT_Y = 0.22; // slab thickness at the root, tapering to WING_TIP_T at the leading edge
+const WING_TIP_T = 0.06;
+const wingSpan = ( z ) => ( z <= - 3 ? 0.2 + ( z + 9 ) * ( 1.4 / 6 ) : z <= 6.5 ? 1.6 + ( z + 3 ) * ( 2.0 / 9.5 ) : 3.6 );
+const wingRamp = ( z ) => Math.min( 1, Math.max( 0, ( z + 8.5 ) / 1.2 ) ); // the slab grows out of the chine
+
+// the pilot's eye in ship space: the cockpit is modelled around this point. The cockpit interior is its own
+// geometry (src/cockpit/CockpitBuild.js) and is drawn alone in the cockpit view; the exterior is hidden there,
+// so the canopy only has to sit on the nose in front of the eye.
 export const COCKPIT_EYE = new Vector3( 0, 0, 0 );
 
-function lerpTable( table, z, key ) {
+// ------------------------------------------------------------------------------ fuselage sections
 
-	if ( z <= table[ 0 ].z ) return table[ 0 ][ key ];
-	for ( let i = 1; i < table.length; i ++ ) {
+// Catmull-Rom through the station table
+function cr( key, z ) {
 
-		if ( z <= table[ i ].z ) {
+	const t = HULL, n = t.length;
+	if ( z <= t[ 0 ].z ) return t[ 0 ][ key ];
+	if ( z >= t[ n - 1 ].z ) return t[ n - 1 ][ key ];
+	let i = 1;
+	while ( z > t[ i ].z ) i ++;
+	const a = t[ i - 1 ], b = t[ i ], p0 = t[ Math.max( i - 2, 0 ) ], p3 = t[ Math.min( i + 1, n - 1 ) ];
+	const h = b.z - a.z, u = ( z - a.z ) / h;
+	const m1 = ( b[ key ] - p0[ key ] ) / ( b.z - p0.z ) * h, m2 = ( p3[ key ] - a[ key ] ) / ( p3.z - a.z ) * h;
+	const u2 = u * u, u3 = u2 * u;
+	return ( 2 * u3 - 3 * u2 + 1 ) * a[ key ] + ( u3 - 2 * u2 + u ) * m1 + ( - 2 * u3 + 3 * u2 ) * b[ key ] + ( u3 - u2 ) * m2;
 
-			const a = table[ i - 1 ], b = table[ i ];
-			const t = ( z - a.z ) / ( b.z - a.z );
-			return a[ key ] + ( b[ key ] - a[ key ] ) * t;
+}
+
+// the section at z: chine half width W, deck T, belly B, wall height hw, wall top ( xw, yw )
+function sect( z ) {
+
+	const W = cr( 'w', z ), T = cr( 'hT', z ), B = cr( 'hB', z ), n = cr( 'n', z );
+	const hw = Math.max( 0.06, 0.28 * ( T + B ) );
+	return { W, T, B, n, hw, xw: W - hw * TAN15, yw: - B + hw };
+
+}
+
+// a point on the upper surface: u in -1 .. 1 runs from the left wall top over the deck to the right wall top
+function deckRaw( z, u ) {
+
+	const s = sect( z ), th = ( 1 - Math.abs( u ) ) * Math.PI / 2, e = 2 / s.n;
+	return new Vector3( Math.sign( u ) * s.xw * Math.pow( Math.cos( th ), e ), s.yw + ( s.T - s.yw ) * Math.pow( Math.sin( th ), e ), z );
+
+}
+
+// the same, lifted off the surface by `off` metres along the outward normal
+function deckPoint( z, u, off = 0 ) {
+
+	const p = deckRaw( z, u );
+	if ( ! off ) return p;
+	const d = 0.02;
+	const dz = deckRaw( z + d, u ).sub( deckRaw( z - d, u ) );
+	const du = deckRaw( z, Math.min( u + d, 1 ) ).sub( deckRaw( z, Math.max( u - d, - 1 ) ) );
+	const n = new Vector3().crossVectors( du, dz ).normalize();
+	if ( n.x * p.x + n.y * 0.2 < 0 ) n.negate();
+	return p.addScaledVector( n, off );
+
+}
+
+// the deck point at |x| = x0 on the +X side
+function deckAtX( z, x0 ) {
+
+	let lo = 0.0, hi = 1;
+	for ( let i = 0; i < 30; i ++ ) {
+
+		const mid = ( lo + hi ) / 2;
+		if ( deckRaw( z, mid ).x < x0 ) lo = mid; else hi = mid;
+
+	}
+
+	return deckRaw( z, ( lo + hi ) / 2 );
+
+}
+
+// closed outline of the section at z, from the left chine over the deck to the right chine and back
+const LOOP_N = 16;
+function loopPoints( z ) {
+
+	const s = sect( z ), pts = [ new Vector3( - s.W, - s.B, z ) ];
+	for ( let k = 0; k <= LOOP_N; k ++ ) pts.push( deckRaw( z, - 1 + 2 * k / LOOP_N ) );
+	pts.push( new Vector3( s.W, - s.B, z ), new Vector3( - s.W, - s.B, z ) );
+	return pts;
+
+}
+
+// ------------------------------------------------------------------------------ mesh helpers
+
+// A grid mesh from P( i, j ): smooth normals from the neighbouring quads, flipped as a whole toward `hint`
+// (a Vector3 or a function of the position). Returns non-indexed position / normal / uv arrays.
+const _a = new Vector3(), _b = new Vector3(), _c = new Vector3();
+function gridMesh( nr, nc, P, hint ) {
+
+	const V = [], N = [];
+	for ( let i = 0; i < nr; i ++ ) {
+
+		V.push( [] );
+		N.push( [] );
+		for ( let j = 0; j < nc; j ++ ) { V[ i ].push( P( i, j ) ); N[ i ].push( new Vector3() ); }
+
+	}
+
+	const quadN = ( i, j ) => {
+
+		const A = V[ i ][ j ], B = V[ i + 1 ][ j ], C = V[ i ][ j + 1 ], D = V[ i + 1 ][ j + 1 ];
+		const n = new Vector3().crossVectors( _a.subVectors( B, A ), _b.subVectors( C, A ) );
+		return n.add( _c.crossVectors( _a.subVectors( D, B ), _b.subVectors( C, B ) ) );
+
+	};
+
+	for ( let i = 0; i < nr - 1; i ++ ) {
+
+		for ( let j = 0; j < nc - 1; j ++ ) {
+
+			const n = quadN( i, j );
+			N[ i ][ j ].add( n ); N[ i + 1 ][ j ].add( n ); N[ i ][ j + 1 ].add( n ); N[ i + 1 ][ j + 1 ].add( n );
 
 		}
 
 	}
 
-	return table[ table.length - 1 ][ key ];
+	let score = 0;
+	const h = new Vector3();
+	for ( let i = 0; i < nr; i ++ ) {
+
+		for ( let j = 0; j < nc; j ++ ) {
+
+			if ( N[ i ][ j ].lengthSq() < 1e-20 ) N[ i ][ j ].set( 0, 1, 0 ); else N[ i ][ j ].normalize();
+			score += N[ i ][ j ].dot( typeof hint === 'function' ? hint( V[ i ][ j ], h ) : hint );
+
+		}
+
+	}
+
+	const flip = score < 0;
+	const pos = [], nrm = [], uv = [];
+	const push = ( i, j ) => {
+
+		const p = V[ i ][ j ], n = N[ i ][ j ], f = flip ? - 1 : 1;
+		pos.push( p.x, p.y, p.z );
+		nrm.push( n.x * f, n.y * f, n.z * f );
+		uv.push( j / ( nc - 1 ), i / ( nr - 1 ) );
+
+	};
+
+	const tri = ( a, b, c ) => {
+
+		const e = new Vector3().crossVectors( _a.subVectors( V[ b[ 0 ] ][ b[ 1 ] ], V[ a[ 0 ] ][ a[ 1 ] ] ), _b.subVectors( V[ c[ 0 ] ][ c[ 1 ] ], V[ a[ 0 ] ][ a[ 1 ] ] ) );
+		if ( e.lengthSq() < 1e-14 ) return;
+		if ( flip ) { push( ...a ); push( ...c ); push( ...b ); } else { push( ...a ); push( ...b ); push( ...c ); }
+
+	};
+
+	for ( let i = 0; i < nr - 1; i ++ ) {
+
+		for ( let j = 0; j < nc - 1; j ++ ) {
+
+			tri( [ i, j ], [ i + 1, j ], [ i, j + 1 ] );
+			tri( [ i + 1, j ], [ i + 1, j + 1 ], [ i, j + 1 ] );
+
+		}
+
+	}
+
+	const g = new BufferGeometry();
+	g.setAttribute( 'position', new Float32BufferAttribute( pos, 3 ) );
+	g.setAttribute( 'normal', new Float32BufferAttribute( nrm, 3 ) );
+	g.setAttribute( 'uv', new Float32BufferAttribute( uv, 2 ) );
+	return g;
 
 }
 
-export const hullTop = ( z ) => lerpTable( HULL, z, 'hT' );
-const spineTop = ( z ) => hullTop( z ) + lerpTable( SPINE, z, 'a' );
+// a flat quad from four corners ( p00, p01 along j; p10, p11 the next row )
+const quad = ( p00, p01, p10, p11, hint ) => gridMesh( 2, 2, ( i, j ) => ( i ? ( j ? p11 : p10 ) : ( j ? p01 : p00 ) ).clone(), hint );
 
-// ------------------------------------------------------------------------------ helpers
+// a triangle fan from `center` over a closed loop, facing `hint`
+const fan = ( loop, center, hint ) => gridMesh( 2, loop.length, ( i, j ) => ( i ? center.clone() : loop[ j ].clone() ), hint );
 
-// non-indexed position / normal / uv only; uv replaced by ( u, v ) when given
-function clean( g, u, v ) {
+// non-indexed position / normal / uv only; uv set to ( u, v ) when given
+function clean( g, u = 0.5, v = 1 ) {
 
 	const n = g.index ? g.toNonIndexed() : g;
 	const out = new BufferGeometry();
@@ -82,13 +241,9 @@ function clean( g, u, v ) {
 	out.setAttribute( 'position', new Float32BufferAttribute( pos.array.slice(), 3 ) );
 	if ( ! n.attributes.normal ) n.computeVertexNormals();
 	out.setAttribute( 'normal', new Float32BufferAttribute( n.attributes.normal.array.slice(), 3 ) );
-	if ( u !== undefined ) {
-
-		const a = new Float32Array( pos.count * 2 );
-		for ( let i = 0; i < pos.count; i ++ ) { a[ i * 2 ] = u; a[ i * 2 + 1 ] = v; }
-		out.setAttribute( 'uv', new Float32BufferAttribute( a, 2 ) );
-
-	} else out.setAttribute( 'uv', new Float32BufferAttribute( n.attributes.uv.array.slice(), 2 ) );
+	const a = new Float32Array( pos.count * 2 );
+	for ( let i = 0; i < pos.count; i ++ ) { a[ i * 2 ] = u; a[ i * 2 + 1 ] = v; }
+	out.setAttribute( 'uv', new Float32BufferAttribute( a, 2 ) );
 	return out;
 
 }
@@ -105,255 +260,239 @@ function strut( a, b, r, seg = 8 ) {
 
 }
 
-// a capsule (cylinder with hemispherical ends) along Z, built as a lathe
-function capsule( r, len, seg = 20 ) {
+// a patch on the deck over z0 .. z1, u from uLo( z ) to uHi( z ), lifted by `off`
+function deckPatch( z0, z1, uLo, uHi, nz, nu, off ) {
 
-	const pts = [];
-	for ( let i = 0; i <= 8; i ++ ) { const a = - Math.PI / 2 + i / 8 * Math.PI / 2; pts.push( new Vector2( Math.max( r * Math.cos( a ), 0 ), - len / 2 + r * Math.sin( a ) ) ); }
-	for ( let i = 0; i <= 8; i ++ ) { const a = i / 8 * Math.PI / 2; pts.push( new Vector2( Math.max( r * Math.cos( a ), 0 ), len / 2 + r * Math.sin( a ) ) ); }
-	return new LatheGeometry( pts, seg ).rotateX( Math.PI / 2 );
+	return gridMesh( nz + 1, nu + 1, ( i, j ) => {
 
-}
+		const z = z0 + ( z1 - z0 ) * i / nz, a = uLo( z ), b = uHi( z );
+		return deckPoint( z, a + ( b - a ) * j / nu, off );
 
-// chamfered rectangle section, counter-clockwise from the top right
-function section( s ) {
-
-	const { w, hT, hB, y0 = 0 } = s;
-	const c = Math.min( s.c, w * 0.9, ( hT + hB ) * 0.45 );
-	return [
-		[ w - c, y0 + hT ], [ w, y0 + hT - c ], [ w, y0 - hB + c ], [ w - c, y0 - hB ],
-		[ - ( w - c ), y0 - hB ], [ - w, y0 - hB + c ], [ - w, y0 + hT - c ], [ - ( w - c ), y0 + hT ],
-	];
+	}, ( p, o ) => o.set( p.x, 0.2, 0 ) );
 
 }
 
-// Faceted loft through chamfered-rectangle sections: flat shaded, outward facing whatever the winding
-// of the section. uv = ( distance from the facet's left edge, facet width ) in metres (edge wear).
-function loft( stations, caps = [ true, true ] ) {
+function lerpTable( pairs, z ) {
 
-	const pos = [], nrm = [], uv = [];
-	const secs = stations.map( ( s ) => ( { z: s.z, pts: section( s ), cy: ( s.y0 || 0 ) + ( s.hT - s.hB ) / 2 } ) );
-	const C = new Vector3(), n = new Vector3(), e = new Vector3(), hint = new Vector3();
+	if ( z <= pairs[ 0 ][ 0 ] ) return pairs[ 0 ][ 1 ];
+	for ( let i = 1; i < pairs.length; i ++ ) {
 
-	const tri = ( a, b, c, ua, ub, uc ) => {
+		if ( z <= pairs[ i ][ 0 ] ) {
 
-		n.crossVectors( e.subVectors( b, a ), C.subVectors( c, a ) );
-		if ( n.lengthSq() < 1e-14 ) return;
-		if ( n.dot( hint ) < 0 ) { const t = b; b = c; c = t; const u = ub; ub = uc; uc = u; n.negate(); }
-		n.normalize();
-		for ( const [ p, u ] of [ [ a, ua ], [ b, ub ], [ c, uc ] ] ) { pos.push( p.x, p.y, p.z ); nrm.push( n.x, n.y, n.z ); uv.push( u[ 0 ], u[ 1 ] ); }
-
-	};
-
-	for ( let i = 0; i < secs.length - 1; i ++ ) {
-
-		const s0 = secs[ i ], s1 = secs[ i + 1 ];
-		const m = s0.pts.length;
-		for ( let k = 0; k < m; k ++ ) {
-
-			const k2 = ( k + 1 ) % m;
-			const w0 = Math.hypot( s0.pts[ k2 ][ 0 ] - s0.pts[ k ][ 0 ], s0.pts[ k2 ][ 1 ] - s0.pts[ k ][ 1 ] );
-			const w1 = Math.hypot( s1.pts[ k2 ][ 0 ] - s1.pts[ k ][ 0 ], s1.pts[ k2 ][ 1 ] - s1.pts[ k ][ 1 ] );
-			const p00 = new Vector3( s0.pts[ k ][ 0 ], s0.pts[ k ][ 1 ], s0.z );
-			const p10 = new Vector3( s0.pts[ k2 ][ 0 ], s0.pts[ k2 ][ 1 ], s0.z );
-			const p11 = new Vector3( s1.pts[ k2 ][ 0 ], s1.pts[ k2 ][ 1 ], s1.z );
-			const p01 = new Vector3( s1.pts[ k ][ 0 ], s1.pts[ k ][ 1 ], s1.z );
-			hint.set( ( p00.x + p11.x ) / 2, ( p00.y + p11.y ) / 2 - ( s0.cy + s1.cy ) / 2, 0 );
-			tri( p00, p10, p11, [ 0, w0 ], [ w0, w0 ], [ w1, w1 ] );
-			tri( p00, p11, p01, [ 0, w0 ], [ w1, w1 ], [ 0, w1 ] );
+			const a = pairs[ i - 1 ], b = pairs[ i ];
+			return a[ 1 ] + ( b[ 1 ] - a[ 1 ] ) * ( z - a[ 0 ] ) / ( b[ 0 ] - a[ 0 ] );
 
 		}
 
 	}
 
-	const cap = ( s, dirZ ) => {
-
-		const m = s.pts.length;
-		const c = new Vector3( 0, s.cy, s.z );
-		hint.set( 0, 0, dirZ );
-		for ( let k = 0; k < m; k ++ ) {
-
-			const a = new Vector3( s.pts[ k ][ 0 ], s.pts[ k ][ 1 ], s.z ), b = new Vector3( s.pts[ ( k + 1 ) % m ][ 0 ], s.pts[ ( k + 1 ) % m ][ 1 ], s.z );
-			tri( c, a, b, [ 1, 2 ], [ 1, 2 ], [ 1, 2 ] );
-
-		}
-
-	};
-
-	if ( caps[ 0 ] ) cap( secs[ 0 ], - 1 );
-	if ( caps[ 1 ] ) cap( secs[ secs.length - 1 ], 1 );
-	const g = new BufferGeometry();
-	g.setAttribute( 'position', new Float32BufferAttribute( pos, 3 ) );
-	g.setAttribute( 'normal', new Float32BufferAttribute( nrm, 3 ) );
-	g.setAttribute( 'uv', new Float32BufferAttribute( uv, 2 ) );
-	g.userData.keepUV = true;
-	return g;
+	return pairs[ pairs.length - 1 ][ 1 ];
 
 }
 
-// canopy cross-section of the station at z (shared by the glass and its frame arches)
-const CANOPY = [
-	{ z: - 7.5, w: 0.22, a: 0.10 },
-	{ z: - 7.0, w: 0.55, a: 0.24 },
-	{ z: - 6.2, w: 0.92, a: 0.42 },
-	{ z: - 5.2, w: 1.05, a: 0.46 },
-	{ z: - 4.3, w: 1.00, a: 0.36 },
-	{ z: - 3.7, w: 0.85, a: 0.12 },
-];
+// ------------------------------------------------------------------------------ canopy
 
-function canopyStation( z, grow = 0 ) {
+// flush windshield: the half width of the glazed area on the deck ( in u ) by z, nose to rear edge
+const CANOPY_Z0 = - 6.8, CANOPY_Z1 = - 3.8, CANOPY_BAR_Z = - 5.25;
+const CANOPY_U = [ [ - 6.8, 0.22 ], [ - 6.2, 0.5 ], [ - 5.4, 0.74 ], [ - 4.5, 0.8 ], [ - 3.8, 0.7 ] ];
+const canopyU = ( z ) => lerpTable( CANOPY_U, z );
 
-	const w = lerpTable( CANOPY, z, 'w' ) + grow, a = lerpTable( CANOPY, z, 'a' ) + grow;
-	return { z, w, hT: a, hB: 0.25, c: a * 0.9, y0: hullTop( z ) };
+function buildGlass() {
+
+	const off = 0.02, post = 0.03, rim = 0.04;
+	const parts = [];
+	for ( const s of [ - 1, 1 ] ) {
+
+		const lo = ( z ) => ( s < 0 ? - canopyU( z ) + rim : post ), hi = ( z ) => ( s < 0 ? - post : canopyU( z ) - rim );
+		parts.push( deckPatch( CANOPY_Z0 + 0.05, CANOPY_BAR_Z - 0.04, lo, hi, 6, 4, off ) ); // windscreen
+		parts.push( deckPatch( CANOPY_BAR_Z + 0.04, CANOPY_Z1 - 0.05, lo, hi, 6, 4, off ) ); // side and roof
+
+	}
+
+	return mergeGeometries( parts );
+
+}
+
+// the canopy frame: centre post, cross bar, outer rim and rear edge, thin dark ribbons just above the glass
+function canopyFrames() {
+
+	const off = 0.03, post = 0.03, rim = 0.04, bar = 0.04, parts = [];
+	const c = ( v ) => () => v;
+	parts.push( deckPatch( CANOPY_Z0, CANOPY_Z1, c( - post ), c( post ), 8, 1, off ) );
+	parts.push( deckPatch( CANOPY_BAR_Z - bar, CANOPY_BAR_Z + bar, ( z ) => - canopyU( z ), ( z ) => canopyU( z ), 1, 14, off ) );
+	parts.push( deckPatch( CANOPY_Z1 - 0.06, CANOPY_Z1, ( z ) => - canopyU( z ), ( z ) => canopyU( z ), 1, 14, off ) );
+	for ( const s of [ - 1, 1 ] ) {
+
+		parts.push( deckPatch( CANOPY_Z0, CANOPY_Z1, ( z ) => ( s < 0 ? - canopyU( z ) : canopyU( z ) - rim ), ( z ) => ( s < 0 ? - canopyU( z ) + rim : canopyU( z ) ), 12, 1, off ) );
+
+	}
+
+	return parts;
 
 }
 
 // ------------------------------------------------------------------------------ parts
 
-function buildHull() {
+// stations along the fuselage; the wing slab uses the same rows from z = -8.5 to its trailing edge, so every shared
+// edge ( chine, wing root ) has identical vertices on both sides and cannot crack
+const ZS = [];
+for ( let i = 0; i <= 33; i ++ ) ZS.push( - 9 + 0.5 * i );
+ZS.push( WING_TE_Z, 8.2, HULL_END_Z );
+const WING_ROWS = ZS.filter( ( z ) => z >= - 8.5 && z <= WING_TE_Z );
 
-	const parts = [];
-	parts.push( loft( HULL ) );
+function fuselageUpper() {
 
-	// dorsal spine
-	parts.push( loft( SPINE.map( ( s ) => ( { z: s.z, w: s.w, hT: s.a, hB: 0.25, c: s.w * 0.4, y0: hullTop( s.z ) } ) ) ) );
+	return gridMesh( ZS.length, LOOP_N + 3, ( i, j ) => {
 
-	// canopy frame: three arches and a sill, riding just outside the glass
-	for ( const z of [ - 6.9, - 6.1, - 5.3 ] ) {
+		const z = ZS[ i ], s = sect( z );
+		if ( j === 0 ) return new Vector3( - s.W, - s.B, z );
+		if ( j === LOOP_N + 2 ) return new Vector3( s.W, - s.B, z );
+		return deckRaw( z, - 1 + 2 * ( j - 1 ) / LOOP_N );
 
-		const s = canopyStation( z, 0.02 );
-		const top = s.y0 + s.hT, c = s.c, w = s.w;
-		const path = new CatmullRomCurve3( [
-			new Vector3( - w, s.y0 - 0.05, z ), new Vector3( - w, top - c, z ), new Vector3( - ( w - c ), top, z ),
-			new Vector3( w - c, top, z ), new Vector3( w, top - c, z ), new Vector3( w, s.y0 - 0.05, z ),
-		], false, 'catmullrom', 0.05 );
-		parts.push( new TubeGeometry( path, 40, 0.022, 6, false ) );
+	}, ( p, o ) => o.set( p.x, 0.2, 0 ) );
 
-	}
+}
 
-	// ridge bars along the canopy top and its two lower edges
-	const ridge = ( x, lo, hi ) => {
+function fuselageBelly() {
 
-		const pts = [];
-		for ( let i = 0; i <= 10; i ++ ) {
+	return gridMesh( ZS.length, 3, ( i, j ) => {
 
-			const z = lo + ( hi - lo ) * i / 10;
-			const s = canopyStation( z, 0.02 );
-			pts.push( new Vector3( x * ( s.w - s.c ), s.y0 + s.hT, z ) );
+		const z = ZS[ i ], s = sect( z );
+		return new Vector3( ( j - 1 ) * s.W, - s.B, z );
 
-		}
+	}, Y.clone().negate() );
 
-		return new TubeGeometry( new CatmullRomCurve3( pts ), 20, 0.018, 6, false );
+}
+
+// the wing slab of one side: white top, black underside, dark carbon around the leading edge and tip
+function wingSide( s ) {
+
+	const rows = WING_ROWS;
+	const row = ( z ) => {
+
+		const sc = sect( z ), xo = wingSpan( z ), xr = sc.W - 0.1;
+		return { z, yb: - sc.B, xr, xo, d: Math.min( 0.1, 0.4 * ( xo - xr ) ), ramp: wingRamp( z ), W: sc.W };
 
 	};
 
-	parts.push( ridge( 0, - 7.3, - 3.9 ), ridge( 1, - 7.3, - 3.9 ), ridge( - 1, - 7.3, - 3.9 ) );
+	const R = rows.map( row );
+	const thick = ( r, x ) => ( r.xo - r.xr < 1e-6 ? 0 : ( WING_ROOT_Y + ( WING_TIP_T - WING_ROOT_Y ) * ( x - r.xr ) / ( r.xo - r.xr ) ) * r.ramp );
+	const top = ( r, x ) => new Vector3( s * x, r.yb + thick( r, x ), r.z );
+	const bot = ( r, x ) => new Vector3( s * x, r.yb, r.z );
+	const white = [], tile = [], carbon = [];
+	const NW = 5;
+	const topX = ( r, k ) => r.xr + ( r.xo - r.d - r.xr ) * k / NW;
+	const botX = ( r, k ) => r.W + ( r.xo - r.d - r.W ) * k / NW;
+	const up = Y, down = Y.clone().negate();
 
-	// engine pods on swept pylons
-	const outHull = [];
-	for ( const side of [ - 1, 1 ] ) {
+	white.push( gridMesh( R.length, NW + 1, ( i, j ) => top( R[ i ], topX( R[ i ], j ) ), up ) );
+	carbon.push( gridMesh( R.length, 2, ( i, j ) => top( R[ i ], j ? R[ i ].xo : R[ i ].xo - R[ i ].d ), up ) );
+	tile.push( gridMesh( R.length, NW + 1, ( i, j ) => bot( R[ i ], botX( R[ i ], j ) ), down ) );
+	carbon.push( gridMesh( R.length, 2, ( i, j ) => bot( R[ i ], j ? R[ i ].xo : R[ i ].xo - R[ i ].d ), down ) );
+	// the leading edge and tip face: a strip as high as the slab at its outer edge
+	carbon.push( gridMesh( R.length, 2, ( i, j ) => ( j ? top( R[ i ], R[ i ].xo ) : bot( R[ i ], R[ i ].xo ) ), ( p, o ) => o.set( s, 0, 0 ) ) );
+	// the trailing edge face, root to tip
+	const last = R[ R.length - 1 ];
+	carbon.push( gridMesh( NW + 2, 2, ( i, j ) => {
 
-		const px = side * POD_X;
-		outHull.push( new RoundedBoxGeometry( 2.3, 0.42, 2.6, 3, 0.1 ).translate( side * 1.95, - 0.02, 5.7 ) );
-		outHull.push( new CylinderGeometry( 0.75, 0.75, 3.4, 28, 1 ).rotateX( Math.PI / 2 ).translate( px, - 0.02, 5.9 ) ); // pod barrel z 4.2 .. 7.6
-		outHull.push( new ConeGeometry( 0.75, 0.7, 28, 1, true ).rotateX( - Math.PI / 2 ).translate( px, - 0.02, 3.85 ) ); // cowl
-		for ( const z of [ 5.2, 5.5, 5.8 ] ) outHull.push( new CylinderGeometry( 0.8, 0.8, 0.07, 28, 1 ).rotateX( Math.PI / 2 ).translate( px, - 0.02, z ) ); // fins
-		outHull.push( new CylinderGeometry( 0.62, 0.62, 0.35, 24, 1 ).rotateX( Math.PI / 2 ).translate( px, - 0.02, 7.7 ) ); // gimbal housing
+		const x = i <= NW ? topX( last, i ) : last.xo;
+		return j ? top( last, x ) : bot( last, x );
+
+	}, Y.clone().set( 0, 0, 1 ) ) );
+	return { white, tile, carbon };
+
+}
+
+// a canted tail fin on one side: swept leading edge, thin slab
+function finSide( s ) {
+
+	const cs = Math.cos( 20 * DEG ), sn = Math.sin( 20 * DEG );
+	const up = new Vector3( s * sn, cs, 0 ), perp = new Vector3( cs, - s * sn, 0 );
+	const base = ( z ) => deckAtX( z, 1.25 ).setX( s * 1.25 ).add( new Vector3( 0, - 0.1, 0 ) );
+	const H = 1.6, tR = 0.04, tT = 0.022;
+	const pt = ( z, h, t ) => base( z ).addScaledVector( up, h ).addScaledVector( perp, t );
+	const LEr = 5.5, TEr = 8.0, LEt = 6.9, TEt = 8.0;
+	const pole = ( z, h ) => [ pt( z, h, - ( h > 0 ? tT : tR ) ), pt( z, h, h > 0 ? tT : tR ) ];
+	const [ a0, a1 ] = pole( LEr, 0 ), [ b0, b1 ] = pole( TEr, 0 ), [ c0, c1 ] = pole( TEt, H ), [ d0, d1 ] = pole( LEt, H );
+	const nT = perp.clone().multiplyScalar( - 1 ), nP = perp.clone();
+	const white = [
+		quad( a0, b0, d0, c0, nT ), quad( a1, b1, d1, c1, nP ), // the two sides
+		quad( d0, c0, d1, c1, up ), // top edge
+		quad( b0, b1, c0, c1, new Vector3( 0, 0, 1 ) ), // trailing edge
+	];
+	const carbon = [ quad( a0, a1, d0, d1, new Vector3( 0, 0, - 1 ).addScaledVector( up, - 0.3 ) ) ]; // leading edge
+	const tip = new Vector3().addVectors( c0, c1 ).multiplyScalar( 0.5 ); // trailing top corner, for the strobe
+	return { white, carbon, tip };
+
+}
+
+function buildHull() {
+
+	const wings = [ wingSide( - 1 ), wingSide( 1 ) ], fins = [ finSide( - 1 ), finSide( 1 ) ];
+	const white = [ fuselageUpper(), fan( loopPoints( - 9 ).slice( 0, LOOP_N + 4 ), new Vector3( 0, ( sect( - 9 ).T - sect( - 9 ).B ) / 2, - 9 ), new Vector3( 0, 0, - 1 ) ) ];
+	for ( const w of wings ) white.push( ...w.white );
+	for ( const f of fins ) white.push( ...f.white );
+	return mergeGeometries( white );
+
+}
+
+function buildTiles() {
+
+	const parts = [ fuselageBelly() ];
+	for ( const s of [ - 1, 1 ] ) parts.push( ...wingSide( s ).tile );
+	// the dark gap ring round each bell on the bulkhead
+	for ( const n of NOZZLES ) {
+
+		const ring = ( r ) => ( j ) => new Vector3( n.x + r * Math.cos( j / 28 * Math.PI * 2 ), n.y + r * Math.sin( j / 28 * Math.PI * 2 ), BULKHEAD_Z + 0.004 );
+		parts.push( gridMesh( 2, 29, ( i, j ) => ring( ( i ? 0.6 : 0.42 ) * n.r )( j ), new Vector3( 0, 0, 1 ) ) );
 
 	}
 
-	for ( const g of outHull ) parts.push( g );
-
-	// RCS thruster plates: four quad blocks (nose pair, tail pair)
-	for ( const q of RCS_QUADS ) parts.push( new RoundedBoxGeometry( 0.34, 0.36, 0.42, 2, 0.05 ).translate( q.x, q.y, q.z ) );
-
-	// antenna dish on the spine tail
-	const dish = [ new Vector2( 0.0, 0.0 ) ];
-	for ( let i = 1; i <= 8; i ++ ) { const r = i / 8 * 0.62; dish.push( new Vector2( r, 0.9 * r * r ) ); }
-	dish.push( new Vector2( 0.62, 0.9 * 0.62 * 0.62 + 0.03 ) );
-	for ( let i = 7; i >= 0; i -- ) { const r = i / 8 * 0.62; dish.push( new Vector2( r, 0.9 * r * r + 0.03 ) ); }
-	const dg = new LatheGeometry( dish, 24 );
-	dg.applyQuaternion( new Quaternion().setFromUnitVectors( Y, new Vector3( 0, 0.72, 0.69 ).normalize() ) );
-	dg.translate( 0.0, spineTop( DISH_Z ) + 0.6, DISH_Z );
-	parts.push( dg );
-
-	const flat = parts.map( ( g ) => ( g.userData.keepUV ? g : clean( g, 0.5, 1.0 ) ) );
-	return mergeGeometries( flat );
+	return mergeGeometries( parts );
 
 }
 
-function buildGlass() {
-
-	const stations = [ - 7.5, - 7.0, - 6.2, - 5.2, - 4.3, - 3.7 ].map( ( z ) => canopyStation( z ) );
-	const canopy = loft( stations );
-	const turret = new SphereGeometry( 0.24, 20, 12 ).translate( 0, - 0.78, - 6.6 );
-	return mergeGeometries( [ clean( canopy ), clean( turret, 0.5, 1 ) ] );
-
-}
-
-function buildGold() {
+// RCS thruster blocks sit on the walls; they are dark carbon, with the nozzle cones in metal
+function buildCarbon() {
 
 	const parts = [];
-	// dorsal equipment bay, wrapped in foil
-	const y = hullTop( - 0.9 ) + 0.3;
-	parts.push( new RoundedBoxGeometry( 2.3, 0.8, 3.1, 5, 0.24 ).translate( 0, y, - 0.9 ) );
-	// two foil-wrapped propellant tanks hung on struts from the hull sides
-	for ( const side of [ - 1, 1 ] ) parts.push( capsule( 0.45, 2.2, 24 ).translate( side * 1.85, - 0.12, 2.2 ) );
-	return mergeGeometries( parts.map( ( g ) => clean( g, 0.5, 1 ) ) );
+	for ( const s of [ - 1, 1 ] ) {
+
+		const w = wingSide( s ), f = finSide( s );
+		parts.push( ...w.carbon, ...f.carbon );
+
+	}
+
+	parts.push( ...canopyFrames() );
+	for ( const q of RCS_QUADS ) parts.push( clean( new RoundedBoxGeometry( 0.34, 0.36, 0.42, 2, 0.05 ).translate( q.x, q.y, q.z ) ) );
+	return mergeGeometries( parts );
 
 }
 
+// flush radiator panels on the upper aft deck, fine fin lines in the material
 function buildRadiators() {
 
 	const parts = [];
-	const th = 38 * DEG;
-	for ( const side of [ - 1, 1 ] ) {
+	for ( const s of [ - 1, 1 ] ) {
 
-		const z = 3.3, hingeY = spineTop( z ) - 0.05, hx = side * 0.38;
-		const g = new BoxGeometry( 2.6, 0.05, 5.0, 1, 1, 1 );
-		g.rotateZ( side * th );
-		g.translate( hx + side * 1.3 * Math.cos( th ), hingeY + 1.3 * Math.sin( th ), z );
-		parts.push( g );
+		parts.push( deckPatch( 1.0, 6.0, () => ( s < 0 ? - 0.42 : 0.1 ), () => ( s < 0 ? - 0.1 : 0.42 ), 10, 4, 0.014 ) );
 
 	}
 
-	return mergeGeometries( parts.map( ( g ) => clean( g ) ) );
+	return mergeGeometries( parts );
 
 }
 
 function buildMetal() {
 
 	const parts = [];
-	const th = 38 * DEG;
-	// radiator hinges and braces
-	for ( const side of [ - 1, 1 ] ) {
 
-		const hx = side * 0.38, hingeY = spineTop( 3.3 ) - 0.05;
-		parts.push( strut( new Vector3( hx, hingeY, 0.8 ), new Vector3( hx, hingeY, 5.8 ), 0.06, 10 ) );
-		for ( const z of [ 1.4, 3.3, 5.2 ] ) {
+	// aft bulkhead: one flat plate closing the section, recessed 0.2 m inside the shell
+	const loop = loopPoints( BULKHEAD_Z ).slice( 0, LOOP_N + 4 );
+	parts.push( fan( loop, new Vector3( 0, ( sect( BULKHEAD_Z ).T - sect( BULKHEAD_Z ).B ) / 2, BULKHEAD_Z ), new Vector3( 0, 0, 1 ) ) );
 
-			parts.push( strut( new Vector3( side * 0.2, spineTop( z ) - 0.1, z ), new Vector3( hx + side * 1.3 * Math.cos( th ), hingeY + 1.3 * Math.sin( th ) - 0.03, z ), 0.035 ) );
-
-		}
-
-	}
-
-	// tank struts
-	for ( const side of [ - 1, 1 ] ) for ( const z of [ 1.4, 3.0 ] ) parts.push( strut( new Vector3( side * 1.35, - 0.1, z ), new Vector3( side * 1.85, - 0.12, z ), 0.05 ) );
-
-	// engines: gimbal ring, actuators
-	for ( const side of [ - 1, 1 ] ) {
-
-		const px = side * POD_X;
-		parts.push( new TorusGeometry( 0.58, 0.05, 8, 40 ).translate( px, - 0.02, NOZZLE_Z + 0.34 ) );
-		for ( const ang of [ 0.9, 2.6 ] ) {
-
-			const ca = Math.cos( ang ), sa = Math.sin( ang );
-			parts.push( strut( new Vector3( px + 0.72 * ca, - 0.02 + 0.72 * sa, 6.7 ), new Vector3( px + 0.55 * ca, - 0.02 + 0.55 * sa, NOZZLE_Z + 0.42 ), 0.03 ) );
-
-		}
-
-	}
+	// a thin collar ring round each bell where it leaves the bulkhead
+	for ( const n of NOZZLES ) parts.push( clean( new TorusGeometry( 0.6 * n.r, 0.03, 5, 28 ).translate( n.x, n.y, BULKHEAD_Z + 0.01 ) ) );
 
 	// RCS nozzles
 	for ( const t of RCS_THRUSTERS ) {
@@ -362,53 +501,58 @@ function buildMetal() {
 		const g = new ConeGeometry( 0.085, 0.2, 10, 1, true );
 		g.applyQuaternion( new Quaternion().setFromUnitVectors( Y, t.dir.clone().negate() ) );
 		const mid = new Vector3().addVectors( apex, t.pos ).multiplyScalar( 0.5 );
-		parts.push( g.translate( mid.x, mid.y, mid.z ) );
+		parts.push( clean( g.translate( mid.x, mid.y, mid.z ) ) );
 
 	}
 
-	// engine truss: cross beams between the pods with V braces back to the hull
-	for ( const z of [ 6.3, 7.3 ] ) {
+	// docking ring on the upper deck
+	const dz = - 1.5, dy = deckRaw( dz, 0 ).y;
+	parts.push( clean( new CylinderGeometry( 0.44, 0.5, 0.1, 24, 1 ).translate( 0, dy + 0.03, dz ) ) );
+	parts.push( clean( new TorusGeometry( 0.42, 0.035, 5, 24 ).rotateX( Math.PI / 2 ).translate( 0, dy + 0.1, dz ) ) );
 
-		parts.push( strut( new Vector3( - POD_X, 0.62, z ), new Vector3( POD_X, 0.62, z ), 0.07, 8 ) );
-		parts.push( strut( new Vector3( - POD_X, - 0.66, z ), new Vector3( POD_X, - 0.66, z ), 0.06, 8 ) );
-		for ( const side of [ - 1, 1 ] ) {
+	// two antenna stubs
+	for ( const [ z, h ] of [ [ - 0.3, 0.5 ], [ 3.3, 0.38 ] ] ) {
 
-			parts.push( strut( new Vector3( side * 0.55, 0.62, z ), new Vector3( side * 2.7, - 0.02, z ), 0.045, 6 ) );
-			parts.push( strut( new Vector3( side * 0.55, - 0.66, z ), new Vector3( side * 2.7, - 0.02, z ), 0.04, 6 ) );
-
-		}
+		const y = deckRaw( z, 0 ).y;
+		parts.push( clean( strut( new Vector3( 0, y - 0.02, z ), new Vector3( 0, y + h, z ), 0.022, 6 ) ) );
+		parts.push( clean( new SphereGeometry( 0.04, 6, 4 ).translate( 0, y + h, z ) ) );
 
 	}
 
-	// comm mast and strobe mast
-	parts.push( strut( new Vector3( 0, spineTop( DISH_Z ), DISH_Z ), new Vector3( 0, spineTop( DISH_Z ) + 0.55, DISH_Z ), 0.045 ) );
-	parts.push( strut( new Vector3( 0, spineTop( STROBE_Z ), STROBE_Z ), new Vector3( 0, spineTop( STROBE_Z ) + 0.85, STROBE_Z ), 0.03 ) );
-	// turret mount under the nose
-	parts.push( strut( new Vector3( 0, - 0.55, - 6.6 ), new Vector3( 0, - 0.72, - 6.6 ), 0.12, 12 ) );
-	return mergeGeometries( parts.map( ( g ) => clean( g, 0.5, 1 ) ) );
+	return mergeGeometries( parts );
 
 }
 
-// bell nozzle shell (outer wall, lip, inner wall), axis +Z, exit at EXIT_Z
+// bell nozzle shells (outer wall, lip, inner wall), axis +Z, start NOZZLE_Z, exit EXIT_Z; profile ( r, z ) as fractions
+// of the exit radius and the length
+const BELL = {
+	outer: [ [ 0.4, 0 ], [ 0.33, 0.08 ], [ 0.37, 0.19 ], [ 0.5, 0.39 ], [ 0.66, 0.61 ], [ 0.84, 0.83 ], [ 1.0, 1.0 ] ],
+	inner: [ [ 0.95, 1.0 ], [ 0.8, 0.83 ], [ 0.61, 0.61 ], [ 0.44, 0.39 ], [ 0.31, 0.19 ], [ 0.25, 0.08 ], [ 0.0, 0.08 ] ],
+};
+
 function buildNozzle() {
 
-	const outer = [ [ 0.38, 0 ], [ 0.31, 0.14 ], [ 0.35, 0.34 ], [ 0.47, 0.7 ], [ 0.63, 1.1 ], [ 0.80, 1.5 ], [ 0.95, NOZZLE_LEN ] ];
-	const inner = [ [ 0.90, NOZZLE_LEN ], [ 0.76, 1.5 ], [ 0.58, 1.1 ], [ 0.42, 0.7 ], [ 0.29, 0.34 ], [ 0.24, 0.14 ], [ 0.0, 0.14 ] ];
-	const pts = [ ...outer, [ 0.97, NOZZLE_LEN + 0.015 ], ...inner ].map( ( p ) => new Vector2( p[ 0 ], p[ 1 ] ) );
 	const parts = [];
-	for ( const side of [ - 1, 1 ] ) parts.push( clean( new LatheGeometry( pts, 36 ).rotateX( Math.PI / 2 ).translate( side * POD_X, - 0.02, NOZZLE_Z ), 0.5, 1 ) );
+	for ( const n of NOZZLES ) {
+
+		const pts = [ ...BELL.outer, [ 1.02, 1.008 ], ...BELL.inner ].map( ( p ) => new Vector2( p[ 0 ] * n.r, p[ 1 ] * NOZZLE_LEN ) );
+		parts.push( clean( new LatheGeometry( pts, 28 ).rotateX( Math.PI / 2 ).translate( n.x, n.y, NOZZLE_Z ) ) );
+
+	}
+
 	return mergeGeometries( parts );
 
 }
 
 function buildLights() {
 
-	// nav lamps sit on the outer flanks of the engine pods (tiny domes, not blobs)
-	const sphere = ( x, y, z, r ) => clean( new SphereGeometry( r, 10, 8 ).translate( x, y, z ), 0.5, 1 );
+	// nav lamps: tiny domes at the wingtips and on top of the starboard fin
+	const sphere = ( x, y, z, r ) => clean( new SphereGeometry( r, 8, 6 ).translate( x, y, z ) );
+	const tipY = - sect( 7.0 ).B + 0.04, fin = finSide( 1 ).tip;
 	return {
-		port: sphere( - POD_X - 0.74, - 0.02, 4.7, 0.05 ),
-		starboard: sphere( POD_X + 0.74, - 0.02, 4.7, 0.05 ),
-		strobe: sphere( 0, spineTop( STROBE_Z ) + 0.88, STROBE_Z, 0.07 ),
+		port: sphere( - 3.56, tipY, 7.0, 0.05 ),
+		starboard: sphere( 3.56, tipY, 7.0, 0.05 ),
+		strobe: sphere( fin.x, fin.y + 0.06, fin.z - 0.1, 0.07 ),
 	};
 
 }
@@ -424,7 +568,7 @@ function buildCockpit() {
 // unit plume cone: base radius 1 at z = 0, apex at z = 1
 export function plumeGeometry() {
 
-	return clean( new ConeGeometry( 1, 1, 28, 10, true ).translate( 0, 0.5, 0 ).rotateX( Math.PI / 2 ), 0.5, 1 );
+	return clean( new ConeGeometry( 1, 1, 28, 10, true ).translate( 0, 0.5, 0 ).rotateX( Math.PI / 2 ) );
 
 }
 
@@ -433,23 +577,31 @@ export function exhaustGeometry() {
 
 	const pts = [];
 	for ( let i = 0; i <= 14; i ++ ) { const t = i / 14; pts.push( new Vector2( 1 + 0.5 * t, t ) ); }
-	return clean( new LatheGeometry( pts, 24 ).rotateX( Math.PI / 2 ), 0.5, 1 );
+	return clean( new LatheGeometry( pts, 24 ).rotateX( Math.PI / 2 ) );
 
 }
 
 // unit disc (radius 1, normal along z)
 export function throatGeometry() {
 
-	return clean( new LatheGeometry( [ new Vector2( 0, 0 ), new Vector2( 1, 0 ) ], 20 ).rotateX( Math.PI / 2 ), 0.5, 1 );
+	return clean( new LatheGeometry( [ new Vector2( 0, 0 ), new Vector2( 1, 0 ) ], 20 ).rotateX( Math.PI / 2 ) );
 
 }
 
-// four RCS quads ( nose pair, tail pair ); each has an up / down / fore / aft nozzle
+// four RCS quads ( nose pair on the nose sides, tail pair at the wing roots ); each has an up / down / fore / aft nozzle.
+// Blocks sit on the sloping side walls, their centres just outside the wall surface.
+function wallSeat( z, y ) {
+
+	return sect( z ).W - ( y + sect( z ).B ) * TAN15 + 0.03;
+
+}
+
+const NOSE_QY = - sect( - 6.6 ).B + 0.3, TAIL_QY = - sect( 7.15 ).B + WING_ROOT_Y + 0.18;
 export const RCS_QUADS = [
-	{ name: 'nose port', x: - 1.0, y: 0.1, z: - 6.6 },
-	{ name: 'nose starboard', x: 1.0, y: 0.1, z: - 6.6 },
-	{ name: 'tail port', x: - 1.42, y: 0.05, z: 7.15 },
-	{ name: 'tail starboard', x: 1.42, y: 0.05, z: 7.15 },
+	{ name: 'nose port', x: - wallSeat( - 6.6, NOSE_QY ), y: NOSE_QY, z: - 6.6 },
+	{ name: 'nose starboard', x: wallSeat( - 6.6, NOSE_QY ), y: NOSE_QY, z: - 6.6 },
+	{ name: 'tail port', x: - wallSeat( 7.15, TAIL_QY ), y: TAIL_QY, z: 7.15 },
+	{ name: 'tail starboard', x: wallSeat( 7.15, TAIL_QY ), y: TAIL_QY, z: 7.15 },
 ];
 
 // 16 thrusters: exhaust direction, nozzle exit position, and the torque each produces (r x F, F = - exhaust)
@@ -473,8 +625,9 @@ export function buildShipGeometry() {
 
 	return {
 		hull: buildHull(),
+		tiles: buildTiles(),
+		carbon: buildCarbon(),
 		glass: buildGlass(),
-		gold: buildGold(),
 		radiators: buildRadiators(),
 		metal: buildMetal(),
 		nozzle: buildNozzle(),

@@ -22,11 +22,17 @@ const VIEWS = {
 	orbit_lit_front: { mode: 'explore', ship: [ ...S, 90, 0, 0 ], cam: at( - 0.06, 0.03, - 0.06 ), throttle: 0 },
 	orbit_dark_side: { mode: 'explore', ship: [ ...S, 90, 0, 0 ], cam: at( 0.03, 0.03, 0.05 ), throttle: 0 },
 	shadow_test: { mode: 'explore', ship: [ 0, 26, 30, 90, 0, 0 ], cam: [ 0.0, 26.04, 29.93 ], throttle: 0 },
-	gold_close: { mode: 'explore', ship: [ ...S, 90, 0, 0 ], cam: at( - 0.012, 0.012, - 0.015 ), throttle: 0 },
+	// close-ups: the craft is shifted along its own axis (yaw 90: local z maps to world -x, 1 m = 1/300 units) so the camera aims at the part
+	canopy_close: { mode: 'explore', ship: [ S[ 0 ] + 5 / 300, S[ 1 ], S[ 2 ], 90, 0, 0 ], cam: at( - 0.008, 0.008, - 0.011 ), throttle: 0 },
+	tile_close: { mode: 'explore', ship: [ ...S, 90, 0, 0 ], cam: at( - 0.006, - 0.012, - 0.01 ), throttle: 0 },
+	tail_close: { mode: 'explore', ship: [ S[ 0 ] - 6 / 300, S[ 1 ], S[ 2 ], 90, 0, 0 ], cam: at( 0.012, 0.008, - 0.012 ), throttle: 0.4 },
+	nose_close: { mode: 'explore', ship: [ S[ 0 ] + 7 / 300, S[ 1 ], S[ 2 ], 90, 0, 0 ], cam: at( - 0.01, 0.006, - 0.01 ), throttle: 0 },
 	orbit_belly: { mode: 'explore', ship: [ ...S, 90, 0, 0 ], cam: at( - 0.03, - 0.045, - 0.05 ), throttle: 0 },
 	aft_full: { mode: 'explore', ship: [ ...S, 0, 0, 0 ], cam: at( 0.02, 0.012, 0.06 ), throttle: 1 },
 	rcs_yaw: { mode: 'explore', ship: [ ...S, 90, 0, 0 ], cam: at( - 0.025, 0.02, - 0.03 ), throttle: 0, rcs: [ 0, 1, 0 ] },
 	motion: { mode: 'explore', ship: [ S[ 0 ] + 0.04, S[ 1 ], S[ 2 ], 90, 0, 0 ], cam: at( - 0.0, 0.02, - 0.1 ), throttle: 1, vel: [ - 0.03, 0, 0 ] },
+	// a plunge into the hole, then Return: the respawned hull must be sharp (no stale tide motion vectors); keep this view last
+	plunge_return: { plunge: true },
 };
 
 const names = process.argv.slice( 2 );
@@ -44,6 +50,19 @@ try {
 	for ( const [ name, v ] of Object.entries( VIEWS ) ) {
 
 		if ( names.length && ! names.includes( name ) ) continue;
+		if ( v.plunge ) {
+
+			await page.evaluate( () => { const a = __app; a.shipControl.forced = null; a.flight.update = a.flight.__update ?? a.flight.update; a.setMode( 'chase' ); a.flight.setPose( { world: [ 0, 0, 2.2 ], beta: 0.2, dir: [ 0, 0, - 1 ] } ); } );
+			await page.waitForFunction( () => __app.ui.mode === 'lost', null, { timeout: 90000 } );
+			await page.evaluate( () => document.querySelector( '[data-a=return]' ).click() );
+			await page.waitForTimeout( 2000 );
+			const out = `/tmp/ramnets_ship_${ name }.png`;
+			await page.screenshot( { path: out } );
+			console.log( 'saved', out, await page.evaluate( () => JSON.stringify( { mode: __app.ui.mode, state: __app.flight.state } ) ) );
+			continue;
+
+		}
+
 		await page.evaluate( ( v ) => {
 
 			const a = __app, s = a.ship, E = a.fly.camera.rotation.constructor, V = s.position.constructor;

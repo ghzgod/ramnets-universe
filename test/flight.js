@@ -13,7 +13,7 @@ import { kerrModule, setSpin } from '../src/physics/kerr.js';
 import { Blackbody } from '../src/render/Blackbody.js';
 import { Trace } from '../src/render/Trace.js';
 import * as K from '../src/physics/kerrCPU.js';
-import { pointToOut, jacobianToOut, mulMV, dot4, uFromState, stateFromU } from '../src/flight/charts.js';
+import { pointToOut, jacobianToOut, mulMV, dot4, uFromState, stateFromU, zamoGamma } from '../src/flight/charts.js';
 import { exploreTetrad } from '../src/flight/tetrad.js';
 import { ShipFlight } from '../src/flight/ShipFlight.js';
 import { stretchS, tidalGPerM, tideReadouts, TAIL_Z, NOSE_Z, HULL_LEN, TAU_LOST } from '../src/flight/tide.js';
@@ -312,6 +312,76 @@ function checkEscape() {
 
 }
 
+// ---------------------------------------------------------------------------------- 5b. thrust escapes, reverse thrust, forecast, speed cap
+
+const rhoOf = ( r ) => Math.sqrt( r * r + A_SPIN * A_SPIN ); // equatorial: X^2 + Y^2 = r^2 + a^2
+
+// fly with the nose along `dirSign` x ( the outward radial ) and the throttle `th`, until r >= 30, the state leaves 'flying' or maxFrames
+function burn( f, { th, ab = false, nose = 1, maxFrames = 6000 } ) {
+
+	let frames = 0, rmin = f.radiusM;
+	while ( frames < maxFrames && f.radiusM < 30 && f.state === 'flying' ) {
+
+		const w = f.positionOut, l = Math.hypot( ...w );
+		f.update( 1 / 60, { forward: w.map( ( x ) => nose * x / l ), throttle: th, afterburner: ab } );
+		rmin = Math.min( rmin, f.radiusM );
+		frames ++;
+
+	}
+
+	return { frames, rmin, r: f.radiusM, state: f.state };
+
+}
+
+function checkThrustEscape() {
+
+	const f = new ShipFlight();
+	f.setPose( { world: [ rhoOf( 6 ), 0, 0 ], observer: 'static' } );
+	const a = burn( f, { th: 1 } );
+	check( 'thrust: from rest at r = 6 M the main engine burning outward escapes', a.r >= 30 && a.state === 'flying', `min r ${ fmt( a.rmin, 4 ) }, reached ${ fmt( a.r, 4 ) } in ${ a.frames } frames, ${ a.state }` );
+
+	const g = new ShipFlight();
+	g.setPose( { world: [ rhoOf( 3 ), 0, 0 ], observer: 'static' } );
+	const fc = g.escapeForecast();
+	const gm = new ShipFlight();
+	gm.setPose( { world: [ rhoOf( 3 ), 0, 0 ], observer: 'static' } );
+	const main = burn( gm, { th: 1 } );
+	const ab = burn( g, { th: 1, ab: true } );
+	check( "thrust: at r = 3 M the forecast is 'afterburner' and the afterburner burn escapes while the main engine does not", fc === 'afterburner' && ab.r >= 30 && main.r < 30, `forecast ${ fc }, afterburner reached ${ fmt( ab.r, 4 ) } ( ${ ab.state } ), main engine ${ main.state } at r ${ fmt( main.r, 4 ) } after ${ main.frames } frames` );
+
+	const h = new ShipFlight();
+	h.setPose( { world: [ rhoOf( 1.1 * h.rHorizon ), 0, 0 ], observer: 'static' } );
+	const fn = h.escapeForecast();
+	const h6 = new ShipFlight();
+	h6.setPose( { world: [ rhoOf( 6 ), 0, 0 ], observer: 'static' } );
+	const h20 = new ShipFlight();
+	h20.setPose( { world: [ rhoOf( 20 ), 0, 0 ], observer: 'static' } );
+	check( "forecast: 'none' at 1.1 r+, 'free' at r = 6 M and beyond 15 M", fn === 'none' && h6.escapeForecast() === 'free' && h20.escapeForecast() === 'free', `r = ${ fmt( h.radiusM, 4 ) } ( r+ ${ fmt( h.rHorizon, 4 ) } ): ${ fn }; r = 6: ${ h6.escapeForecast() }; r = 20: ${ h20.escapeForecast() }` );
+
+	// the nose points at the hole from rest at r = 8 M: S ( reverse thrust, throttle -1 ) pushes away from it
+	const r = new ShipFlight();
+	r.setPose( { world: [ rhoOf( 8 ), 0, 0 ], observer: 'static' } );
+	const rs = burn( r, { th: - 1, nose: - 1 } );
+	check( 'reverse thrust: nose at the hole, from rest at r = 8 M, holding S escapes', rs.r >= 30 && rs.state === 'flying', `min r ${ fmt( rs.rmin, 4 ) }, reached ${ fmt( rs.r, 4 ) } in ${ rs.frames } frames, ${ rs.state }` );
+
+	// a long afterburner burn: no overflow, the ZAMO factor stays under the cap
+	const l = new ShipFlight();
+	l.setPose( { world: [ 0, 0, 4 ], observer: 'static' } );
+	let gmax = 0, finite = true;
+	for ( let i = 0; i < 3600; i ++ ) {
+
+		const w = l.positionOut, len = Math.hypot( ...w );
+		l.update( 1 / 60, { forward: w.map( ( x ) => x / len ), up: [ 0, 1, 0 ], throttle: 1, afterburner: true } );
+		const gam = zamoGamma( l.s.P, l.s.p, l.s.pt, K.shipParams );
+		if ( ! Number.isFinite( gam ) || ! l.s.P.every( Number.isFinite ) || ! l.positionOut.every( Number.isFinite ) ) { finite = false; break; }
+		gmax = Math.max( gmax, gam );
+
+	}
+
+	check( 'speed cap: a 60 s afterburner burn stays finite with the ZAMO gamma <= 20', finite && gmax <= 20 + 1e-9 && gmax > 5, `finite ${ finite }, max gamma ${ fmt( gmax, 6 ) }, final r ${ fmt( l.radiusM, 5 ) }, speed ${ fmt( l.speedC, 6 ) } c` );
+
+}
+
 // ---------------------------------------------------------------------------------- 6. tetrad photon vs the static init (GPU)
 
 const tp = new UniformBlock( 'FlightTestParams', { count: [ 'u32', 0 ], pad0: [ 'u32', 0 ], pad1: [ 'u32', 0 ], pad2: [ 'u32', 0 ] } );
@@ -450,6 +520,7 @@ try {
 	checkTide();
 	checkBelowHorizon();
 	checkEscape();
+	checkThrustEscape();
 	await checkTetradRoundTrip();
 	await checkErgosphereTrace();
 	window.__result = { checks };

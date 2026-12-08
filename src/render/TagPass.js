@@ -14,8 +14,12 @@ import { Vector3 } from '../engine/math/index.js';
 // The result is read back asynchronously with Readback, one or two frames late.
 //
 // CPU: update() turns the numbers into tags: centroid of the image (or the snapped unlensed projection for
-// an arc), ring radius = half the bbox diagonal clamped to 8..60 CSS px, smoothed by a critically damped
-// spring so the TAA jitter of the source does not show. Tags for the selected body, the hovered one and the
+// an arc), ring radius = half the bbox diagonal clamped to 8..60 CSS px. Centre and radius go through an
+// exponential filter ( TAU 120 ms, snapped for a new body or a jump over a quarter radius ) so the TAA jitter
+// of the source does not show. A body's second, tiny lensed image ( a few pixels near the shadow rim, flickering
+// in and out ) must not stretch the bbox: the split between the two images is held for HOLD_SPLIT seconds, and a
+// frame where the bbox grew with no matching growth in pixels is read as a stray and keeps the last extent.
+// Tags for the selected body, the hovered one and the
 // 4 nearest visible bodies. Without a hit texture the tags fall back to the unlensed projection.
 //
 // Hits hidden by the craft are ignored: setDepth( traceDepth, sceneDepth ) gives the tracer's depth ( r32float,
@@ -31,7 +35,9 @@ const TOTAL = SNAP0 + MAX_TAG_BODIES * 4;
 const NONE = 0xffffffff;
 const SNAP_RANGE = 40;
 const R_MIN = 8, R_MAX = 60;
-const SPRING_W = 24; // rad / s
+const TAU = 0.12; // s: time constant of the ring filter
+const SNAP_FRAC = 0.25; // a centre or radius jump over this fraction of the ring radius snaps
+const HOLD_SPLIT = 1.5; // s a two-image split of a body stays in force after the images were last seen apart
 const MIN_PIXELS = 3;
 const NEAREST = 4;
 const NUDGES = [ 0, 38, - 38, 76, - 76 ]; // label offsets tried, px
@@ -176,6 +182,9 @@ fn main( @builtin( global_invocation_id ) gid: vec3u ) {
 		this._split = new Map(); // body -> { axis, mid } for the next dispatch
 		this._targets = new Map(); // body -> [ x, y ] internal px of the unlensed projection
 		this._springs = new Map();
+		this._holdSplit = new Map(); // body -> { axis, mid, until }
+		this._ext = new Map(); // body -> { hd, n } of the last accepted image: half diagonal ( internal px ), pixel count
+		this._clock = 0;
 		this._kept = new Set();
 		this.tags = [];
 		this.mode = 'projection';
@@ -293,6 +302,7 @@ fn main( @builtin( global_invocation_id ) gid: vec3u ) {
 		const vis = info.filter( ( e ) => seen( e ) && ( e.b.kind !== 'moon' || e.i === ctx.selected || e.i === ctx.hover ) );
 
 		// next dispatch: split info and snap targets
+		this._clock += Math.min( Math.max( dt, 0 ), 0.1 );
 		this._split.clear();
 		this._targets.clear();
 		const out = [];
@@ -313,7 +323,7 @@ fn main( @builtin( global_invocation_id ) gid: vec3u ) {
 				if ( apart ) {
 
 					const ax = w >= h;
-					this._split.set( idx, { axis: ax ? 1 : 2, mid: ax ? ( u.x0 + u.x1 + 1 ) / 2 : ( u.y0 + u.y1 + 1 ) / 2 } );
+					this._holdSplit.set( idx, { axis: ax ? 1 : 2, mid: ax ? ( u.x0 + u.x1 + 1 ) / 2 : ( u.y0 + u.y1 + 1 ) / 2, born: this._clock, until: this._clock + HOLD_SPLIT } );
 
 				}
 
@@ -321,7 +331,13 @@ fn main( @builtin( global_invocation_id ) gid: vec3u ) {
 				const img = s.halves.reduce( ( a, h2 ) => ( h2.n > a.n ? h2 : a ) );
 				if ( img.n < MIN_PIXELS ) continue;
 				const iwid = img.x1 - img.x0 + 1, ihei = img.y1 - img.y0 + 1;
-				const arc = Math.hypot( iwid, ihei ) / 2 > 3 * e.rExp;
+				let hd = Math.hypot( iwid, ihei ) / 2;
+				const prev = this._ext.get( idx );
+				// a stray: the bbox grew far past the last image while the pixel count did not ( the second image joined it in a frame the split was not in force )
+				const stray = !! prev && hd > 1.8 * prev.hd + 4 && img.n < 1.3 * prev.n + 8;
+				if ( stray ) hd = prev.hd;
+				else this._ext.set( idx, { hd, n: img.n } );
+				const arc = ! stray && hd > 3 * e.rExp;
 				x = Math.min( img.x1, Math.max( img.x0, img.cx ) ) + 0.5;
 				y = Math.min( img.y1, Math.max( img.y0, img.cy ) ) + 0.5;
 				if ( arc ) {
@@ -331,7 +347,7 @@ fn main( @builtin( global_invocation_id ) gid: vec3u ) {
 
 				}
 
-				rad = Math.hypot( iwid, ihei ) / 2 * cssPerInternal;
+				rad = hd * cssPerInternal;
 
 			} else {
 
@@ -346,6 +362,25 @@ fn main( @builtin( global_invocation_id ) gid: vec3u ) {
 			y *= cssPerInternal;
 			rad = Math.min( R_MAX, Math.max( R_MIN, rad ) );
 			out.push( { index: idx, x, y, r: rad, dist: e.dist, name: ctx.name( e.b ), sub: ctx.sub( e.b ), selected: idx === ctx.selected, dim: e.b.kind === 'fork' } );
+
+		}
+
+		for ( const i of this._ext.keys() ) if ( ! vis.some( ( e ) => e.i === i ) ) this._ext.delete( i );
+
+		// the split of the next dispatch: every body whose images were apart within HOLD_SPLIT, while the mid line still clears its main image
+		for ( const [ i, hs ] of this._holdSplit ) {
+
+			if ( hs.until < this._clock || ! vis.some( ( e ) => e.i === i ) ) { this._holdSplit.delete( i ); continue; }
+			const st = hits ? this._body( i ) : null;
+			const big = st && st.halves.length ? st.halves.reduce( ( a, h2 ) => ( h2.n > a.n ? h2 : a ) ) : null;
+			// only data newer than the split's first dispatch shows whether the line cuts the main image
+			if ( big && this._clock - hs.born > 0.15 ) {
+
+				const lo = hs.axis === 1 ? big.x0 : big.y0, hi = hs.axis === 1 ? big.x1 + 1 : big.y1 + 1;
+				if ( st.halves.length === 1 && hs.mid > lo - 3 && hs.mid < hi + 3 ) { this._holdSplit.delete( i ); continue; } // the line would cut the image itself
+			}
+
+			this._split.set( i, hs );
 
 		}
 
@@ -437,7 +472,7 @@ fn main( @builtin( global_invocation_id ) gid: vec3u ) {
 
 	}
 
-	// spring smoothing, hold through a short dropout, the HUD records
+	// exponential smoothing of centre and radius ( frame-rate independent ), hold through a short dropout, the HUD records
 	_finish( found, ctx, dt ) {
 
 		dt = Math.min( Math.max( dt, 1e-4 ), 0.1 );
@@ -445,18 +480,20 @@ fn main( @builtin( global_invocation_id ) gid: vec3u ) {
 		for ( const f of found ) {
 
 			let s = this._springs.get( f.index );
-			if ( ! s || Math.hypot( f.x - s.x, f.y - s.y ) > 240 ) {
+			// new body, or a jump past a quarter of the ring ( a whip pan, a split flipping to the other image ): no lag, no slide
+			if ( ! s || Math.hypot( f.x - s.x, f.y - s.y ) > Math.max( 6, SNAP_FRAC * s.r ) ) {
 
-				s = { x: f.x, y: f.y, vx: 0, vy: 0, r: f.r, miss: 0 };
+				s = { x: f.x, y: f.y, r: f.r, miss: 0 };
 				this._springs.set( f.index, s );
 
-			}
+			} else if ( Math.abs( f.r - s.r ) > SNAP_FRAC * s.r ) s.r = f.r;
 
 			s.miss = 0;
 			s.tx = f.x; s.ty = f.y; s.tr = f.r; s.dist = f.dist;
 
 		}
 
+		const k = 1 - Math.exp( - dt / TAU );
 		for ( const [ i, s ] of this._springs ) {
 
 			if ( ! here.has( i ) ) {
@@ -466,16 +503,9 @@ fn main( @builtin( global_invocation_id ) gid: vec3u ) {
 
 			}
 
-			const e = Math.exp( - SPRING_W * dt );
-			for ( const [ p, v, t ] of [ [ 'x', 'vx', 'tx' ], [ 'y', 'vy', 'ty' ] ] ) {
-
-				const c1 = s[ p ] - s[ t ], c2 = s[ v ] + SPRING_W * c1;
-				s[ p ] = s[ t ] + ( c1 + c2 * dt ) * e;
-				s[ v ] = ( c2 - SPRING_W * ( c1 + c2 * dt ) ) * e;
-
-			}
-
-			s.r += ( s.tr - s.r ) * ( 1 - Math.exp( - 12 * dt ) );
+			s.x += ( s.tx - s.x ) * k;
+			s.y += ( s.ty - s.y ) * k;
+			s.r += ( s.tr - s.r ) * k;
 
 		}
 

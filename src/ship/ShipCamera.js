@@ -10,9 +10,11 @@ const _want = new Vector3();
 const _eye = new Vector3();
 
 // Chase offset behind and above the nose-to-tail axis, in world units (the craft is 0.061 long, so the
-// camera sits 2.5 lengths back); the camera looks 0.08 ahead of the craft.
-const CHASE = new Vector3( 0, 0.025, 0.071 );
+// camera sits 1.4 lengths back); the camera looks 0.075 ahead of the craft and LOOK_UP above its axis, which
+// pitches the view up so the whole craft, wings and fins, sits in the lower third of the frame under the hole.
+const CHASE = new Vector3( 0, 0.03, 0.085 );
 const LOOK_AHEAD = 0.075;
+const LOOK_UP = 0.021;
 
 // Chase and cockpit cameras for the Ship. The chase camera keeps a world-space offset from the craft and
 // springs it toward the desired one (the craft's own motion adds no lag), the heading is smoothed by a
@@ -80,7 +82,7 @@ export class ShipCamera {
 		cam.position.copy( ship.position ).add( this.rel );
 		_fwd.set( 0, 0, - 1 ).applyQuaternion( this.quat );
 		_up.set( 0, 1, 0 ).applyQuaternion( this.quat );
-		_look.copy( ship.position ).addScaledVector( _fwd, LOOK_AHEAD );
+		_look.copy( ship.position ).addScaledVector( _fwd, LOOK_AHEAD ).addScaledVector( _up, LOOK_UP );
 		_m.lookAt( cam.position, _look, _up );
 		cam.quaternion.setFromRotationMatrix( _m );
 

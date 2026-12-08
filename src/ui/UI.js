@@ -69,17 +69,6 @@ export class UI {
     <div class="rows" data-rows></div>
    </aside>
   </div>
-  <aside class="panel snd" data-snd>
-   <div class="srow"><span class="lbl">Music</span><button type="button" class="tog" data-a="music" aria-pressed="true">On</button></div>
-   <div class="tracks" role="group" aria-label="Track">
-    <button type="button" data-track="main" aria-pressed="true">Lo-fi main theme</button>
-    <button type="button" data-track="alt1" aria-pressed="false">Lo-fi Interstellar</button>
-    <button type="button" data-track="alt2" aria-pressed="false">Stay</button>
-   </div>
-   <div class="srow vol"><span class="lbl">Volume</span><div class="track"><input type="range" min="0" max="1" step="0.01" value="0.6" data-vol aria-label="Volume"></div></div>
-   <p class="note" data-msnote hidden>Music could not load. Ambience still plays.</p>
-  </aside>
-  <div class="keys"><span><kbd>WASD</kbd>Fly</span><span><kbd>Drag</kbd>Look</span><span><kbd>C</kbd>Board the ship</span><span><kbd>G</kbd>Galaxy chart</span></div>
   <div class="spin"><div class="top"><span class="lbl">Black hole spin</span><span class="val" data-spinval>a 0.94</span></div>
    <div class="track"><input type="range" min="0" max="0.998" step="0.001" value="0.94" data-spin aria-label="Black hole spin"></div>
    <div class="tk"><span>0</span><span>0.5</span><span>0.998</span></div></div>
@@ -91,15 +80,27 @@ export class UI {
   <div class="sub" style="margin-top:12px" data-lostcount>Returning in 5 s</div></div></div>
  <div class="chart" data-chart></div>
 </div>
+ <aside class="panel snd" data-snd id="ru-snd" aria-label="Sound">
+  <div class="srow"><span class="lbl">Sound</span><button type="button" class="tog" data-a="soundmute" aria-pressed="true">On</button></div>
+  <div class="srow"><span class="lbl">Music</span><button type="button" class="tog" data-a="music" aria-pressed="true">On</button></div>
+  <div class="tracks" role="group" aria-label="Track">
+   <button type="button" data-track="main" aria-pressed="true">Lo-fi main theme</button>
+   <button type="button" data-track="alt1" aria-pressed="false">Lo-fi Interstellar</button>
+   <button type="button" data-track="alt2" aria-pressed="false">Stay</button>
+  </div>
+  <div class="srow vol"><span class="lbl">Volume</span><div class="track"><input type="range" min="0" max="1" step="0.01" value="0.6" data-vol aria-label="Volume"></div></div>
+  <p class="note" data-msnote hidden>Music could not load. Ambience still plays.</p>
+ </aside>
+ <div class="hotkeys" data-hotkeys aria-label="Keys"></div>
 <div class="dock">
  <button type="button" class="ctlbtn" data-a="controls" aria-pressed="true" aria-label="Controls">Controls<kbd>H</kbd></button>
- <button type="button" class="ctlbtn" data-a="sound" aria-pressed="true">Sound</button>
+ <button type="button" class="ctlbtn" data-a="sound" aria-pressed="true" aria-expanded="false" aria-controls="ru-snd">Sound</button>
  <div class="sndhost" data-sndhost aria-hidden="true"></div>
 </div>`;
 		root.appendChild( el );
 
 		const q = ( s ) => el.querySelector( s );
-		this.$ = { dist: q( '[data-r=dist]' ), clock: q( '[data-r=clock]' ), card: q( '[data-card]' ), rows: q( '[data-rows]' ), search: q( '[data-search]' ),
+		this.$ = { snd: q( '[data-snd]' ), soundmute: q( '[data-a=soundmute]' ), hotkeys: q( '[data-hotkeys]' ), dist: q( '[data-r=dist]' ), clock: q( '[data-r=clock]' ), card: q( '[data-card]' ), rows: q( '[data-rows]' ), search: q( '[data-search]' ),
 			count: q( '[data-count]' ), spin: q( '[data-spin]' ), spinval: q( '[data-spinval]' ), theme: q( '[data-a=theme]' ), lostclock: q( '[data-lostclock]' ),
 			lostcount: q( '[data-lostcount]' ), controls: q( '[data-a=controls]' ), sound: q( '[data-a=sound]' ), sndhost: q( '[data-sndhost]' ), music: q( '[data-a=music]' ), vol: q( '[data-vol]' ), msnote: q( '[data-msnote]' ), nOrig: q( '[data-n=orig]' ), nFork: q( '[data-n=fork]' ), home: q( '[data-a=home]' ), verr: q( '[data-verr]' ), mark: q( '[data-mark]' ), bodies: q( '[data-bodies]' ), lbl: q( '[data-listlbl]' ) };
 
@@ -123,8 +124,72 @@ export class UI {
 		this._setVol( parseFloat( this.$.vol.value ), false );
 		this._key = ( e ) => this._onKey( e );
 		window.addEventListener( 'keydown', this._key );
+		this._renderKeys();
+		this.setLabels( true );
+		let keysOn = true;
+		try { keysOn = localStorage.getItem( 'ru.keys' ) !== '0'; } catch { /* default shown */ }
+		this.setKeys( keysOn );
+		this._out = ( e ) => { if ( this.$.snd.classList.contains( 'open' ) && ! this.$.snd.contains( e.target ) && ! this.$.sound.contains( e.target ) ) this.setSoundPanel( false, false ); };
+		window.addEventListener( 'pointerdown', this._out, true );
 		this._renderList();
 		if ( document.fonts ) document.fonts.ready.then( () => this.chart.redraw() );
+
+	}
+
+	// the hotkey legend ( bottom left ): the keys that work in the current view. [ [ keys ], label, id ]
+	_renderKeys() {
+
+		const v = this.view;
+		const hk = this._hidden ? 'Show interface' : 'Hide interface';
+		const rows = ( v === 'explore' ? [
+			[ [ 'WASD' ], 'Move' ], [ [ 'Q', 'E' ], 'Down and up' ], [ [ 'Drag' ], 'Look' ], [ [ 'F' ], 'Fly to selected' ],
+			[ [ 'L' ], 'Labels', 'labels' ], [ [ 'C' ], 'Board the ship' ], [ [ 'G' ], 'Galaxy chart' ], [ [ 'H' ], hk ], [ [ 'K' ], 'Hide keys' ],
+		] : [
+			[ [ 'W' ], 'Thrust' ], [ [ 'S' ], 'Reverse thrust' ], [ [ 'Shift' ], 'Afterburner' ],
+			v === 'chase' ? [ [ 'Arrows', 'Mouse' ], 'Steer' ] : [ [ 'Arrows' ], 'Steer' ], v === 'cockpit' ? [ [ 'Mouse' ], 'Look around' ] : null,
+			[ [ 'A', 'D' ], 'Roll' ], [ [ 'L' ], 'Labels', 'labels' ], v === 'cockpit' ? null : [ [ '1', '2', '3' ], 'Views' ], [ [ 'G' ], 'Galaxy chart' ], [ [ 'H' ], hk ], [ [ 'K' ], 'Hide keys' ],
+		] ).filter( Boolean );
+		const el = this.$.hotkeys;
+		el.replaceChildren();
+		for ( const [ keys, label, id ] of rows ) {
+
+			const k = document.createElement( 'span' );
+			k.className = 'k';
+			for ( const t of keys ) { const kb = document.createElement( 'kbd' ); kb.textContent = t; k.appendChild( kb ); }
+			const l = document.createElement( 'span' );
+			l.className = 'l';
+			l.textContent = label;
+			if ( id ) l.dataset.k = id;
+			el.append( k, l );
+
+		}
+
+	}
+
+	// the legend switch ( K ), kept in localStorage 'ru.keys'
+	setKeys( on ) {
+
+		this.el.dataset.keys = on ? 'on' : 'off';
+		try { localStorage.setItem( 'ru.keys', on ? '1' : '0' ); } catch { /* private mode */ }
+
+	}
+
+	// the sound panel: opened by the Sound button, closed by it, Escape or a press outside; focus goes in and comes back
+	setSoundPanel( open, refocus = true ) {
+
+		open = !! open;
+		if ( open === this.$.snd.classList.contains( 'open' ) ) return;
+		this.$.snd.classList.toggle( 'open', open );
+		this.$.sound.setAttribute( 'aria-expanded', open ? 'true' : 'false' );
+		if ( open ) this.$.soundmute.focus();
+		else if ( refocus && this.$.snd.contains( document.activeElement ) ) this.$.sound.focus();
+
+	}
+
+	// the planet labels switch ( L ): the legend row dims when they are off
+	setLabels( on ) {
+
+		this.el.dataset.labels = on ? 'on' : 'off';
 
 	}
 
@@ -143,6 +208,7 @@ export class UI {
 	destroy() {
 
 		window.removeEventListener( 'keydown', this._key );
+		window.removeEventListener( 'pointerdown', this._out, true );
 		clearInterval( this._lostTimer );
 		this.chart.destroy();
 		this.el.remove();
@@ -248,6 +314,7 @@ ${ branches.length ? `<div class="moons"><span class="lbl">Branches, shown as mo
 		if ( v === this._hidden ) return;
 		this._hidden = v;
 		this.el.classList.toggle( 'is-hidden', v );
+		if ( this.$.hotkeys ) this._renderKeys();
 		this.$.controls.setAttribute( 'aria-pressed', v ? 'false' : 'true' );
 		if ( v && document.activeElement && this.el.contains( document.activeElement ) ) document.activeElement.blur();
 		if ( this.cb.onHiddenChange ) this.cb.onHiddenChange( v );
@@ -286,6 +353,8 @@ ${ branches.length ? `<div class="moons"><span class="lbl">Branches, shown as mo
 	setSound( on ) {
 
 		this.$.sound.setAttribute( 'aria-pressed', on ? 'true' : 'false' );
+		this.$.soundmute.setAttribute( 'aria-pressed', on ? 'true' : 'false' );
+		this.$.soundmute.textContent = on ? 'On' : 'Off';
 
 	}
 
@@ -293,6 +362,7 @@ ${ branches.length ? `<div class="moons"><span class="lbl">Branches, shown as mo
 	setView( mode ) {
 
 		this.view = mode;
+		this._renderKeys();
 		for ( const b of this.el.querySelectorAll( '[data-view]' ) ) b.setAttribute( 'aria-pressed', b.dataset.view === mode ? 'true' : 'false' );
 
 	}
@@ -451,7 +521,8 @@ ${ branches.length ? `<div class="moons"><span class="lbl">Branches, shown as mo
 			case 'show': this.setHidden( false ); break;
 			case 'music': { const on = this.$.music.getAttribute( 'aria-pressed' ) !== 'true'; this.setMusic( on ); if ( this.cb.onMusic ) this.cb.onMusic( on ); break; }
 			case 'controls': this.setHidden( ! this._hidden ); break;
-			case 'sound': { const on = this.$.sound.getAttribute( 'aria-pressed' ) !== 'true'; this.setSound( on ); if ( this.cb.onSound ) this.cb.onSound( on ); break; }
+			case 'sound': this.setSoundPanel( ! this.$.snd.classList.contains( 'open' ) ); break;
+			case 'soundmute': { const on = this.$.soundmute.getAttribute( 'aria-pressed' ) !== 'true'; this.setSound( on ); if ( this.cb.onSound ) this.cb.onSound( on ); break; }
 			case 'theme': this.setTheme( this.theme === 'light' ? 'dark' : 'light' ); break;
 			case 'fly': if ( this.selected && this.cb.onFly ) this.cb.onFly( this.selected ); break;
 			case 'return': this._return(); break;
@@ -472,6 +543,8 @@ ${ branches.length ? `<div class="moons"><span class="lbl">Branches, shown as mo
 		const onRange = tag === 'INPUT' && t.type === 'range';
 		const onButton = tag === 'BUTTON' || tag === 'A';
 
+		if ( k === 'Escape' && this.$.snd.classList.contains( 'open' ) ) { this.setSoundPanel( false ); return; }
+
 		if ( this.mode === 'lost' ) {
 
 			if ( k === ' ' && ! onButton ) { e.preventDefault(); this._return(); }
@@ -479,6 +552,7 @@ ${ branches.length ? `<div class="moons"><span class="lbl">Branches, shown as mo
 
 		}
 
+		if ( ( k === 'k' || k === 'K' ) && ! e.repeat ) { this.setKeys( this.el.dataset.keys !== 'on' ); return; }
 		if ( k === 'h' || k === 'H' ) { if ( ! e.repeat ) this.setHidden( ! this._hidden ); return; }
 		if ( this._hidden ) return;
 

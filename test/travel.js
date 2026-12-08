@@ -54,6 +54,9 @@ async function run() {
 		const ui = app.ui, ck = app.cockpit, sc = ck.screens;
 		const G = window.__gpu;
 		app.adaptive = false;
+		// the app boots in explore: this suite starts from the cockpit
+		app.setMode( 'cockpit' );
+		await wait( 300 );
 
 		// the cockpit HUD: only the reticle ( and a course cue ), no shade
 		ui.setHidden( false );
@@ -71,7 +74,7 @@ async function run() {
 
 		// the view switcher
 		const pressed = () => [ ...ui.el.querySelectorAll( '[data-view]' ) ].filter( ( b ) => b.getAttribute( 'aria-pressed' ) === 'true' ).map( ( b ) => b.dataset.view ).join();
-		check( 'views: three buttons, the cockpit pressed at boot', ui.el.querySelectorAll( '[data-view]' ).length === 3 && pressed() === 'cockpit', pressed() );
+		check( 'views: three buttons, the cockpit pressed', ui.el.querySelectorAll( '[data-view]' ).length === 3 && pressed() === 'cockpit', pressed() );
 		ui.el.querySelector( '[data-view=chase]' ).click();
 		await wait( 300 );
 		check( 'views: the Chase button switches the view', app.mode === 'chase' && pressed() === 'chase', `mode ${ app.mode }, pressed ${ pressed() }` );

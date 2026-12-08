@@ -1,9 +1,9 @@
 import { Group, Mesh, Vector3, Quaternion, Matrix4, Color } from '../engine/index.js';
 import { LAYERS } from '../engine/render/SceneRenderer.js';
 import { dashMaterial, frameMaterial, quiltMaterial, marsMaterial, lampMaterial as cockpitLampMaterial, glassMaterial as cockpitGlassMaterial } from '../cockpit/CockpitMaterials.js';
-import { buildShipGeometry, RCS_THRUSTERS, POD_X, EXIT_Z, THROAT_Z, THROAT_R } from './ShipGeometry.js';
+import { buildShipGeometry, RCS_THRUSTERS, NOZZLES, PLUME_SCALE, EXIT_Z, THROAT_Z } from './ShipGeometry.js';
 import {
-	hullMaterial, goldMaterial, radiatorMaterial, glassMaterial, metalMaterial, nozzleMaterial, lampMaterial, plumeMaterial, exhaustMaterial, throatMaterial,
+	hullMaterial, tileMaterial, carbonMaterial, radiatorMaterial, glassMaterial, metalMaterial, nozzleMaterial, lampMaterial, plumeMaterial, exhaustMaterial, throatMaterial,
 	installSpaceLighting,
 } from './ShipMaterials.js';
 
@@ -36,7 +36,7 @@ export class Ship {
 		const geo = this.geometry = buildShipGeometry();
 		this.cockpitEye = geo.cockpitEye; // ship space, metres
 		const mat = this.materials = {
-			hull: hullMaterial(), gold: goldMaterial(), radiators: radiatorMaterial(), glass: glassMaterial(),
+			hull: hullMaterial(), tiles: tileMaterial(), carbon: carbonMaterial(), radiators: radiatorMaterial(), glass: glassMaterial(),
 			metal: metalMaterial(), nozzle: nozzleMaterial(),
 			port: lampMaterial( 'port light', new Color().setRGB( 0, 0, 0 ) ),
 			starboard: lampMaterial( 'starboard light', new Color().setRGB( 0, 0, 0 ) ),
@@ -57,7 +57,8 @@ export class Ship {
 
 		solid( 'hull', geo.hull, mat.hull );
 		solid( 'glass', geo.glass, mat.glass );
-		solid( 'gold', geo.gold, mat.gold );
+		solid( 'tiles', geo.tiles, mat.tiles );
+		solid( 'carbon', geo.carbon, mat.carbon );
 		solid( 'radiators', geo.radiators, mat.radiators );
 		solid( 'metal', geo.metal, mat.metal );
 		solid( 'nozzle', geo.nozzle, mat.nozzle );
@@ -90,11 +91,11 @@ export class Ship {
 		this.throatMat = throatMaterial();
 		this.plumes = [];
 		this.throats = [];
-		for ( const side of [ - 1, 1 ] ) {
+		for ( const n of NOZZLES ) {
 
 			const th = new Mesh( geo.throat, this.throatMat );
-			th.position.set( side * POD_X, - 0.02, THROAT_Z );
-			th.scale.setScalar( THROAT_R );
+			th.position.set( n.x, n.y, THROAT_Z );
+			th.scale.setScalar( n.throatR );
 			th.layers.set( LAYERS.TRANSPARENT );
 			th.frustumCulled = false;
 			this.group.add( th );
@@ -103,11 +104,12 @@ export class Ship {
 			for ( const L of this.plumeLayers ) {
 
 				const m = new Mesh( geo.exhaust, L.mat );
-				m.position.set( side * POD_X, - 0.02, EXIT_Z - 0.1 );
+				m.position.set( n.x, n.y, EXIT_Z - 0.1 );
 				m.layers.set( LAYERS.TRANSPARENT );
 				m.frustumCulled = false;
 				m.visible = false;
 				m.userData.layer = L;
+				m.userData.k = PLUME_SCALE( n ); // widths are authored for the 0.95 m bell
 				this.group.add( m );
 				this.plumes.push( m );
 
@@ -185,7 +187,7 @@ export class Ship {
 
 			const m = this.plumes[ i ], L = m.userData.layer;
 			m.visible = ! m.userData.hidden;
-			const r = L.width * ( 0.8 + 0.2 * th );
+			const r = L.width * m.userData.k * ( 0.8 + 0.2 * th );
 			m.scale.set( r, r, len * L.lenF );
 			const u = L.mat.uniforms;
 			u.power.value = L.power * bright;

@@ -8,10 +8,11 @@ const ACCEL = 0.5; // world units / s^2 at full throttle
 const MAX_RATE = 1.4; // rad / s
 const SENS = 0.0022; // rad per pixel of mouse
 const ROLL_RATE = 1.1;
+const KEY_RATE = 0.6 * MAX_RATE; // rad / s: arrow keys pitch and yaw
 const LOOK_K = 25; // 1/s: smoothing of the pending mouse angle ( about 40 ms )
 
 // PLACEHOLDER flight model: Newtonian thrust along the nose, rate-limited rotation. W / S throttle
-// forward / back, mouse pitch and yaw, A / D roll, Shift doubles thrust. A general-relativistic model
+// forward / back, mouse pitch and yaw, arrow keys pitch and yaw, A / D roll, Shift doubles thrust. A general-relativistic model
 // replaces this later by writing the same Ship fields (position, quaternion, velocity, throttle).
 export class ShipControl {
 
@@ -52,6 +53,9 @@ export class ShipControl {
 			tgt.set( - dy / dt, - dx / dt, - roll * ROLL_RATE );
 			tgt.x = MathUtils.clamp( tgt.x, - MAX_RATE, MAX_RATE );
 			tgt.y = MathUtils.clamp( tgt.y, - MAX_RATE, MAX_RATE );
+			// arrow keys steer in every ship view ( the cockpit too, where the mouse only turns the head ), through the same omega smoothing
+			tgt.x = MathUtils.clamp( tgt.x + ( ( inp.down( 'ArrowUp' ) ? 1 : 0 ) - ( inp.down( 'ArrowDown' ) ? 1 : 0 ) ) * KEY_RATE, - MAX_RATE, MAX_RATE );
+			tgt.y = MathUtils.clamp( tgt.y + ( ( inp.down( 'ArrowLeft' ) ? 1 : 0 ) - ( inp.down( 'ArrowRight' ) ? 1 : 0 ) ) * KEY_RATE, - MAX_RATE, MAX_RATE );
 
 		}
 

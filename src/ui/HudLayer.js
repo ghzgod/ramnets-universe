@@ -5,9 +5,9 @@
 //   hud.draw( state );                                     // every frame, cheap when nothing changed
 //   const view = hud.composite( encoder, hdrView );        // rgba16float view to feed the post chain
 //
-// state = { mode, hidden, tags: [ { x, y, r, name, sub, selected, dim } ],
+// state = { mode, hidden, tags: [ { x, y, r, name, sub, selected, dim } ] ( explore, and the ship views when labels are on ),
 //           ship: { speedC, radiusM, rHorizon, rPhoton, rIsco, thrust, shipClock, outsideClock,
-//                   nearest: { name, dist } | null, bearingDeg, course?: { name, bearingDeg }, tide?: { tau, stretchNose, noseAheadM, tideGPerM, toSingularityS } | null, warn: 'none' | 'photon' | 'horizon', fpm?: { x, y }, cockpit?: true: only the reticle and the course cue, no shade } }
+//                   nearest: { name, dist } | null, bearingDeg, course?: { name, bearingDeg }, tide?: { tau, stretchNose, noseAheadM, tideGPerM, toSingularityS } | null, warn: 'none' | 'photon' | 'horizon', forecast?: 'free' | 'afterburner' | 'none' ( escape forecast, only inside 15 M ), fpm?: { x, y }, cockpit?: true: only the reticle and the course cue, no shade } }
 // Coordinates are CSS pixels. resize( width, height, dpr ) sets the canvas size to width * dpr.
 import { GPU } from '../engine/gpu/GPU.js';
 import { UniformBlock } from '../engine/gpu/Uniforms.js';
@@ -17,6 +17,7 @@ import { formatClock } from './format.js';
 
 const INK = [ 246, 243, 236 ];
 const DANGER = [ 255, 74, 61 ];
+const AMBER = [ 224, 160, 64 ];
 const rgba = ( c, a ) => ( { css: `rgba(${ c[ 0 ] },${ c[ 1 ] },${ c[ 2 ] },${ a })`, a } );
 const LBL_FONT = ( s ) => `400 ${ 10.5 * s }px 'Michroma', sans-serif`;
 const MID_FONT = ( s ) => `300 ${ 15 * s }px 'Martian Mono', monospace`;
@@ -211,16 +212,23 @@ export class HudLayer {
 		if ( this._sig === modeSig ) {
 
 			let go = false;
-			if ( wantHidden ) go = false;
-			else if ( exact ) { go = true; if ( ship ) shipKey = this._shipKey( state.ship, now / 1000 ); }
+			if ( wantHidden ) {
+
+				// interface hidden: only the planet labels ( key L ) can be on screen
+				const d = this._tagDelta( state.tags || [], null );
+				go = exact || d >= SNAP_PX || ( d !== 0 && now - this._lastDraw >= DRAW_MS );
+
+			} else if ( exact ) { go = true; if ( ship ) shipKey = this._shipKey( state.ship, now / 1000 ); }
 			else if ( ship ) {
 
+				const d = this._tagDelta( state.tags || [], null );
+				const tagGo = d >= SNAP_PX || ( d !== 0 && now - this._lastDraw >= DRAW_MS );
 				if ( now - this._lastDraw >= DRAW_MS ) {
 
 					shipKey = this._shipKey( state.ship, now / 1000 );
-					go = shipKey !== this._lastShipKey;
+					go = tagGo || shipKey !== this._lastShipKey;
 
-				}
+				} else go = tagGo;
 
 			} else if ( state.mode === 'explore' ) {
 
@@ -240,14 +248,15 @@ export class HudLayer {
 
 		this._sig = modeSig;
 		this._lastDraw = now;
+		if ( ship && shipKey === null ) shipKey = this._shipKey( state.ship, now / 1000 );
 		this._lastShipKey = shipKey;
 		const t = now / 1000;
 		const rec = this.rec;
 		rec.ops = [];
-		if ( ! wantHidden ) {
+		if ( wantHidden ) { this._tags( rec, state.tags || [] ); this._tagSnapshot( state.tags || [], null ); } else {
 
 			if ( state.mode === 'explore' ) { this._tags( rec, state.tags || [] ); if ( state.chevron ) this._chevron( rec, state.chevron ); this._tagSnapshot( state.tags || [], state.chevron ); }
-			else if ( ship ) this._ship( rec, state.ship, t );
+			else if ( ship ) { this._tags( rec, state.tags || [] ); this._tagSnapshot( state.tags || [], null ); this._ship( rec, state.ship, t ); }
 
 		}
 
@@ -255,6 +264,7 @@ export class HudLayer {
 		this._ops = rec.ops;
 		this._renderLight( rec.ops );
 		this._drawn = rec.ops.length > 0;
+		this._drawnHidden = wantHidden; // only labels in the layers: they may composite while the interface is hidden
 		this.empty = ! this._drawn;
 		const shade = this._shadeDue( now, exact );
 		if ( shade ) this._renderShade( rec.ops );
@@ -307,14 +317,14 @@ export class HudLayer {
 
 		const f = sh.fpm;
 		const pulse = sh.warn === 'photon' && ! this.reduced ? Math.round( t * 8 ) : 0;
-		if ( sh.cockpit ) return 'c|' + ( sh.course ? sh.course.name + Math.round( ( sh.course.bearingDeg || 0 ) * 4 ) : '' );
+		if ( sh.cockpit ) return 'c|' + ( sh.forecast || '' ) + '|' + ( sh.course ? sh.course.name + Math.round( ( sh.course.bearingDeg || 0 ) * 4 ) : '' );
 		return [
 			( sh.speedC || 0 ).toFixed( 3 ), ( sh.radiusM || 0 ).toFixed( 2 ), sh.rIsco.toFixed( 2 ), sh.rPhoton.toFixed( 2 ), sh.rHorizon.toFixed( 2 ),
 			Math.round( ( sh.thrust || 0 ) * 100 ), formatClock( sh.shipClock ), formatClock( sh.outsideClock ),
 			sh.nearest ? sh.nearest.name + sh.nearest.dist.toFixed( 1 ) : '', Math.round( ( sh.bearingDeg || 0 ) * 4 ),
 			sh.tide ? sh.tide.tau.toFixed( 1 ) + sh.tide.stretchNose.toFixed( 1 ) + Math.round( sh.tide.noseAheadM ) + sh.tide.toSingularityS.toFixed( 1 ) : '',
 			sh.course ? sh.course.name + Math.round( ( sh.course.bearingDeg || 0 ) * 4 ) : '',
-			f ? Math.round( f.x ) + ',' + Math.round( f.y ) : '', sh.warn, pulse,
+			f ? Math.round( f.x ) + ',' + Math.round( f.y ) : '', sh.warn, pulse, sh.forecast || '',
 		].join( '|' );
 
 	}
@@ -537,6 +547,7 @@ export class HudLayer {
 			rec.line( [ [ cx + 5 * s, cy ], [ cx + 12 * s, cy ] ], a );
 			rec.line( [ [ cx, cy - 5 * s ], [ cx, cy - 12 * s ] ], a );
 			rec.line( [ [ cx, cy + 5 * s ], [ cx, cy + 12 * s ] ], a );
+			if ( sh.forecast ) this._forecast( rec, sh.forecast, cx, cy - 90 * s, s );
 			if ( sh.course ) {
 
 				const cb = ( ( sh.course.bearingDeg || 0 ) % 360 + 540 ) % 360 - 180;
@@ -708,14 +719,41 @@ export class HudLayer {
 
 		}
 
+		// escape forecast ( inside 15 M ): under the banner when there is one
+		if ( sh.forecast ) this._forecast( rec, sh.forecast, cx, cy + ( warn ? 230 * s + 74 * s : 230 * s ), s );
+
+	}
+
+	// screen rects ( CSS px ) the chase-view HUD occupies ( tapes, readouts, bottom row ), same geometry as _ship: the labels keep off them
+	static shipAvoid( W, H ) {
+
+		const s = Math.min( 1.25, Math.max( 0.62, Math.min( W / 1440, H / 900 ) ) );
+		const cx = W / 2, cy = H / 2, hx = Math.min( 420 * s, cx - 90 ), L = cx - hx, R = cx + hx;
+		return [
+			[ L - 8, cy - 255 * s, L + 190 * s, cy + 225 * s ], // velocity tape and readout
+			[ R - 270 * s, cy - 255 * s, R + 12, cy + 225 * s ], // radius tape, readout and the critical-radii ladder
+			[ cx - 210 * s, cy - 380 * s, cx + 210 * s, cy - 300 * s ], // heading tape
+			[ L - 8, cy + 270 * s, W - 20, cy + 340 * s ], // bottom row
+		];
+
+	}
+
+	// the escape forecast line, in the warning banner's type: red when there is no way back
+	_forecast( rec, f, x, y, s ) {
+
+		const text = f === 'free' ? 'Main engine can escape' : f === 'afterburner' ? 'Escape needs afterburner (Shift)' : 'Past the point of no return';
+		const col = f === 'none' ? DANGER : f === 'afterburner' ? AMBER : INK;
+		rec.text( [ { s: text, font: `400 ${ 15 * s }px 'Michroma', sans-serif`, col: rgba( col, f === 'free' ? 0.8 : 1 ), ls: 1.8 * s } ], x, y + 10 * s, 'center' );
+
 	}
 
 	// ------------------------------------------------------------------ composite
 
-	// Returns the view the post chain should read. Hidden or empty: the input passes through untouched.
+	// Returns the view the post chain should read. Empty: the input passes through untouched. With the interface
+	// hidden, draw() leaves only the planet labels ( key L ) in the layers, so those still composite.
 	composite( encoder, hdrView ) {
 
-		if ( this.hidden || ! this._drawn ) return hdrView;
+		if ( ! this._drawn || ( this.hidden && ! this._drawnHidden ) ) return hdrView; // just hidden, not redrawn yet: pass through
 		if ( this._in._v !== hdrView ) { this._in._v = hdrView; this._in.version ++; }
 		this.pass.render( { colorViews: [ this.target.texture ], encoder } );
 		return this.target.texture.view();

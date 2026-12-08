@@ -91,6 +91,7 @@ export class SpaceAudio {
 		this._trackUrl = TRACKS.main;
 		this._errorCbs = [];
 		this._errorFired = false;
+		this._failed = new Set();
 		this._disposed = false;
 
 	}
@@ -362,7 +363,7 @@ export class SpaceAudio {
 		if ( this._iframe ) return this._iframe;
 		const f = document.createElement( 'iframe' );
 		f.title = 'Music player';
-		f.allow = 'autoplay';
+		f.allow = 'autoplay; encrypted-media'; // the widget streams protected HLS: without encrypted-media the browser refuses it and the widget errors
 		f.setAttribute( 'scrolling', 'no' );
 		f.setAttribute( 'frameborder', 'no' );
 		f.src = widgetUrl( this._trackUrl );
@@ -392,9 +393,20 @@ export class SpaceAudio {
 			w.bind( E.PLAY, () => { this._musicPlaying = true; this._apply( false ); } );
 			w.bind( E.PAUSE, () => { this._musicPlaying = false; this._apply( false ); } );
 			w.bind( E.FINISH, () => { this._musicPlaying = false; this._apply( false ); } );
-			w.bind( E.ERROR, () => this._fireError( 'widget error' ) );
+			w.bind( E.ERROR, () => this._trackFailed() );
 
 		} ).catch( ( e ) => this._fireError( e && e.message ) );
+
+	}
+
+	// a track that cannot play ( region, removed, a protected stream the browser refuses ) moves on to the next
+	// track not yet tried; the error shows only when every track has failed
+	_trackFailed() {
+
+		this._failed.add( this._trackUrl );
+		const next = Object.values( TRACKS ).find( ( u ) => ! this._failed.has( u ) );
+		if ( next ) this.setTrack( next );
+		else this._fireError( 'no track plays' );
 
 	}
 
@@ -461,7 +473,10 @@ export class SpaceAudio {
 
 	setTrack( url ) {
 
-		this._trackUrl = String( url );
+		url = String( url );
+		// the iframe already holds this track before the widget binds: reloading it would race the binding
+		if ( url === this._trackUrl && ! this._widget ) return;
+		this._trackUrl = url;
 		this._widgetReady = false;
 		if ( ! this._iframe ) return;
 

@@ -29,6 +29,10 @@ const CROSS_SECONDS = 1.2;
 const DTDTAU_MAX = 50;
 const R_STOP = 0.3; // below this the integration freezes ( ring singularity )
 const MAX_SUBSTEPS = 4000;
+export const GAMMA_MAX = 20; // a thrust kick that would take the ZAMO Lorentz factor past this is not applied
+const FORECAST_NEAR = 15; // M: the escape forecast exists only this close to the hole
+const FORECAST_EVERY = 250; // ms between forecast recomputes
+const FORECAST_TAU = 300; // M of proper time before a burn that has not failed counts as escaped
 
 const norm3 = ( v ) => {
 
@@ -50,6 +54,14 @@ export function shipBasis( forward, up = [ 0, 1, 0 ] ) {
 	return [ right, norm3( cross( back, right ) ), back ];
 
 }
+
+const finiteState = ( s ) => Number.isFinite( s.pt ) && Number.isFinite( s.t ) && s.P.every( Number.isFinite ) && s.p.every( Number.isFinite );
+const save = ( to, from ) => {
+
+	for ( let i = 0; i < 3; i ++ ) { to.P[ i ] = from.P[ i ]; to.p[ i ] = from.p[ i ]; }
+	to.pt = from.pt; to.t = from.t; to.tau = from.tau;
+
+};
 
 export class ShipFlight {
 
@@ -87,6 +99,8 @@ export class ShipFlight {
 		this.dtdtau = 1;
 		this._basis = shipBasis( [ 0, 0, - 1 ] );
 		this._frozen = null; // { Pout, uout } at 1.02 r+
+		this._fc = null; // escape forecast: the last finished answer
+		this._fcJob = null; // the forecast being integrated, a slice per frame
 		this.forward = [ 0, 0, - 1 ];
 		this.up = [ 0, 1, 0 ];
 		this._outputs();
@@ -120,27 +134,32 @@ export class ShipFlight {
 
 	}
 
-	// advance by proper time dtau ( M ). controls: { forward, throttle, afterburner }, world axes. Thrust is applied
-	// only when the state is 'flying' unless opts.force. Returns this.
+	// advance by proper time dtau ( M ). controls: { forward, throttle -1..1, afterburner }, world axes. A negative throttle
+	// pushes along -forward ( reverse thrust ). Thrust is applied only when the state is 'flying' unless opts.force.
+	// A step that leaves a non-finite state is undone: the last finite state stays. Returns this.
 	advanceProper( dtau, controls = null, { force = false } = {} ) {
 
 		const s = this.s;
 		let A = 0, fwd = null;
-		if ( controls && ( this.state === 'flying' || force ) && controls.throttle > 0 ) {
+		if ( controls && ( this.state === 'flying' || force ) && controls.throttle ) {
 
-			A = this.thrust * Math.min( 1, controls.throttle ) * ( controls.afterburner ? this.afterburner : 1 );
-			fwd = norm3( controls.forward );
+			const th = Math.max( - 1, Math.min( 1, controls.throttle ) );
+			A = this.thrust * Math.abs( th ) * ( controls.afterburner ? this.afterburner : 1 );
+			fwd = norm3( controls.forward ).map( ( x ) => x * Math.sign( th ) );
 
 		}
 
+		const good = this._good || ( this._good = { P: [ 0, 0, 0 ], p: [ 0, 0, 0 ], pt: 0, t: 0, tau: 0 } );
+		save( good, s );
 		let left = dtau, n = 0;
 		while ( left > 1e-12 && n ++ < MAX_SUBSTEPS ) {
 
 			const r = K.radius( s.P, sp );
 			if ( r < R_STOP || ! Number.isFinite( r ) ) break;
 			const h = Math.min( left, Math.min( 0.1, Math.max( 0.004, 0.1 * K.stepSize( s.P, 1, sp ) ) ) );
-			K.shipStep( s, null, h, sp );
-			if ( A > 0 ) this._kick( A * h, fwd );
+			this._substep( s, h, A, fwd );
+			if ( ! finiteState( s ) ) { save( s, good ); break; }
+			save( good, s );
 			left -= h;
 
 		}
@@ -149,10 +168,18 @@ export class ShipFlight {
 
 	}
 
-	// u += dv e, e the unit spacelike vector orthogonal to u along the commanded direction
-	_kick( dv, fwd ) {
+	// one RK4 step of the geodesic, then the engine kick
+	_substep( s, h, A, fwd ) {
 
-		const s = this.s;
+		K.shipStep( s, null, h, sp );
+		if ( A > 0 ) this._kick( s, A * h, fwd );
+
+	}
+
+	// u += dv e, e the unit spacelike vector orthogonal to u along the commanded direction. Skipped when it would
+	// raise the ZAMO Lorentz factor past GAMMA_MAX ( a kick that lowers it always applies ).
+	_kick( s, dv, fwd ) {
+
 		const Jf = jacobianToOut( s.P, sp );
 		const o = pointToOut( 0, s.P, sp );
 		const uIn = uFromState( s.P, s.p, s.pt, sp );
@@ -166,12 +193,80 @@ export class ShipFlight {
 		if ( ! ( vn > 1e-9 ) ) return;
 		const eIn = mulMV( invert4( Jf ), v.map( ( x ) => x / vn ) );
 		const st = stateFromU( s.P, uIn.map( ( x, i ) => x + dv * eIn[ i ] ), sp );
+		const gNew = zamoGamma( s.P, st.p, st.pt, sp );
+		if ( ! Number.isFinite( gNew ) ) return;
+		if ( gNew > GAMMA_MAX && gNew > zamoGamma( s.P, s.p, s.pt, sp ) ) return;
 		s.p = st.p;
 		s.pt = st.pt;
 
 	}
 
-	// per frame. ctl: { forward, up, throttle 0..1, afterburner }
+	// Can a full burn straight away from the hole get out? 'free': the main engine alone; 'afterburner': only with it;
+	// 'none': no return. A clone of the state is integrated with full thrust along the world direction from the hole to
+	// the ship ( main engine first, then the afterburner from the same start ) until r passes max( 1.5 r, r + 10 ) while
+	// moving out ( escaped ), falls below 1.02 r+ ( failed ) or FORECAST_TAU of proper time pass ( escaped if r grew ).
+	// Beyond FORECAST_NEAR M it is 'free'. A fresh forecast starts at most every FORECAST_EVERY ms; the integration runs
+	// in slices of budgetMs per call ( the frame loop passes about 1 ms: a full forecast can cost 10 ms ), and the last
+	// finished answer is returned meanwhile ( null before the first one ). No budget: it finishes in this call.
+	escapeForecast( budgetMs = Infinity ) {
+
+		const r0 = K.radius( this.s.P, sp );
+		if ( this.state !== 'flying' ) return 'none';
+		if ( r0 >= FORECAST_NEAR ) { this._fcJob = null; return 'free'; }
+		const clock = () => ( typeof performance !== 'undefined' ? performance.now() : Date.now() );
+		const t0 = clock();
+		if ( ! this._fcJob && ( ! this._fc || t0 - this._fcAt >= FORECAST_EVERY ) ) {
+
+			const start = { P: [ ...this.s.P ], p: [ ...this.s.p ], pt: this.s.pt, t: this.s.t, tau: 0 };
+			this._fcJob = { start, c: null, ab: false, tau: 0, r: r0, r0, rGoal: Math.max( 1.5 * r0, r0 + 10 ), rFail: CROSS_R * this.rHorizon,
+				out: this.positionOut ? norm3( this.positionOut ) : [ 0, 0, 1 ] };
+
+		}
+
+		const j = this._fcJob;
+		if ( ! j ) return this._fc;
+		let n = 0;
+		for ( ;; ) {
+
+			if ( ! j.c ) { j.c = { ...j.start, P: [ ...j.start.P ], p: [ ...j.start.p ] }; j.tau = 0; j.r = j.r0; }
+			// one burn step; verdict: true escaped, false failed, null still going
+			let verdict = null;
+			if ( j.tau >= FORECAST_TAU ) verdict = j.r > j.r0;
+			else {
+
+				const h = Math.min( 0.25, Math.max( 0.01, 0.12 * K.stepSize( j.c.P, 1, sp ) ) );
+				this._substep( j.c, h, this.thrust * ( j.ab ? this.afterburner : 1 ), j.out );
+				j.tau += h;
+				const rn = finiteState( j.c ) ? K.radius( j.c.P, sp ) : NaN;
+				if ( ! ( rn >= j.rFail ) ) verdict = false;
+				else if ( rn > j.rGoal && rn > j.r ) verdict = true;
+				j.r = rn;
+
+			}
+
+			if ( verdict !== null ) {
+
+				if ( verdict || j.ab ) {
+
+					this._fc = verdict ? ( j.ab ? 'afterburner' : 'free' ) : 'none';
+					this._fcAt = clock();
+					this._fcJob = null;
+					return this._fc;
+
+				}
+
+				j.ab = true; // the main engine fails: try the afterburner from the same start
+				j.c = null;
+
+			}
+
+			if ( ( ++ n & 31 ) === 0 && clock() - t0 >= budgetMs ) return this._fc;
+
+		}
+
+	}
+
+	// per frame. ctl: { forward, up, throttle -1..1 ( negative: reverse ), afterburner }
 	update( dtWall, ctl = {} ) {
 
 		dtWall = Math.min( Math.max( dtWall, 0 ), 0.1 );

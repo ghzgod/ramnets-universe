@@ -32,12 +32,6 @@ fn shGrid( p: vec2f, cell: vec2f, width: f32 ) -> vec3f {
 }
 // distance to the nearest multiple of s
 fn shDist( x: f32, s: f32 ) -> f32 { return ( 0.5 - abs( fract( x / s ) - 0.5 ) ) * s; }
-// crinkled foil height: large soft crumples with ridged folds (5 .. 20 cm), object space, metres
-fn shGoldH( p: vec3f ) -> f32 {
-	let pillow = mx_fractal_noise_float3( p * 1.6, 2, 2.0, 0.5 );
-	let fold = 1.0 - abs( mx_fractal_noise_float3( p * 6.0, 3, 2.0, 0.5 ) * 2.0 );
-	return pillow * 0.5 + fold * fold * 0.5;
-}
 // seam groove height of a panel grid on the face of normal n: 0 on the panel, -1 at a seam
 fn shSeamH( p: vec3f, n: vec3f, cell: vec2f ) -> f32 {
 	let q = shPlane( p, n ) / cell;
@@ -130,11 +124,13 @@ function tideFadeMaterial( opts ) {
 }
 
 // Per frame: { k, l0, slide ( metres ), tailZ, noseZ } in ship space, from flight.tide. The previous call's values go
-// to the shaders too so the motion vectors follow the deformation. No argument: the intact ship.
-export function setTideUniforms( t = {} ) {
+// to the shaders too so the motion vectors follow the deformation. No argument: the intact ship with no history ( previous = current ).
+export function setTideUniforms( t ) {
 
+	const reset = t === undefined; // the reset leaves no stretched history: previous = current, so no motion vector survives it
+	t ??= {};
 	const cur = { k: t.k ?? 0, l0: t.l0 ?? 1, slide: t.slide ?? 0, tailZ: t.tailZ ?? TAIL_Z, noseZ: t.noseZ ?? NOSE_Z };
-	const pr = tidePrev;
+	const pr = reset ? cur : tidePrev;
 	for ( const m of tideMats ) {
 
 		m.set( 'tideA', [ cur.k, cur.l0, cur.slide, cur.tailZ ] );
@@ -148,8 +144,8 @@ export function setTideUniforms( t = {} ) {
 
 const rgb = ( r, g, b ) => new Color().setRGB( r, g, b );
 
-// Thermal panels: white painted panels (albedo ~0.7) mixed with darker grey structure (~0.25) by panel, dark
-// seams with a shallow groove, roughness breakup, dark RCS quads, hatches, the belly in black ceramic tiles.
+// Upper surfaces: white painted panels (albedo ~0.62) laid out in strips along the long axis, dark seams with a shallow
+// groove, a little grime and roughness breakup, and the thin safety-orange band round the fuselage near z = -2.4.
 // Everything is laid out in ship metres, so it stays glued to the hull.
 export function hullMaterial() {
 
@@ -160,103 +156,81 @@ export function hullMaterial() {
 	let ln = normalize( in.vs.vLN );
 	let cell = vec2f( 1.9, 1.35 );
 	let q = shPlane( p, ln );
-	let panels = shGrid( q, cell, 0.009 );
-	let tiles = shGrid( p.xz, vec2f( 0.21, 0.26 ), 0.0085 );
-	let hv = hash21( panels.yz + dot( abs( ln ), vec3f( 1.0, 2.0, 3.0 ) ) * 11.0 );
+	let panels = shGrid( q, cell, 0.007 );
 	let hv2 = hash21( panels.yz * 1.7 + vec2f( 5.0, 2.0 ) + dot( abs( ln ), vec3f( 3.0, 1.0, 2.0 ) ) * 7.0 );
 	let grime = mx_fractal_noise_float3( p * vec3f( 0.8, 1.6, 0.22 ), 3, 2.0, 0.5 );
 	let fine = mx_noise_float3( p * 55.0 );
 	let mott = mx_fractal_noise_float3( p * 6.0, 3, 2.0, 0.5 );
 
-	// white thermal panels (one white, ~85%), laid out in strips along the long axis; a few panels a touch warmer or cooler
+	// white thermal panels, a few a touch warmer or cooler
 	let strip = hash21( vec2f( floor( p.x / 0.9 ), floor( p.y / 0.75 ) ) + vec2f( 3.0, 8.0 ) );
 	let tint = select( 0.0, select( -0.04, 0.04, strip > 0.93 ), strip > 0.85 );
-	let podZone = smoothstep( 1.9, 2.3, abs( p.x ) );
-	var alb = mix( vec3f( 0.62 + tint, 0.62, 0.62 - tint ), vec3f( 0.4, 0.405, 0.415 ), podZone * 0.6 );
+	var alb = vec3f( 0.62 + tint, 0.62, 0.62 - tint );
 	alb *= 1.0 - 0.07 * sat( grime * 1.4 + 0.25 ) - 0.03 * sat( mott * 2.0 );
-	alb = mix( alb, alb * vec3f( 0.22, 0.22, 0.24 ), panels.x * 0.85 );
-	// soft darkening toward the facet edges and joints (fake occlusion)
-	let edgeD = min( in.uv.x, in.uv.y - in.uv.x );
-	alb *= 0.8 + 0.2 * smoothstep( 0.0, 0.18, edgeD );
-	// safety orange band closing the crew module
-	let band = smoothstep( -3.75, -3.72, p.z ) * ( 1.0 - smoothstep( -3.52, -3.49, p.z ) ) * step( 0.0, p.y + 2.0 );
+	alb = mix( alb, alb * vec3f( 0.22, 0.22, 0.24 ), panels.x * 0.6 );
+	// safety orange band round the fuselage (not the wings)
+	let band = smoothstep( -2.46, -2.44, p.z ) * ( 1.0 - smoothstep( -2.36, -2.34, p.z ) ) * ( 1.0 - smoothstep( 1.14, 1.16, abs( p.x ) ) );
 	alb = mix( alb, vec3f( 0.55, 0.11, 0.02 ), band * 0.95 * ( 1.0 - panels.x ) );
-	var rough = clamp( 0.45 + 0.07 * grime + 0.04 * fine + 0.04 * hv2, 0.35, 0.55 );
-	var metal = 0.0;
-
-	// edge wear: bare metal where the paint is chipped along the facet edges
-	let edge = min( in.uv.x, in.uv.y - in.uv.x );
-	let chip = mx_fractal_noise_float3( p * 21.0, 2, 2.2, 0.5 ) * 0.5 + 0.5;
-	let wear = ( 1.0 - smoothstep( 0.003, 0.02, edge ) ) * smoothstep( 0.55, 0.7, chip );
-	alb = mix( alb, vec3f( 0.38, 0.39, 0.42 ), wear * 0.8 );
-	metal = wear * 0.9;
-	rough = mix( rough, 0.3, wear );
-
-	// small dark details: RCS quads and hatches
-	var det = 0.0;
-	det = max( det, shBox( p, vec3f( -1.0, 0.1, -6.6 ), vec3f( 0.18, 0.19, 0.22 ) ) );
-	det = max( det, shBox( p, vec3f( 1.0, 0.1, -6.6 ), vec3f( 0.18, 0.19, 0.22 ) ) );
-	det = max( det, shBox( p, vec3f( -1.42, 0.05, 7.15 ), vec3f( 0.18, 0.19, 0.22 ) ) );
-	det = max( det, shBox( p, vec3f( 1.42, 0.05, 7.15 ), vec3f( 0.18, 0.19, 0.22 ) ) );
-	var hatch = 0.0;
-	hatch = max( hatch, shBox( p, vec3f( 0.0, 1.30, -4.6 ), vec3f( 0.28, 0.4, 0.34 ) ) * step( 0.6, ln.y ) );
-	hatch = max( hatch, shBox( p, vec3f( 0.0, 1.62, -2.7 ), vec3f( 0.3, 0.4, 0.4 ) ) * step( 0.6, ln.y ) );
-	hatch = max( hatch, shBox( p, vec3f( -0.95, 0.9, 3.6 ), vec3f( 0.3, 0.4, 0.45 ) ) * step( 0.6, ln.y ) );
-	hatch = max( hatch, shBox( p, vec3f( 1.45, 0.4, -4.8 ), vec3f( 0.4, 0.28, 0.35 ) ) * step( 0.6, abs( ln.x ) ) );
-	hatch = max( hatch, shBox( p, vec3f( -1.4, 0.2, -2.0 ), vec3f( 0.4, 0.22, 0.3 ) ) * step( 0.6, abs( ln.x ) ) );
-	alb = mix( alb, vec3f( 0.05, 0.05, 0.055 ), det * 0.95 );
-	alb = mix( alb, alb * 0.35 + vec3f( 0.01 ), hatch * 0.8 );
-	rough = mix( rough, 0.6, det );
-
-	// black ceramic tiles under the belly
-	let belly = 1.0 - smoothstep( -0.62, -0.42, ln.y );
-	let tv = hash21( tiles.yz + vec2f( 3.0, 9.0 ) );
-	let tileAlb = mix( vec3f( 0.012, 0.012, 0.014 ), vec3f( 0.03, 0.028, 0.027 ), tv * tv );
-	let tileFinal = mix( tileAlb, vec3f( 0.2, 0.19, 0.18 ), tiles.x * 0.8 );
-	alb = mix( alb, tileFinal, belly );
-	rough = mix( rough, 0.82 + 0.15 * tv, belly );
-	s.specularIntensity = mix( 1.0, 0.45, belly );
-	metal = mix( metal, 0.0, belly );
+	let rough = clamp( 0.45 + 0.07 * grime + 0.04 * fine + 0.04 * hv2, 0.35, 0.55 );
 
 	// shallow groove along the seams (finite difference of the seam height, in the face plane)
 	let e = 0.006;
 	let h0 = shSeamH( p, ln, cell );
 	let gh = vec3f( shSeamH( p + vec3f( e, 0.0, 0.0 ), ln, cell ) - h0, shSeamH( p + vec3f( 0.0, e, 0.0 ), ln, cell ) - h0, shSeamH( p + vec3f( 0.0, 0.0, e ), ln, cell ) - h0 ) / e;
 	let gt = gh - ln * dot( gh, ln );
-	let nc = normalize( ln - gt * 0.012 * ( 1.0 - belly ) );
+	let nc = normalize( ln - gt * 0.012 );
 	s.normal = shRot( draw.model ) * nc;
 
 	s.albedo = alb;
 	s.roughness = clamp( rough, 0.28, 0.9 );
-	s.metalness = metal;
+	s.metalness = 0.0;
 	s.ao = 1.0 - 0.35 * panels.x;
+	// flat upward faces ( the wing tops ) meet the disk light at a grazing angle: a small scattered-glow fill, scaled by the
+	// key light so the white craft reads white from behind and stays dark in the dark
+	let key = sat( dot( frame.sunColor, vec3f( 0.3, 0.59, 0.11 ) ) / 3.0 );
+	s.emissive = alb * 0.7 * sat( ln.y ) * key * ( 1.0 - panels.x );
 `,
 	} );
 
 }
 
-// Gold multilayer insulation: metallised foil, crinkled by a strong high-frequency normal from a noise gradient
-// (object space, so it does not swim), roughness 0.2 .. 0.5 by noise, no emissive: all the look is sharp glints.
-export function goldMaterial() {
+// Black thermal tiles for the belly and the wing undersides: albedo ~0.035 with +-8% per tile, roughness ~0.75, a
+// brick pattern of 0.3 m tiles with thin darker gaps, and a faint large-scale stain.
+export function tileMaterial() {
 
 	return tideMaterial( {
-		name: 'ship gold foil', modules: [ shipModule ], varyings: VARY, vertex: VERT, roughness: 0.3, metalness: 1,
+		name: 'ship tiles', modules: [ shipModule ], varyings: VARY, vertex: VERT, roughness: 0.75, metalness: 0,
 		surface: /* wgsl */`
 	let p = in.vs.vL;
-	let nl = normalize( in.vs.vLN );
-	let foot = length( fwidth( p ) ); // metres per pixel: the crumples fade to flat before they alias
-	let fade = 1.0 - smoothstep( 0.01, 0.035, foot );
-	let e = 0.012;
-	let h0 = shGoldH( p );
-	let g = vec3f( shGoldH( p + vec3f( e, 0.0, 0.0 ) ) - h0, shGoldH( p + vec3f( 0.0, e, 0.0 ) ) - h0, shGoldH( p + vec3f( 0.0, 0.0, e ) ) - h0 ) / e;
-	let gt = g - nl * dot( g, nl );
-	let nc = normalize( nl - gt * 0.06 * fade );
-	s.normal = shRot( draw.model ) * nc;
-	let rn = mx_fractal_noise_float3( p * 5.0 + vec3f( 11.0, 3.0, 7.0 ), 2, 2.0, 0.5 );
-	s.albedo = vec3f( 1.0, 0.77, 0.34 ) * ( 0.94 + 0.1 * sat( rn + 0.5 ) );
-	s.metalness = 1.0;
-	s.roughness = clamp( 0.33 + 0.25 * rn + 0.1 * ( 1.0 - fade ), 0.2, 0.5 );
-	s.envIntensity = 1.0;
+	let ln = normalize( in.vs.vLN );
+	let q = shPlane( p, ln );
+	let row = floor( q.y / 0.3 );
+	let qq = vec2f( q.x + 0.15 * ( row - 2.0 * floor( row * 0.5 ) ), q.y );
+	let t = shGrid( qq, vec2f( 0.3, 0.3 ), 0.004 );
+	let tv = hash21( t.yz + vec2f( 3.0, 9.0 ) );
+	let stain = mx_fractal_noise_float3( p * 0.9, 2, 2.0, 0.5 );
+	var alb = vec3f( 0.035, 0.0345, 0.0355 ) * ( 1.0 + 0.16 * ( tv - 0.5 ) ) * ( 1.0 + 0.1 * stain );
+	alb = mix( alb, alb * 0.4, t.x );
+	s.albedo = alb;
+	s.roughness = clamp( 0.75 + 0.1 * ( tv - 0.5 ) - 0.1 * t.x, 0.6, 0.9 );
+	s.metalness = 0.0;
+	s.specularIntensity = 0.6;
+`,
+	} );
+
+}
+
+// Reinforced carbon: the wing and fin leading edges, the canopy frames, the thruster blocks. Dark grey, albedo ~0.12.
+export function carbonMaterial() {
+
+	return tideMaterial( {
+		name: 'ship carbon', modules: [ shipModule ], varyings: VARY, vertex: VERT, roughness: 0.5, metalness: 0,
+		surface: /* wgsl */`
+	let p = in.vs.vL;
+	let n = mx_fractal_noise_float3( p * 9.0, 2, 2.0, 0.5 );
+	s.albedo = vec3f( 0.118, 0.12, 0.126 ) * ( 0.92 + 0.16 * sat( n + 0.5 ) );
+	s.roughness = 0.5 + 0.1 * n;
+	s.metalness = 0.0;
 `,
 	} );
 
@@ -332,25 +306,24 @@ export function paneMaterial() {
 
 }
 
-// White ceramic radiator panels: fine ribs, coolant pipes, a frame and cross ties.
+// Radiator panels, flush with the upper aft deck: slightly darker grey than the hull, fine fin lines along the
+// flow, two cross ties and a thin frame (uv runs 0..1 across and along the panel).
 export function radiatorMaterial() {
 
 	return tideMaterial( {
-		name: 'ship radiator', modules: [ shipModule ], roughness: 0.55, metalness: 0,
+		name: 'ship radiator', modules: [ shipModule ], varyings: VARY, vertex: VERT, roughness: 0.55, metalness: 0,
 		surface: /* wgsl */`
-	let u = in.uv.x * 2.6;
-	let v = in.uv.y * 5.0;
-	var alb = vec3f( 0.5, 0.5, 0.485 );
-	alb *= 1.0 - 0.18 * ( 1.0 - smoothstep( 0.0, 0.0035, shDist( u, 0.075 ) ) );
-	let pipe = 1.0 - smoothstep( 0.012, 0.016, shDist( u + 0.275, 0.55 ) );
-	alb = mix( alb, vec3f( 0.3, 0.31, 0.33 ), pipe );
-	let tie = 1.0 - smoothstep( 0.008, 0.011, shDist( v + 0.6, 1.25 ) );
-	alb = mix( alb, vec3f( 0.55 ), tie * 0.7 );
-	let rim = min( min( u, 2.6 - u ), min( v, 5.0 - v ) );
-	alb = mix( alb, vec3f( 0.45, 0.46, 0.48 ), 1.0 - smoothstep( 0.05, 0.065, rim ) );
+	let p = in.vs.vL;
+	var alb = vec3f( 0.3, 0.305, 0.315 );
+	let fins = 1.0 - smoothstep( 0.0, 0.004, shDist( p.x, 0.055 ) );
+	alb *= 1.0 - 0.3 * fins;
+	let tie = 1.0 - smoothstep( 0.008, 0.012, shDist( p.z + 0.4, 1.4 ) );
+	alb = mix( alb, vec3f( 0.42 ), tie * 0.6 );
+	let rim = min( min( in.uv.x, 1.0 - in.uv.x ) * 0.5, min( in.uv.y, 1.0 - in.uv.y ) * 5.0 );
+	alb = mix( alb, vec3f( 0.5, 0.51, 0.53 ), 1.0 - smoothstep( 0.015, 0.025, rim ) );
 	s.albedo = alb;
-	s.roughness = mix( 0.55, 0.38, pipe );
-	s.metalness = pipe * 0.6;
+	s.roughness = mix( 0.55, 0.4, tie );
+	s.metalness = 0.0;
 `,
 	} );
 
@@ -398,14 +371,14 @@ export function nozzleMaterial() {
 		uniforms: { heat: [ 'f32', 0 ] },
 		surface: /* wgsl */`
 	let p = in.vs.vL;
-	let t = sat( ( p.z - 7.6 ) / 1.8 );
+	let t = sat( ( p.z - 8.35 ) / 1.05 );
 	let n = mx_fractal_noise_float3( p * 5.0, 2, 2.0, 0.5 );
 	let temper = mix( vec3f( 0.11, 0.115, 0.125 ), vec3f( 0.1, 0.12, 0.18 ), smoothstep( 0.6, 1.0, t ) );
 	s.albedo = temper * ( 0.92 + 0.12 * n );
 	s.metalness = 0.92;
 	s.roughness = 0.38 + 0.08 * n + 0.1 * t;
 	// thin hot rim right at the throat
-	let rim = exp( - ( p.z - 7.76 ) * ( p.z - 7.76 ) / 0.012 );
+	let rim = exp( - ( p.z - 8.58 ) * ( p.z - 8.58 ) / 0.012 );
 	s.emissive = vec3f( 1.0, 0.45, 0.16 ) * ( 0.25 + 0.75 * mat.heat ) * 0.5 * rim * ( 0.7 + 0.5 * n );
 `,
 	} );

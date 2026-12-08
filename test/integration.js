@@ -1,5 +1,5 @@
-// Integration checks of the real boot path ( src/main.js ): the app opens in the first-person cockpit with the interface hidden
-// behind the Controls button, the cockpit screens work, and nothing uploads textures at rest.
+// Integration checks of the real boot path ( src/main.js ): a first visit opens in the free-fly view; ?mode=cockpit opens in the first-person
+// cockpit with the interface hidden behind the Controls button, the cockpit screens work, and nothing uploads textures at rest.
 // Run: node test/run.mjs integration
 import { Vector3 } from '../src/engine/math/index.js';
 
@@ -44,14 +44,15 @@ async function run() {
 
 	try {
 
+		history.replaceState( null, '', '?mode=cockpit' ); // the default is explore; these checks need the cockpit
 		await import( '../src/main.js' );
 		await until( () => window.__app && window.__app.engine.frame > 20, 90000 );
 		const t0 = performance.now(); // the feed starts during init: 5 s from the first frames
 		const app = window.__app;
 		const ui = app.ui, ck = app.cockpit, sc = ck.screens;
 
-		// boot in the cockpit
-		check( 'boot: the cockpit is the default view', app.mode === 'cockpit' && ck.active && app.shipCamera.mode === 'cockpit' && app.shipControl.mouseSteer === false && ui.mode === 'ship', `mode ${ app.mode }, active ${ ck.active }, ui ${ ui.mode }, mouseSteer ${ app.shipControl.mouseSteer }` );
+		// boot in the cockpit ( ?mode=cockpit )
+		check( 'boot: ?mode=cockpit opens the cockpit', app.mode === 'cockpit' && ck.active && app.shipCamera.mode === 'cockpit' && app.shipControl.mouseSteer === false && ui.mode === 'ship', `mode ${ app.mode }, active ${ ck.active }, ui ${ ui.mode }, mouseSteer ${ app.shipControl.mouseSteer }` );
 		const G = window.__gpu;
 		check( 'boot: no WebGPU validation errors', G.errors.length === 0, G.errors.length ? G.errors.slice( 0, 3 ).join( ' | ' ) : `${ G.devices } device` );
 		check( 'boot: no uncaught page errors', G.page.length === 0, G.page.length ? G.page.slice( 0, 3 ).join( ' | ' ) : 'none' );
@@ -70,12 +71,12 @@ async function run() {
 		const ifr = ui.$.sndhost.querySelector( 'iframe' );
 		const ir = ifr && ifr.getBoundingClientRect();
 		check( 'audio: the first pointerdown starts it, music iframe mounted 1x1, opacity 0, rendered', au.started === true && !! ifr && ( au.musicPlaying || !! ifr ) && ir.width === 1 && ir.height === 1 && getComputedStyle( ifr ).display !== 'none' && getComputedStyle( ui.$.sndhost ).opacity === '0' && getComputedStyle( ifr ).pointerEvents === 'none', `started ${ au.started }, playing ${ au.musicPlaying }, iframe ${ ir && ir.width }x${ ir && ir.height }` );
-		const snd = ui.el.querySelector( '[data-a=sound]' );
+		const snd = ui.el.querySelector( '[data-a=soundmute]' );
 		const m0 = au.muted;
 		snd.click();
 		const m1 = au.muted, p1 = snd.getAttribute( 'aria-pressed' );
 		snd.click();
-		check( 'audio: the Sound button flips muted and aria-pressed', m0 === false && m1 === true && p1 === 'false' && au.muted === false && snd.getAttribute( 'aria-pressed' ) === 'true', `muted ${ m0 } -> ${ m1 } -> ${ au.muted }, pressed ${ p1 }` );
+		check( 'audio: the mute switch flips muted and aria-pressed', m0 === false && m1 === true && p1 === 'false' && au.muted === false && snd.getAttribute( 'aria-pressed' ) === 'true', `muted ${ m0 } -> ${ m1 } -> ${ au.muted }, pressed ${ p1 }` );
 
 		// Mars: real lines from the feed, within 5 s of boot
 		const lines = await until( () => sc.mars.lines.length >= 3, Math.max( 500, 5000 - ( performance.now() - t0 ) ) );
@@ -179,7 +180,7 @@ async function run() {
 		await wait( 300 );
 		check( 'modes: back to the cockpit', app.mode === 'cockpit' && ck.active && app.shipControl.mouseSteer === false, `mode ${ app.mode }` );
 
-		// a forced plunge: chase view while the hull stretches, the tide readout, then Return restores the cockpit
+		// a forced plunge: chase view while the hull stretches, the tide readout, then Return restores the view used before
 		app.setMode( 'cockpit' );
 		await wait( 300 );
 		app.flight.setPose( { world: [ 0, 0, 2.2 ], beta: 0.2, dir: [ 0, 0, - 1 ] } );
@@ -191,9 +192,25 @@ async function run() {
 		check( 'tide: the lost screen opens only at the end, and shows although the interface was hidden', lostUp && app.flight.state === 'lost' && getComputedStyle( lay ).visibility === 'visible', `ui ${ ui.mode }, flight ${ app.flight.state }, layer ${ getComputedStyle( lay ).visibility }` );
 		ui.el.querySelector( '[data-a=return]' ).click();
 		await wait( 600 );
-		check( 'tide: Return goes back to the cockpit, intact ship, interface hidden again', app.mode === 'cockpit' && ck.active && app.flight.state === 'flying' && ui.mode === 'ship' && ui.hidden, `mode ${ app.mode }, flight ${ app.flight.state }, ui ${ ui.mode }, hidden ${ ui.hidden }` );
+		check( 'tide: Return goes back to the view used before ( the cockpit ), intact ship, interface hidden again', app.mode === 'cockpit' && ck.active && app.flight.state === 'flying' && ui.mode === 'ship' && ui.hidden, `mode ${ app.mode }, flight ${ app.flight.state }, ui ${ ui.mode }, hidden ${ ui.hidden }` );
 
 		check( 'end: no validation errors, no page errors', G.errors.length === 0 && G.page.length === 0, ( G.errors.concat( G.page ) ).slice( 0, 3 ).join( ' | ' ) || 'none' );
+
+		// Return from the lost screen goes back to explore when explore was the view before: a fresh app in the free-fly view plunges, is lost, returns
+		app.setMode( 'explore' );
+		await wait( 200 );
+		app.onReturn();
+		check( 'tide: Return from explore stays in explore ( no jump to the cockpit )', app.mode === 'explore' && ui.mode === 'explore', `mode ${ app.mode }, ui ${ ui.mode }` );
+
+		// a first visit with no ?mode opens in explore: a second page of the app in a frame
+		const fr = document.createElement( 'iframe' );
+		fr.style.cssText = 'position:fixed;left:0;top:0;width:640px;height:400px;border:0;opacity:0;pointer-events:none';
+		fr.src = '/?scale=0.5';
+		document.body.appendChild( fr );
+		const up = await until( () => fr.contentWindow && fr.contentWindow.__app && fr.contentWindow.__app.engine.frame > 10, 90000 );
+		const dm = up ? fr.contentWindow.__app : null;
+		check( 'boot: a first visit with no ?mode opens in explore', !! dm && dm.mode === 'explore' && dm.ui.mode === 'explore' && dm.fly.enabled === true, dm ? `mode ${ dm.mode }, ui ${ dm.ui.mode }` : 'the frame did not start' );
+		fr.remove();
 
 	} catch ( e ) {
 

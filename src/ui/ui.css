@@ -21,7 +21,7 @@
 
 /* light theme: the panels only. Wordmark, readouts, key hints, spin and the dock stay dark-theme. */
 .ru-ui[data-theme="light"] { --ink: #101112; --ink2: #3d3d3a; --ink3: #5e5d58; --hair: rgba(0, 0, 0, .14); --panel: rgba(242, 241, 238, .92); --row-line: rgba(0, 0, 0, .06); --sel: rgba(0, 0, 0, .09); }
-.ru-ui[data-theme="light"] .mark, .ru-ui[data-theme="light"] .reads, .ru-ui[data-theme="light"] .tools, .ru-ui[data-theme="light"] .keys,
+.ru-ui[data-theme="light"] .mark, .ru-ui[data-theme="light"] .reads, .ru-ui[data-theme="light"] .tools, .ru-ui[data-theme="light"] .hotkeys,
 .ru-ui[data-theme="light"] .spin, .ru-ui[data-theme="light"] .dock {
 	--ink: #e8e6e1; --ink2: #b9b6ae; --ink3: #8f8d86; --hair: rgba(255, 255, 255, .08); --panel: rgba(10, 11, 12, .72); --sel: rgba(255, 255, 255, .1);
 }
@@ -90,9 +90,12 @@
 .ru-ui .btn.pri kbd { font: 400 11px var(--num); color: rgba(20, 17, 10, .6); margin-left: 4px; }
 .ru-ui .btn .short { display: none; }
 
-.ru-ui .keys { position: absolute; left: 50%; bottom: 30px; transform: translateX(-50%); display: flex; gap: 22px; font: 400 13px/1 var(--body); color: var(--ink2); white-space: nowrap; }
-.ru-ui .keys span { display: flex; align-items: center; gap: 8px; }
-.ru-ui .keys kbd { font: 400 11px/1 var(--num); color: var(--ink); border: 1px solid var(--hair); border-radius: 4px; padding: 5px 6px; min-width: 22px; text-align: center; }
+/* hotkey legend: bottom left, stacked above the dock. Hidden while the sound panel is open, on the phone, and with the interface ( it lives in the fade layer ). */
+.ru-ui .hotkeys { position: absolute; left: 32px; bottom: 68px; display: grid; grid-template-columns: max-content max-content; column-gap: 12px; row-gap: 3px; align-items: center; font: 400 13px/1 var(--body); color: var(--ink2); white-space: nowrap; pointer-events: none; z-index: 2; }
+.ru-ui .hotkeys .k { display: flex; gap: 4px; justify-self: end; }
+.ru-ui .hotkeys kbd { font: 400 11px/1 var(--num); color: var(--ink); border: 1px solid var(--hair); border-radius: 4px; padding: 4px 6px; min-width: 22px; text-align: center; background: var(--panel); }
+.ru-ui[data-keys="off"] .hotkeys, .ru-ui[data-mode="lost"] .hotkeys, .ru-ui[data-mode="galaxy"] .hotkeys { display: none; }
+.ru-ui[data-labels="off"] .hotkeys .l[data-k="labels"] { opacity: .5; }
 .ru-ui .spin { position: absolute; right: 32px; bottom: 30px; width: 260px; pointer-events: auto; }
 .ru-ui .spin .top { display: flex; justify-content: space-between; align-items: baseline; }
 .ru-ui .spin .top .val { font-size: 15px; }
@@ -107,7 +110,10 @@
 .ru-ui .spin .tk { display: flex; justify-content: space-between; font: 400 10px/1 var(--num); color: var(--ink3); margin-top: 10px; }
 
 /* sound: music on or off, the track, one volume slider */
-.ru-ui .snd { left: 32px; bottom: 76px; width: 300px; padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 12px; }
+.ru-ui .snd { left: 32px; bottom: 76px; width: 300px; padding: 14px 16px 16px; display: none; flex-direction: column; gap: 12px; }
+/* the sound panel opens from the Sound button ( click ), outside the fade layer so it works with the interface hidden; the legend steps aside */
+.ru-ui .snd.open { display: flex; pointer-events: auto; z-index: 3; }
+.ru-ui:has(.snd.open) .hotkeys { visibility: hidden; }
 .ru-ui .snd .srow { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 24px; }
 .ru-ui .snd .tog { height: 24px; padding: 0 12px; border: 1px solid var(--hair); border-radius: 999px; font: 400 12px/1 var(--body); color: var(--ink2); }
 .ru-ui .snd .tog[aria-pressed="true"] { color: var(--ink); background: var(--sel); }
@@ -121,7 +127,7 @@
 .ru-ui .sndhost iframe { width: 1px; height: 1px; border: 0; pointer-events: none; }
 
 /* modes */
-.ru-ui[data-mode="ship"] .reads, .ru-ui[data-mode="ship"] .list, .ru-ui[data-mode="ship"] .card, .ru-ui[data-mode="ship"] .keys,
+.ru-ui[data-mode="ship"] .reads, .ru-ui[data-mode="ship"] .list, .ru-ui[data-mode="ship"] .card,
 .ru-ui[data-mode="ship"] .spin, .ru-ui[data-mode="ship"] .mark p, .ru-ui[data-mode="ship"] .sheet { display: none; }
 .ru-ui[data-mode="lost"] .main, .ru-ui[data-mode="galaxy"] .main { display: none; }
 .ru-ui .lostscreen, .ru-ui .chart { display: none; }
@@ -147,6 +153,7 @@
 
 /* the view switcher and the travel error: bottom centre, above the key hints and clear of the ship HUD's tapes; the phone takes the top edge */
 .ru-ui .views { position: absolute; left: 50%; bottom: 66px; transform: translateX(-50%); display: flex; flex-direction: column-reverse; align-items: center; gap: 8px; max-width: min(520px, calc(100% - 28px)); pointer-events: none; }
+.ru-ui[data-mode="ship"] .views { left: auto; right: 32px; bottom: 30px; transform: none; align-items: flex-end; }
 .ru-ui .vrow { display: flex; gap: 8px; pointer-events: auto; }
 .ru-ui .verr { pointer-events: auto; padding: 10px 14px; border: 1px solid var(--hair); border-radius: var(--r); background: var(--panel); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); font: 400 13px/18px var(--body); color: var(--ink); text-align: center; }
 
@@ -177,11 +184,11 @@
 	.ru-ui .main .hidebtn .txt, .ru-ui .main .hidebtn kbd { display: none; }
 	.ru-ui .main .hidebtn { width: 32px; padding: 0; justify-content: center; }
 	.ru-ui .main .hidebtn[data-a="hide"] { display: none; }
-	.ru-ui .keys, .ru-ui .spin, .ru-ui .snd { display: none; }
+	.ru-ui .hotkeys, .ru-ui .spin, .ru-ui .snd, .ru-ui .snd.open { display: none; }
 	.ru-ui .dock { left: auto; right: 14px; bottom: auto; top: 10px; }
 	.ru-ui:not(.is-hidden) .dock { right: 54px; }
 	.ru-ui .ctlbtn kbd { display: none; }
-	.ru-ui .views { top: 54px; bottom: auto; flex-direction: column; }
+	.ru-ui .views, .ru-ui[data-mode="ship"] .views { top: 54px; bottom: auto; left: 50%; right: auto; transform: translateX(-50%); flex-direction: column; align-items: center; }
 	.ru-ui .vrow { gap: 6px; }
 	.ru-ui .vrow .ctlbtn { padding: 0 11px; }
 	.ru-ui .sheet { display: flex; flex-direction: column; position: absolute; left: 0; right: 0; bottom: 0; height: min(430px, 62%); background: rgba(10, 11, 12, .82); border-top: 1px solid var(--hair); padding: 10px 14px 0; pointer-events: auto; overflow: hidden; }
