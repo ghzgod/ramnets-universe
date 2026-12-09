@@ -9,6 +9,7 @@ const MAX_RATE = 1.4; // rad / s
 const SENS = 0.0022; // rad per pixel of mouse
 const ROLL_RATE = 1.1;
 const KEY_RATE = 0.6 * MAX_RATE; // rad / s: arrow keys pitch and yaw
+const ASSIST_DEADBAND = 0.02; // rad / s of pilot steering that releases a hold's steering
 const LOOK_K = 25; // 1/s: smoothing of the pending mouse angle ( about 40 ms )
 
 // PLACEHOLDER flight model: Newtonian thrust along the nose, rate-limited rotation. W / S throttle
@@ -23,6 +24,7 @@ export class ShipControl {
 		this.omega = new Vector3(); // local angular rate (rad/s): x pitch, y yaw, z roll
 		this.rcs = new Vector3();
 		this.forced = null; // tests: { throttle, rcs: [ x, y, z ] }
+		this.assist = null; // ( dt, steering, tgt ) => void: an attitude hold; writes tgt.x / tgt.y ( rad / s ) when the pilot is not steering
 		this.mouseSteer = true; // false: the mouse does not steer (the cockpit moves the pilot's head with it); keys still work
 		this._tgt = new Vector3();
 		this._lookX = 0; // pending mouse angle (rad) not yet turned
@@ -56,6 +58,9 @@ export class ShipControl {
 			// arrow keys steer in every ship view ( the cockpit too, where the mouse only turns the head ), through the same omega smoothing
 			tgt.x = MathUtils.clamp( tgt.x + ( ( inp.down( 'ArrowDown' ) ? 1 : 0 ) - ( inp.down( 'ArrowUp' ) ? 1 : 0 ) ) * KEY_RATE, - MAX_RATE, MAX_RATE ); // flight-stick convention: Up pushes the nose down
 			tgt.y = MathUtils.clamp( tgt.y + ( ( inp.down( 'ArrowLeft' ) ? 1 : 0 ) - ( inp.down( 'ArrowRight' ) ? 1 : 0 ) ) * KEY_RATE, - MAX_RATE, MAX_RATE );
+
+			// an attitude hold ( nav/hold.js ) writes the pitch and yaw rate target while the pilot is not steering
+			if ( this.assist ) this.assist( dt, Math.abs( tgt.x ) + Math.abs( tgt.y ) > ASSIST_DEADBAND, tgt );
 
 		}
 
