@@ -610,6 +610,7 @@ export class App {
 			q.proximity = Math.round( proximity * 138 ) / 138;
 			q.warn = warn;
 			sc.flight.setFlight( q );
+			sc.flight.setAttitude( this.nav.attitude() ); // orbital navigation: the ball on the dash
 			sc.clocks.setClocks( f.shipClock, f.outsideClock );
 
 		}
@@ -1355,7 +1356,7 @@ export class App {
 		const shipMode = this.mode !== 'explore';
 		if ( shipMode ) this.ship.velocity.set( 0, 0, 0 ); // the placeholder Newtonian motion is replaced by the flight model
 		const walking = this.mode === 'cockpit' && !! this.cockpit && this.cockpit.walking; // on foot: the keys walk, the craft coasts
-		this.nav.beforeFlight( dt, shipMode );
+		this.nav.beforeFlight( shipMode );
 		this.shipControl.update( dt, shipMode && ! walking && ! this.nav.map.active );
 		if ( shipMode && ! this._travel ) this._flightStep( dt );
 		this._travelStep( dt );
@@ -1622,6 +1623,8 @@ export class App {
 		const onFoot = this.mode === 'cockpit' && this.cockpit && this.cockpit.walking; // walking keys never fire the engines
 		ctl.throttle = forced ? forced.throttle : onFoot ? 0 : ( inp.down( 'KeyW' ) ? 1 : 0 ) - ( inp.down( 'KeyS' ) ? 1 : 0 ); // S: reverse thrust
 		ctl.afterburner = ! onFoot && ( inp.down( 'ShiftLeft' ) || inp.down( 'ShiftRight' ) );
+		const burn = ! forced && ! onFoot && ! ctl.throttle && ! ctl.afterburner ? this.nav.throttle( dt ) : null; // a maneuver burn: throttled and cut at zero; the pilot's keys rule otherwise
+		if ( burn !== null ) ctl.throttle = burn;
 		f.update( dt, ctl );
 		ship.position.set( f.positionOut[ 0 ], f.positionOut[ 1 ], f.positionOut[ 2 ] );
 

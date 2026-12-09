@@ -262,9 +262,17 @@
 .ru-ui .nb-frame { font: 400 10px/12px var(--body); color: var(--ink3); }
 .ru-ui .nb-warp { color: var(--ink3); }
 .ru-ui .nb-warp[data-on="1"] { color: var(--amber); }
-.ru-ui .nb-holds { position: absolute; top: 50%; display: grid; grid-template-columns: repeat(2, 52px); gap: 4px; transform: translateY(-50%); }
-.ru-ui[data-camera="cockpit"] .nb-hold { background: rgba(10, 11, 12, .82); }
-.ru-ui[data-camera="cockpit"] .nb-read { padding: 1px 6px; background: rgba(10, 11, 12, .7); border-radius: 4px; }
+.ru-ui .nb-holds { position: absolute; top: 50%; display: grid; grid-template-columns: repeat(2, 86px); gap: 4px; transform: translateY(-50%); }
+.ru-ui .nb-hold .short { display: none; }
+/* the cockpit: the ball is on the dash, only a row of hold buttons and the warp stay in the HUD */
+.ru-ui .navhud[data-compact="1"] { width: auto; height: auto; display: flex; align-items: center; gap: 6px; }
+.ru-ui .navhud[data-compact="1"] .nb-holds { position: static; display: flex; transform: none; padding: 0; }
+.ru-ui .navhud[data-compact="1"] .nb-hold { min-width: 0; padding: 0 10px; background: rgba(10, 11, 12, .82); }
+.ru-ui .navhud[data-compact="1"] .nb-hold .long { display: none; }
+.ru-ui .navhud[data-compact="1"] .nb-hold .short { display: inline; }
+.ru-ui .navhud[data-compact="1"] .nb-read { position: static; transform: none; padding: 4px 8px; background: rgba(10, 11, 12, .82); border-radius: 999px; }
+.ru-ui .navhud[data-compact="1"] .nb-speed, .ru-ui .navhud[data-compact="1"] .nb-frame, .ru-ui .navhud[data-compact="1"] .nb-spacer { display: none; }
+.ru-ui .navhud[data-compact="1"] { flex-direction: row; }
 .ru-ui .nb-l { right: calc(100% + 8px); }
 .ru-ui .nb-r { left: calc(100% + 8px); }
 .ru-ui .nb-hold { pointer-events: auto; min-width: 46px; height: 24px; padding: 0 8px; border: 1px solid var(--hair); border-radius: 999px; background: var(--panel); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); font: 400 12px/1 var(--body); color: var(--ink2); text-align: center; white-space: nowrap; }
@@ -278,14 +286,21 @@
 .ru-ui .nd-v { font: 300 14px/20px var(--num); font-variant-numeric: tabular-nums; color: var(--ink); white-space: nowrap; }
 .ru-ui .navlabels { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .ru-ui .nav-lab { position: absolute; left: 0; top: 0; white-space: nowrap; font: 400 11px/16px var(--num); font-variant-numeric: tabular-nums; color: var(--ink2); text-shadow: 0 0 3px rgba(0, 0, 0, .95), 0 1px 6px rgba(0, 0, 0, .85); will-change: transform; }
-.ru-ui[data-map="on"] .thrust { display: none; }
+.ru-ui[data-map="on"] .thrust, .ru-ui[data-map="on"][data-touch="on"][data-mode="ship"] .thrust { display: none; }
 @media (max-width: 767px) {
 	.ru-ui .ctlbtn .long { display: none; }
 	.ru-ui .ctlbtn .short { display: inline; }
+	.ru-ui .dock { gap: 5px; }
+	.ru-ui .dock .ctlbtn { padding: 0 9px; }
+	.ru-ui .nb-frame { display: none; }
 	.ru-ui .nb-holds { min-width: 0; }
-	.ru-ui .nb-r { top: auto; bottom: 64px; left: auto; right: calc(100% + 8px); transform: none; }
-	.ru-ui .nb-l { top: auto; bottom: 0; transform: none; }
+	.ru-ui .nb-r { top: auto; bottom: 64px; left: auto; right: calc(100% + 14px); transform: none; }
+	.ru-ui .nb-l { top: auto; bottom: 0; right: calc(100% + 14px); transform: none; }
+	.ru-ui .nb-holds { grid-template-columns: repeat(2, 52px); }
 	.ru-ui .nb-hold { min-width: 52px; height: 28px; }
+	.ru-ui .nb-hold .long { display: none; }
+	.ru-ui .nb-hold .short { display: inline; }
+	.ru-ui .navhud[data-compact="1"] { left: 14px; right: 124px; bottom: 14px; transform: none; flex-wrap: wrap; justify-content: flex-start; }
 	.ru-ui .nodepanel { left: 14px; right: 14px; bottom: 14px; width: auto; }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -14,7 +14,8 @@ import { PlanetField } from './field.js';
 import { buildNavModel } from './bodies.js';
 import { shipMotion, makeMotion, orbitBasis, unit3 } from './frame.js';
 import { stepWarp, warpAllowed } from './warp.js';
-import { newNode, dragHandle, describe } from './maneuver.js';
+import { newNode, dragHandle, describe, dvMagnitude, burnWindow } from './maneuver.js';
+import { THRUST } from '../flight/ShipFlight.js';
 import { STRIDE } from './predict.js';
 import { BODY_SLOTS } from './LinePass.js';
 import * as K from '../physics/kerrCPU.js';
@@ -22,6 +23,7 @@ import * as K from '../physics/kerrCPU.js';
 export const NAV_KEY = 'ru.orbitnav';
 const DV_PER_PX = 0.0001; // c of delta-v per px of handle drag
 const PICK_PX = 16;
+const BURN_ALIGN = 0.2; // rad: the engine fires only with the nose this close to the burn direction
 const GREEN = [ 0.5, 0.9, 0.6 ], VIOLET = [ 0.72, 0.6, 0.95 ], CYAN = [ 0.43, 0.78, 0.9 ];
 const MARKS = [ [ 'prograde', GREEN, 'pro', 1 ], [ 'retrograde', GREEN, 'pro', - 1 ], [ 'normal', VIOLET, 'nrm', 1 ], [ 'antinormal', VIOLET, 'nrm', - 1 ], [ 'radialout', CYAN, 'rad', 1 ], [ 'radialin', CYAN, 'rad', - 1 ] ];
 const _inv = { x: 0, y: 0, z: 0, w: 1 };
@@ -51,7 +53,7 @@ export class Nav {
 		this._lastTau = 0;
 		this._drag = null;
 		this._ballData = { radS: [ 0, 1, 0 ], northS: [ 0, 0, - 1 ], eastS: [ 1, 0, 0 ], marks: [] };
-		this._panel = { ball: false, speedText: '', frameText: '', warp: 1, hold: 'off', node: null, nodeVisible: false, labels: this.overlay.labels, map: false };
+		this._panel = { ball: false, compact: false, speedText: '', frameText: '', warp: 1, hold: 'off', node: null, nodeVisible: false, labels: this.overlay.labels, map: false };
 		this._bindMapPointer( app.engine.canvas );
 		this.apply();
 
@@ -87,11 +89,12 @@ export class Nav {
 			app.shipControl.assist = null;
 			this.predictor.clear();
 			this.overlay.clear();
+			this.hud.navClear = false;
 
 		} else {
 
 			this._key = '';
-			app.shipControl.assist = ( dt, steering, tgt ) => this.hold.assist( dt, steering, tgt, app.ship.quaternion );
+			app.shipControl.assist = ( _dt, steering, tgt ) => this.hold.assist( steering, tgt, app.ship.quaternion );
 
 		}
 
@@ -172,7 +175,28 @@ export class Nav {
 
 	}
 
-	beforeFlight( dt, shipMode ) {
+	// the engine command during a maneuver burn ( the maneuver hold, the node's window, the nose on the burn ): throttled so the burn lasts
+	// MIN_BURN_S, the node's delta-v shrinking as it is delivered and cut at exactly zero. null: not burning, the pilot's keys rule.
+	throttle( dt ) {
+
+		const node = this.node, f = this.flight;
+		if ( ! this.enabled || ! node || this.hold.mode !== 'maneuver' || f.state !== 'flying' || f.warp > 1 ) return null;
+		const total = node.total0 || dvMagnitude( node.dv );
+		const { bm, start, end } = burnWindow( node, f.timeRate );
+		if ( node.total0 && f.s.tau > end ) { this.node = null; this.predictor.refresh(); return null; } // the burn is over
+		if ( f.s.tau < start || f.s.tau > end ) return null;
+		if ( this.hold.error > BURN_ALIGN ) return 0; // the nose is not on the burn yet
+		node.total0 = total;
+		const left = dvMagnitude( node.dv ), step = THRUST * dt * f.timeRate; // c a full throttle delivers this frame
+		const th = Math.min( total / bm / THRUST, left / step );
+		const k = Math.max( 0, left - th * step ) / left;
+		for ( let i = 0; i < 3; i ++ ) node.dv[ i ] *= k;
+		if ( k < 1e-6 ) { this.node = null; this.predictor.refresh(); }
+		return th;
+
+	}
+
+	beforeFlight( shipMode ) {
 
 		if ( ! this.enabled ) return;
 		this._syncModel();
@@ -212,9 +236,11 @@ export class Nav {
 		else if ( this.result ) this.predictor.clear();
 		if ( hidden && ! map ) { this.overlay.clear(); this.panel.hide(); return; }
 		const res = flying ? this.result : null;
-		const showBall = shipMode && ! map && ui.mode === 'ship';
+		const inShip = shipMode && ! map && ui.mode === 'ship';
+		const showBall = inShip && app.mode === 'chase', compact = inShip && app.mode === 'cockpit' && ! ( app.cockpit && app.cockpit.walking );
+		this.hud.navClear = showBall; // the chase HUD's clocks stand clear of the ball's readout
 		this.overlay.update( { camera: app.camera, map, res, tau: f.s.tau, timeRate: f.timeRate, ship: map && shipMode ? app.ship.position : null, ball: showBall ? this._ball() : null } );
-		this._updatePanel( map, showBall, res );
+		this._updatePanel( map, showBall, compact, res );
 
 	}
 
@@ -252,24 +278,38 @@ export class Nav {
 
 	}
 
-	_updatePanel( map, showBall, res ) {
+	// what the dash's Flight screen shows ( cockpit ): the ball's data and its readout, or null when nav is off or the ship is not flying
+	attitude() {
 
-		const f = this.flight, m = this.motion, p = this._panel, hud = this.hud;
+		if ( ! this.enabled || this.flight.state !== 'flying' ) return null;
+		const d = this._ball(), p = this._panel;
+		this._texts( p );
+		return { rad: d.radS, north: d.northS, marks: d.marks, text: `${ p.speedText }  ${ p.frameText }  x${ this.flight.warp }` };
+
+	}
+
+	// the speed and the frame it is measured against: the ZAMO, or the planet inside its sphere
+	_texts( p ) {
+
+		const m = this.motion, body = m.frame >= 0 ? this.model.bodies[ m.frame ] : null;
+		p.speedText = body ? `${ ( m.speed * 299792.458 ).toFixed( 0 ) } km/s` : `${ m.speed.toFixed( 3 ) } c`;
+		p.frameText = body ? `vs ${ body.name }` : 'vs ZAMO';
+
+	}
+
+	_updatePanel( map, showBall, compact, res ) {
+
+		const f = this.flight, p = this._panel, hud = this.hud;
 		p.ball = showBall;
+		p.compact = compact;
 		p.map = map;
 		p.warp = f.warp;
 		p.hold = this.hold.mode;
-		if ( showBall ) {
-
-			const body = m.frame >= 0 ? this.model.bodies[ m.frame ] : null;
-			p.speedText = body ? `${ ( m.speed * 299792.458 ).toFixed( 0 ) } km/s` : `${ m.speed.toFixed( 3 ) } c`;
-			p.frameText = body ? `vs ${ body.name }` : 'vs ZAMO';
-
-		}
+		if ( showBall || compact ) this._texts( p );
 
 		const info = res && res.node;
-		p.node = this.node && info ? describe( this.node, info, f.s.tau, f.timeRate, m.dir.map( ( c ) => c * m.speed ) ) : null;
-		p.nodeVisible = !! p.node && ( map || showBall );
+		p.node = this.node && info ? describe( this.node, f.s.tau, f.timeRate ) : null;
+		p.nodeVisible = !! p.node && ( map || showBall || compact );
 		this.panel.update( p, hud.width, hud.height );
 
 	}

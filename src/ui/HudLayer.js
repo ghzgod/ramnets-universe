@@ -122,6 +122,7 @@ export class HudLayer {
 		this.height = height;
 		this.dpr = dpr;
 		this.hidden = false;
+		this.navClear = false; // set by orbital navigation while the ball is up in the chase view
 		this._sig = null; // mode of what is drawn ( null: redraw everything )
 		this._lastDraw = 0;
 		this._lastShade = 0;
@@ -710,16 +711,17 @@ export class HudLayer {
 		rec.line( [ [ L, barY ], [ L + 180 * s, barY ] ], ink( 0.3 ) );
 		if ( th > 0 ) rec.line( [ [ L, barY ], [ L + 180 * s * th, barY ] ], ink( 0.92 ), 3 );
 		mid( `${ Math.round( th * 100 ) }%`, L, barY + 19 * s );
-		lbl( 'Ship clock', cx - 160 * s, by + 7 );
-		mid( formatClock( sh.shipClock ), cx - 160 * s, by + 30 * s );
+		const nx = this.navClear ? 120 * s : 0; // orbital navigation: the clocks stand clear of the ball's readout
+		lbl( 'Ship clock', cx - 160 * s - nx, by + 7 );
+		mid( formatClock( sh.shipClock ), cx - 160 * s - nx, by + 30 * s );
 		// Outside and Nearest sit on measured widths, at least 32 px apart; Nearest moves right to make room
 		const nearStr = sh.nearest ? `${ sh.nearest.name } ${ sh.nearest.dist.toFixed( 1 ) } M` : 'none';
 		const outStr = formatClock( sh.outsideClock ), shipStr = formatClock( sh.shipClock );
 		const wLbl = ( str ) => rec.width( [ { s: str, font: LBL_FONT( s ), ls: 0.63 * s } ] ), wMid = ( str ) => rec.width( [ { s: str, font: MID_FONT( s ) } ] );
 		const wOut = Math.max( wLbl( 'Outside' ), wMid( outStr ) ), wNear = Math.max( wLbl( 'Nearest' ), wMid( nearStr ) );
 		const edge = W < 640 ? 14 : 32, gapX = 32;
-		let outR = cx + 160 * s, nearR = R;
-		const shipRight = cx - 160 * s + Math.max( wLbl( 'Ship clock' ), wMid( shipStr ) );
+		let outR = cx + 160 * s + nx, nearR = R;
+		const shipRight = cx - 160 * s - nx + Math.max( wLbl( 'Ship clock' ), wMid( shipStr ) );
 		if ( outR - wOut < shipRight + gapX ) outR = shipRight + gapX + wOut;
 		nearR = Math.max( nearR, outR + gapX + wNear );
 		if ( nearR > W - edge ) { const back = nearR - ( W - edge ); nearR -= back; outR = Math.max( shipRight + gapX + wOut, outR - back ); }
