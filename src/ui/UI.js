@@ -4,6 +4,7 @@ import { GalaxyChart } from './GalaxyChart.js';
 import { formatDate, formatClock } from './format.js';
 import { TRACKS } from '../audio/SpaceAudio.js';
 import { HOLDS } from '../nav/hold.js';
+import { FrameMeter } from './FrameMeter.js';
 
 const THEME_KEY = 'ru-theme';
 
@@ -12,7 +13,7 @@ export { formatDate, formatClock };
 function trackButtons( kind ) {
 
 	return Object.entries( TRACKS ).filter( ( [ , t ] ) => t.kind === kind ).map( ( [ key, t ] ) =>
-		`<button type="button" data-track="${ esc( key ) }" aria-pressed="${ key === 'sc_main' ? 'true' : 'false' }">${ esc( t.label ) }</button>` ).join( '' );
+		`<button type="button" data-track="${ esc( key ) }" aria-pressed="${ key === 'day_one' ? 'true' : 'false' }">${ esc( t.label ) }</button>` ).join( '' );
 
 }
 
@@ -38,7 +39,7 @@ export class UI {
 		this.spin = 0.94;
 		this._last = {};
 		this.musicOn = true; // the lo-fi theme starts on the first key or pointer press
-		this.track = 'sc_main';
+		this.track = 'day_one';
 		this.view = 'explore';
 		this.login = 'Ramnet-Lab';
 		this._lostTimer = 0;
@@ -53,7 +54,7 @@ export class UI {
 		el.innerHTML = `
 <div class="layer">
  <div class="main">
-  <div class="mark"><div class="mrow"><h1>Ramnets Universe</h1><span class="modename" data-modename></span></div><p data-mark>The public work of Ramnet-Lab, in orbit around a spinning black hole.</p></div>
+  <div class="mark"><div class="mrow"><h1>Ramnets Universe</h1><span class="modename" data-modename></span><span class="fpsm" data-fpsm aria-hidden="true"><b data-fps>60</b><i>fps</i><canvas data-fpsspark></canvas><span class="fpsms"><span data-fpsms>16.7</span><i>ms</i></span></span></div><p data-mark>The public work of Ramnet-Lab, in orbit around a spinning black hole.</p></div>
   <div class="views" data-views>
    <div class="vrow" role="group" aria-label="View">
     <button type="button" class="ctlbtn" data-view="cockpit" aria-pressed="false">Cockpit<kbd>1</kbd></button>
@@ -106,9 +107,9 @@ export class UI {
  <aside class="panel snd" data-snd id="ru-snd" aria-label="Sound">
   <div class="srow"><span class="lbl">Sound</span><button type="button" class="tog" data-a="soundmute" aria-pressed="true">On</button></div>
   <div class="srow"><span class="lbl">Music</span><button type="button" class="tog" data-a="music" aria-pressed="true">On</button></div>
-  <div class="tracks" role="group" aria-label="Track">${ trackButtons( 'file' ) }</div>
-  <div class="subhead">SoundCloud</div>
-  <div class="tracks" role="group" aria-label="SoundCloud tracks">${ trackButtons( 'soundcloud' ) }</div>
+  <div class="tracks" role="group" aria-label="Lo-fi tracks">${ trackButtons( 'lofi' ) }</div>
+  <div class="subhead">More</div>
+  <div class="tracks" role="group" aria-label="More tracks">${ trackButtons( 'file' ) }</div>
   <div class="srow vol"><span class="lbl">Volume</span><div class="track"><input type="range" min="0" max="1" step="0.01" value="0.6" data-vol aria-label="Volume"></div></div>
   <p class="note" data-msnote hidden>Music could not load. Ambience still plays.</p>
  </aside>
@@ -134,6 +135,8 @@ export class UI {
 			el: q( '[data-chart]' ), galaxy, home,
 			callbacks: { onTravel: ( l ) => { this._toggleGalaxy( false ); if ( this.cb.onTravel ) this.cb.onTravel( l ); }, onClose: () => this._toggleGalaxy( false ) },
 		} );
+
+		this.frameMeter = new FrameMeter( q( '[data-fpsm]' ) );
 
 		// theme: the stored choice, else dark
 		let theme = null;
@@ -661,6 +664,7 @@ ${ branches.length ? `<div class="moons"><span class="lbl">Branches, shown as mo
 		this.el.dataset.theme = t;
 		this.$.theme.innerHTML = icon( t === 'light' ? 'moon' : 'sun' );
 		this.$.theme.setAttribute( 'aria-label', t === 'light' ? 'Switch to dark theme' : 'Switch to light theme' );
+		if ( this.frameMeter ) this.frameMeter.refreshTheme();
 
 	}
 

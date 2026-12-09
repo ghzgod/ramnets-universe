@@ -40,6 +40,7 @@ function collect( win, app, mode ) {
 	for ( const b of doc.querySelectorAll( '.thrust .ctlbtn' ) ) add( b, 'thrust ' + b.dataset.hold );
 	for ( const b of doc.querySelectorAll( '.nb-hold' ) ) add( b, 'hold ' + b.getAttribute( 'aria-label' ) );
 	add( doc.querySelector( '[data-modename]' ), 'mode label' );
+	add( doc.querySelector( '[data-fpsm]' ), 'fps meter' );
 	for ( const c of doc.querySelectorAll( '.nb-read > *' ) ) add( c, 'nav ' + c.className );
 	if ( mode === 'chase' ) {
 
@@ -86,6 +87,27 @@ async function run() {
 			const rects = collect( win, app, mode );
 			const bad = clashes( rects );
 			check( `${ mode } ${ w }x${ h } keys ${ keys ? 'open' : 'closed' }: no overlaps among ${ rects.length } rects`, ! bad.length && ( mode !== 'chase' || rects.some( ( r ) => r[ 4 ] === 'hull' ) ), bad.length ? bad.slice( 0, 4 ).join( ' | ' ) : 'clean' );
+			if ( keys ) {
+
+				const m = rects.find( ( r ) => r[ 4 ] === 'fps meter' ), lab = rects.find( ( r ) => r[ 4 ] === 'mode label' );
+				let near = null, gap = 1e9;
+				if ( m ) for ( const r of rects ) {
+
+					if ( r === m ) continue;
+					const g = Math.max( r[ 0 ] - m[ 2 ], m[ 0 ] - r[ 2 ], r[ 1 ] - m[ 3 ], m[ 1 ] - r[ 3 ], 0 );
+					if ( g < gap ) { gap = g; near = r[ 4 ]; }
+
+				}
+
+				const d = win.document, fpsT = parseFloat( d.querySelector( '[data-fps]' ).textContent ), msT = parseFloat( d.querySelector( '[data-fpsms]' ).textContent );
+				const cv = d.querySelector( '[data-fpsspark]' ), cvCs = win.getComputedStyle( cv );
+				check( `${ mode } ${ w }x${ h }: fps meter next to the mode label`, m && lab && m[ 0 ] >= lab[ 2 ] - 1 && Math.abs( m[ 1 ] - lab[ 1 ] ) < 24, m ? `meter [${ fmt( m ) }] label [${ lab && fmt( lab ) }]` : 'meter not visible' );
+				check( `${ mode } ${ w }x${ h }: fps meter reads plausible numbers`, fpsT >= 1 && fpsT <= 240 && msT > 0 && msT < 1000, `${ fpsT } fps ${ msT } ms` );
+				check( `${ mode } ${ w }x${ h }: fps canvas ${ w < 768 ? 'display none' : 'has a backing store' }`, w < 768 ? cvCs.display === 'none' : cv.width > 0 && cv.height > 0, `display ${ cvCs.display }, backing ${ cv.width }x${ cv.height }` );
+				check( `${ mode } ${ w }x${ h }: fps meter clearance`, ! m || gap > 0, `rect [${ m && fmt( m ) }], nearest ${ near } at ${ gap.toFixed( 1 ) }px` );
+
+			}
+
 			if ( keys && mode === 'chase' ) check( `chase ${ w }x${ h }: hull rect found`, rects.some( ( r ) => r[ 4 ] === 'hull' ), '' );
 
 		}

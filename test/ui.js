@@ -107,9 +107,19 @@ async function runChecks() {
 	// hide: the layer is not rendered, one Controls button stays and mirrors the state
 	const ctl = $( '[data-a=controls]' );
 	check( 'controls: pill visible and pressed while the interface is up', getComputedStyle( ctl ).display !== 'none' && ctl.getAttribute( 'aria-pressed' ) === 'true' && ctl.textContent.includes( 'Controls' ), ctl.textContent );
+	const fm = $( '[data-fpsm]' ), fmCs = getComputedStyle( fm ), lab0 = $( '[data-modename]' ).getBoundingClientRect(), fmR = fm.getBoundingClientRect();
+	for ( let i = 0; i < 90; i ++ ) ui.frameMeter.push( 1 / 60 );
+	const fpsTxt = parseFloat( $( '[data-fps]' ).textContent ), msTxt = parseFloat( $( '[data-fpsms]' ).textContent );
+	check( 'fps meter: visible beside the mode label', fmCs.display !== 'none' && fmR.width > 20 && fmR.left >= lab0.right - 1 && Math.abs( fmR.top - lab0.top ) < 24, `meter ${ fmR.left.toFixed( 0 ) },${ fmR.top.toFixed( 0 ) } ${ fmR.width.toFixed( 0 ) }x${ fmR.height.toFixed( 0 ) }` );
+	check( 'fps meter: text reads a plausible fps and ms', fpsTxt >= 1 && fpsTxt <= 240 && msTxt > 0 && msTxt < 1000, `${ fpsTxt } fps ${ msTxt } ms` );
+	ui.frameMeter.push( 5 ); // a resume after a pause: skipped, not averaged in
+	check( 'fps meter: a long dt after a pause is skipped', Math.abs( ui.frameMeter.fps - 60 ) < 1, `${ ui.frameMeter.fps.toFixed( 1 ) } fps` );
+	const fcv = $( '[data-fpsspark]' );
+	check( 'fps meter: canvas has a backing store on desktop', getComputedStyle( fcv ).display !== 'none' && fcv.width > 0 && fcv.height > 0, `${ fcv.width }x${ fcv.height }` );
 	key( 'h' );
 	await wait( 450 );
 	const layerCs = getComputedStyle( $( '.layer' ) );
+	check( 'H hides: fps meter visibility hidden', getComputedStyle( $( '[data-fpsm]' ) ).visibility === 'hidden', getComputedStyle( $( '[data-fpsm]' ) ).visibility );
 	check( 'H hides: layer opacity 0 and visibility hidden', ui.hidden && layerCs.opacity === '0' && layerCs.visibility === 'hidden', `opacity ${ layerCs.opacity }, visibility ${ layerCs.visibility }` );
 	const ctlCs = getComputedStyle( ctl ), ctlRect = ctl.getBoundingClientRect();
 	check( 'H hides: Controls stays visible, unpressed', ctlCs.display !== 'none' && ctlCs.visibility === 'visible' && ctlRect.width > 0 && ctl.getAttribute( 'aria-pressed' ) === 'false', `${ ctlRect.width.toFixed( 0 ) } x ${ ctlRect.height.toFixed( 0 ) }` );
@@ -143,8 +153,8 @@ async function runChecks() {
 	$( '[data-a=music]' ).click();
 	const tr = [ ...ui.el.querySelectorAll( '[data-track]' ) ];
 	const preTrack = tr.map( ( b ) => b.getAttribute( 'aria-pressed' ) ).join();
-	tr[ 2 ].click();
-	check( 'Track picker: seven labelled options ( hosted first, SoundCloud under its heading ), one pressed, onTrack', tr.map( ( b ) => b.textContent ).join( '|' ) === 'Immersed|Mirage|Eternal Hope|Interstellar Main Theme|Cornfield Chase|No Time for Caution|Day One' && tr.map( ( b ) => b.getAttribute( 'aria-pressed' ) ).join() === 'false,false,true,false,false,false,false' && preTrack === 'false,false,false,true,false,false,false' && ui.$.msnote.hidden && tr.every( ( b ) => b.type === 'button' ) && ui.el.querySelector( '.snd .subhead' )?.textContent === 'SoundCloud' && events.at( - 1 )[ 0 ] === 'track' && events.at( - 1 )[ 1 ] === 'eternal_hope', JSON.stringify( events.at( - 1 ) ) );
+	tr[ 8 ].click();
+	check( 'Track picker: nine labelled options ( six lo-fi first, the hosted extras under their heading ), one pressed, onTrack', tr.map( ( b ) => b.textContent ).join( '|' ) === 'Day One|Stay|Mountains|No Time for Caution|Detach|Cornfield Chase|Immersed|Mirage|Eternal Hope' && tr.map( ( b ) => b.getAttribute( 'aria-pressed' ) ).join() === 'false,false,false,false,false,false,false,false,true' && preTrack === 'true,false,false,false,false,false,false,false,false' && ui.$.msnote.hidden && tr.every( ( b ) => b.type === 'button' ) && ui.el.querySelector( '.snd .subhead' )?.textContent === 'More' && events.at( - 1 )[ 0 ] === 'track' && events.at( - 1 )[ 1 ] === 'eternal_hope', JSON.stringify( events.at( - 1 ) ) );
 	tr[ 0 ].click();
 	const vv = $( '[data-vol]' );
 	vv.value = '0.25'; vv.dispatchEvent( new Event( 'input' ) );

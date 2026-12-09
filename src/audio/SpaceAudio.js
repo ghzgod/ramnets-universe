@@ -1,6 +1,8 @@
 // Ship sound: creaks under tidal stress and a cinematic engine thrust, plus music ( no constant rumble or drone ).
-// The default is a four-piece SoundCloud playlist of the film score ( main theme, Cornfield Chase, No Time for Caution, Day One ), looping; hosted CC BY files play through
-// an HTMLAudioElement ( no bytes fetched until one plays ) and are the fallback when SoundCloud cannot play. The audio graph is built lazily on the first user gesture (start()).
+// The default is a six-piece lo-fi playlist ( Chill Astronaut's covers of the Interstellar score: Day One, Stay, Mountains, No Time for Caution, Detach, Cornfield Chase ),
+// looping; three hosted CC BY files ( Kevin MacLeod ) follow as extra picks and are the fallback when every lo-fi track fails. Everything plays through one
+// HTMLAudioElement ( preload none, no bytes fetched until a track plays ). Each lo-fi track ships twice, Opus WebM and AAC M4A, and one probe per browser picks the format.
+// The audio graph is built lazily on the first user gesture (start()).
 
 function musicUrl( file ) {
 
@@ -8,36 +10,77 @@ function musicUrl( file ) {
 
 }
 
-// Ordered: hosted files first ( the fallback order ), then SoundCloud. The default is TRACKS.main. Credits: CREDITS.md.
+// The format this browser plays: Opus WebM when canPlayType says probably or maybe, otherwise AAC M4A. Probed once, no bytes fetched.
+let lofiExt = null;
+
+export function pickFormat( probe ) {
+
+	let ok = false;
+
+	try {
+
+		const el = probe || ( typeof Audio !== 'undefined' ? new Audio() : null );
+		const r = el ? el.canPlayType( 'audio/webm; codecs="opus"' ) : '';
+		ok = r === 'probably' || r === 'maybe';
+
+	} catch { /* no audio element: the m4a */ }
+
+	return ok ? 'webm' : 'm4a';
+
+}
+
+// forget the probed format ( tests )
+export function resetFormat() {
+
+	lofiExt = null;
+
+}
+
+function lofi( label, slug ) {
+
+	return {
+		label, slug, artist: 'Chill Astronaut', kind: 'lofi',
+		get url() {
+
+			if ( ! lofiExt ) lofiExt = pickFormat();
+			return musicUrl( 'lofi/' + slug + '.' + lofiExt );
+
+		}
+	};
+
+}
+
+// Ordered: the lo-fi playlist ( the default loop, TRACKS.main first ), then the hosted CC BY extras. Credits: CREDITS.md.
 export const TRACKS = {
+	day_one: lofi( 'Day One', 'day_one' ),
+	stay: lofi( 'Stay', 'stay' ),
+	mountains: lofi( 'Mountains', 'mountains' ),
+	no_time_for_caution: lofi( 'No Time for Caution', 'no_time_for_caution' ),
+	detach: lofi( 'Detach', 'detach' ),
+	cornfield_chase: lofi( 'Cornfield Chase', 'cornfield_chase' ),
 	immersed: { label: 'Immersed', url: musicUrl( 'immersed.mp3' ), kind: 'file' },
 	mirage: { label: 'Mirage', url: musicUrl( 'mirage.mp3' ), kind: 'file' },
-	eternal_hope: { label: 'Eternal Hope', url: musicUrl( 'eternal_hope.mp3' ), kind: 'file' },
-	sc_main: { label: 'Interstellar Main Theme', url: 'https://soundcloud.com/alexandr-kovalev/interstellar-ost-0-main-theme', kind: 'soundcloud' },
-	sc_cornfield: { label: 'Cornfield Chase', url: 'https://soundcloud.com/hans-zimmer-official/cornfield-chase', kind: 'soundcloud' },
-	sc_caution: { label: 'No Time for Caution', url: 'https://soundcloud.com/hans-zimmer-official/no-time-for-caution', kind: 'soundcloud' },
-	sc_dayone: { label: 'Day One', url: 'https://soundcloud.com/hans-zimmer-official/day-one', kind: 'soundcloud' }
+	eternal_hope: { label: 'Eternal Hope', url: musicUrl( 'eternal_hope.mp3' ), kind: 'file' }
 };
 
 // Aliases for older callers ( TRACKS.main is the default track ); hidden from enumeration.
-for ( const [ alias, key ] of [ [ 'main', 'sc_main' ] ] ) {
+for ( const [ alias, key ] of [ [ 'main', 'day_one' ] ] ) {
 
 	Object.defineProperty( TRACKS, alias, { value: TRACKS[ key ], enumerable: false } );
 
 }
 
+const LOFI_TRACKS = Object.values( TRACKS ).filter( ( t ) => t.kind === 'lofi' ); // the default playlist, in order
 const FILE_TRACKS = Object.values( TRACKS ).filter( ( t ) => t.kind === 'file' );
-const SC_TRACKS = Object.values( TRACKS ).filter( ( t ) => t.kind === 'soundcloud' ); // the default playlist, in order
 
 function asTrack( t ) {
 
 	if ( t && typeof t === 'object' && t.url ) return t;
 	const url = String( t );
-	return Object.values( TRACKS ).find( ( x ) => x.url === url ) || { label: url, url, kind: /^https?:\/\/(w\.)?soundcloud\.com\//.test( url ) ? 'soundcloud' : 'file' };
+	return Object.values( TRACKS ).find( ( x ) => x.url === url ) || { label: url, url, kind: 'file' };
 
 }
 
-const WIDGET_API = 'https://w.soundcloud.com/player/api.js';
 const EPS = 0.01;
 const CREAK_MIN_STRESS = 0.02; // below this tide stress the hull is silent
 const BODY_GAIN = 0.9;
@@ -103,37 +146,6 @@ function crackleBuffer( ctx, seconds ) {
 
 }
 
-function widgetUrl( trackUrl ) {
-
-	return 'https://w.soundcloud.com/player/?url=' + encodeURIComponent( trackUrl )
-		+ '&auto_play=false&buying=false&sharing=false&download=false&show_artwork=false'
-		+ '&show_comments=false&show_playcount=false&show_user=false&visual=false';
-
-}
-
-let apiPromise = null;
-
-function loadWidgetApi() {
-
-	if ( typeof window !== 'undefined' && window.SC && window.SC.Widget ) return Promise.resolve();
-	if ( apiPromise ) return apiPromise;
-
-	apiPromise = new Promise( ( resolve, reject ) => {
-
-		const s = document.createElement( 'script' );
-		s.src = WIDGET_API;
-		s.async = true;
-		s.onload = () => ( window.SC && window.SC.Widget ? resolve() : reject( new Error( 'widget api missing' ) ) );
-		s.onerror = () => reject( new Error( 'widget api blocked' ) );
-		document.head.appendChild( s );
-
-	} );
-
-	apiPromise.catch( () => { apiPromise = null; } );
-	return apiPromise;
-
-}
-
 export class SpaceAudio {
 
 	constructor() {
@@ -151,9 +163,6 @@ export class SpaceAudio {
 		this._nodes = [];
 		this._creakTimer = null;
 
-		this._iframe = null;
-		this._widget = null;
-		this._widgetReady = false;
 		this._musicPlaying = false;
 		this._musicWanted = false;
 		this._musicVolume = 0.5;
@@ -161,14 +170,12 @@ export class SpaceAudio {
 		this._duckTimer = null;
 		this._track = TRACKS.main;
 		this._trackUrl = TRACKS.main.url;
-		this._iframeUrl = null;
 		this._el = null;
 		this._parent = null;
 		this._errorCbs = [];
 		this._errorFired = false;
 		this._failed = new Set();
 		this._trackCbs = [];
-		this._widgetUrl = null; // the url the widget has loaded
 		this._disposed = false;
 
 	}
@@ -463,103 +470,40 @@ export class SpaceAudio {
 
 	}
 
-	// Music: hosted files through one HTMLAudioElement ( created and given a src only when music plays, released on a
-	// switch ), or a SoundCloud widget iframe controlled through the Widget API. The iframe is created empty and
-	// gets a src only when a SoundCloud track is wanted, so no widget bytes load while a hosted track is the choice.
+	// Music: one HTMLAudioElement, created and given a src only when music plays ( preload none ), released on a switch.
+	// The lo-fi tracks are the default loop; the hosted CC BY files are extras and the fallback.
 
-	mountMusic( parentEl ) {
-
-		if ( this._iframe ) return this._iframe;
-		const f = document.createElement( 'iframe' );
-		f.title = 'Music player';
-		f.allow = 'autoplay; encrypted-media'; // the widget streams protected HLS: without encrypted-media the browser refuses it and the widget errors
-		f.setAttribute( 'scrolling', 'no' );
-		f.setAttribute( 'frameborder', 'no' );
-		if ( parentEl ) parentEl.appendChild( f );
-		this._iframe = f;
-		if ( this._track.kind === 'soundcloud' ) this._scLoad();
-		return f;
-
-	}
-
-	_scLoad() {
-
-		if ( ! this._iframe ) return;
-		const url = this._track.url;
-		this._widgetUrl = url;
-
-		if ( this._widget ) {
-
-			this._widgetReady = false;
-			this._widget.load( url, {
-				auto_play: this._musicWanted, buying: false, sharing: false, download: false, show_artwork: false,
-				show_comments: false, show_playcount: false, show_user: false, visual: false,
-				callback: () => { this._widgetReady = true; this._syncMusicVolume(); }
-			} );
-
-		} else if ( this._iframeUrl !== url ) {
-
-			this._iframeUrl = url;
-			this._iframe.src = widgetUrl( url );
-
-		}
-
-	}
-
-	_bindWidget() {
-
-		if ( this._widget || ! this._iframe ) return Promise.resolve();
-
-		return loadWidgetApi().then( () => {
-
-			if ( this._disposed || this._widget ) return;
-			const w = window.SC.Widget( this._iframe );
-			this._widget = w;
-			const E = window.SC.Widget.Events;
-			const sc = () => this._track.kind === 'soundcloud';
-			w.bind( E.READY, () => {
-
-				if ( ! sc() ) return;
-				this._widgetReady = true;
-				this._syncMusicVolume();
-				if ( this._musicWanted ) w.play();
-
-			} );
-			w.bind( E.PLAY, () => { if ( ! sc() ) return; this._musicPlaying = true; this._apply( false ); } );
-			w.bind( E.PAUSE, () => { if ( ! sc() ) return; this._musicPlaying = false; this._apply( false ); } );
-			w.bind( E.FINISH, () => { if ( ! sc() ) return; this._musicPlaying = false; this._apply( false ); this._advance(); } );
-			w.bind( E.ERROR, () => { if ( sc() ) this._trackFailed(); } );
-
-		} ).catch( () => {
-
-			// the widget script is blocked: every SoundCloud track is out, fall back to a hosted one
-			for ( const t of Object.values( TRACKS ) ) if ( t.kind === 'soundcloud' ) this._failed.add( t.url );
-			if ( this._track.kind === 'soundcloud' ) this._trackFailed();
-
-		} );
-
-	}
-
-	// a track that cannot play ( blocked, removed, a file that 404s ) is skipped: the next untried track of its own list
-	// plays, and the other list only takes over when every track of this one has failed; the error shows when none plays
+	// a track that cannot play ( removed, a file that 404s ) is skipped: the next untried track of its own list plays ( wrapping
+	// round ), and the hosted files only take over when every lo-fi track has failed; the error shows when none plays
 	_trackFailed() {
 
 		if ( this._disposed ) return;
+		// canPlayType can say maybe for WebM Opus and still fail to play ( Safari, iOS ): retry the same track once as M4A
+		if ( this._track.kind === 'lofi' && lofiExt === 'webm' && this._track.url.endsWith( '.webm' ) ) {
+
+			lofiExt = 'm4a';
+			this._switch( this._track );
+			return;
+
+		}
+
 		this._failed.add( this._track.url );
-		const own = this._track.kind === 'soundcloud' ? SC_TRACKS : FILE_TRACKS;
-		const next = [ ...own, ...Object.values( TRACKS ) ].find( ( t ) => ! this._failed.has( t.url ) );
+		const own = this._track.kind === 'lofi' ? LOFI_TRACKS : FILE_TRACKS;
+		const i = own.findIndex( ( t ) => t.url === this._track.url );
+		const after = i < 0 ? own : [ ...own.slice( i + 1 ), ...own.slice( 0, i ) ];
+		const next = [ ...after, ...LOFI_TRACKS, ...FILE_TRACKS ].find( ( t ) => ! this._failed.has( t.url ) );
 		if ( next ) this._switch( next );
 		else this._fireError( 'no track plays' );
 
 	}
 
-	// the end of a track: the next one in its own list ( the SoundCloud playlist or the hosted files ), wrapping round
+	// the end of a track: the next one in its own list ( the lo-fi playlist or the hosted files ), wrapping round
 	_advance() {
 
 		if ( ! this._musicWanted ) return;
-		const list = ( this._track.kind === 'soundcloud' ? SC_TRACKS : FILE_TRACKS ).filter( ( t ) => ! this._failed.has( t.url ) || t === this._track );
+		const list = ( this._track.kind === 'lofi' ? LOFI_TRACKS : FILE_TRACKS ).filter( ( t ) => ! this._failed.has( t.url ) || t.url === this._track.url );
 		if ( ! list.length ) return;
-		const i = list.indexOf( this._track );
+		const i = list.findIndex( ( t ) => t.url === this._track.url );
 		this._switch( list[ ( i + 1 ) % list.length ] );
 
 	}
@@ -592,7 +536,7 @@ export class SpaceAudio {
 			el.preload = 'none';
 			el.onplaying = () => { if ( this._el === el ) { this._musicPlaying = true; this._apply( false ); } };
 			el.onended = () => { if ( this._el === el ) { this._musicPlaying = false; this._apply( false ); this._advance(); } };
-			el.onerror = () => { if ( this._el === el && this._track.kind === 'file' ) this._trackFailed(); };
+			el.onerror = () => { if ( this._el === el ) this._trackFailed(); };
 
 		}
 
@@ -621,23 +565,8 @@ export class SpaceAudio {
 		for ( const cb of this._trackCbs ) cb( track );
 		if ( this._musicWanted ) { this._musicPlaying = true; this._apply( false ); }
 
-		if ( track.kind === 'file' ) {
-
-			if ( this._widget && this._widgetReady ) { try { this._widget.pause(); } catch { /* ignore */ } }
-			this._releaseEl();
-			if ( this._musicWanted ) this._playFile();
-
-		} else {
-
-			this._releaseEl();
-			if ( this._iframe ) {
-
-				this._scLoad();
-				if ( this._musicWanted && ! this._widget ) this._bindWidget();
-
-			}
-
-		}
+		this._releaseEl();
+		if ( this._musicWanted ) this._playFile();
 
 	}
 
@@ -677,7 +606,6 @@ export class SpaceAudio {
 
 		const v = this._muted ? 0 : this._musicVolume * this._duck;
 		if ( this._el ) this._el.volume = v;
-		if ( this._widget && this._widgetReady ) this._widget.setVolume( Math.round( v * 100 ) );
 
 	}
 
@@ -685,21 +613,9 @@ export class SpaceAudio {
 
 		this._musicWanted = true;
 
-		if ( this._track.kind === 'file' ) this._playFile();
-		else {
+		this._playFile();
 
-			if ( ! this._iframe ) return;
-			if ( this._widget && this._widgetReady && this._widgetUrl === this._track.url ) this._widget.play(); // the loaded track resumes
-			else {
-
-				this._scLoad();
-				this._bindWidget();
-
-			}
-
-		}
-
-		// Optimistic state so the UI follows the click; the element and widget events correct it.
+		// Optimistic state so the UI follows the click; the element events correct it.
 		this._musicPlaying = true;
 		this._apply( false );
 
@@ -709,7 +625,6 @@ export class SpaceAudio {
 
 		this._musicWanted = false;
 		if ( this._el ) this._el.pause();
-		if ( this._widget && this._widgetReady ) this._widget.pause();
 		this._musicPlaying = false;
 		this._apply( false );
 
@@ -772,20 +687,7 @@ export class SpaceAudio {
 		}
 
 		this._nodes = [];
-		if ( this._widget ) {
-
-			try {
-
-				this._widget.pause();
-				this._widget.unbind( window.SC.Widget.Events.PLAY );
-
-			} catch { /* ignore */ }
-
-		}
-
 		this._releaseEl();
-		if ( this._iframe && this._iframe.parentNode ) this._iframe.parentNode.removeChild( this._iframe );
-		this._iframe = this._widget = null;
 		this._musicPlaying = false;
 		if ( this.ctx && typeof this.ctx.close === 'function' ) this.ctx.close().catch( () => {} );
 		this.ctx = null;
