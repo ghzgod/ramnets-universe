@@ -6,6 +6,7 @@ import { ShadowUniforms } from '../engine/render/wgsl/lighting.js';
 import { Scene, Vector3, Matrix4, PerspectiveCamera } from '../engine/index.js';
 import { blackbodyRGB } from '../render/Blackbody.js';
 
+const JITTER_GAIN = 2;
 const FORMATS = [ 'rgba16float', 'rgba16float', 'rgba8unorm' ];
 
 // Disk light intensity: 11 is Tidewater's clear-day sun (scene units); the disk delivers that at d = 20
@@ -101,7 +102,8 @@ export class ShipRenderer {
 		this.scene.updateMatrixWorld();
 
 		const jit = FrameUniforms.fields.jitter.value;
-		const jx = jit ? jit.x * width / 2 : 0, jy = jit ? jit.y * height / 2 : 0;
+		// the scene's TAA jitter spans half a pixel ( tuned for the tracer's soft detail ); the craft's hard edges need the full pixel to resolve
+		const jx = jit ? jit.x * width * JITTER_GAIN / 2 : 0, jy = jit ? jit.y * height * JITTER_GAIN / 2 : 0;
 		setFrameCamera( rel, width, height, { jitterX: jx, jitterY: jy, prevViewProj: this._prevRelVP, prevCameraPos: this._zero ??= new Vector3(), block: this.view } );
 
 		// cascades are fitted in camera-relative space: refit them all whenever the craft moved or the view turned

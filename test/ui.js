@@ -39,7 +39,7 @@ async function runChecks() {
 	const ui = new UI( { root, home, galaxy, callbacks: {
 		onSelect: ( n ) => events.push( [ 'select', n ] ), onFly: ( n ) => events.push( [ 'fly', n ] ), onSpin: ( a ) => events.push( [ 'spin', a ] ),
 		onHiddenChange: ( h ) => events.push( [ 'hidden', h ] ), onGalaxyOpen: ( o ) => events.push( [ 'galaxy', o ] ), onTravel: ( l ) => events.push( [ 'travel', l ] ), onView: ( m ) => events.push( [ 'view', m ] ), onHome: () => events.push( [ 'home' ] ),
-		onReturn: () => events.push( [ 'return' ] ), onSound: ( o ) => events.push( [ 'sound', o ] ), onMusic: ( o ) => events.push( [ 'music', o ] ), onTrack: ( k ) => events.push( [ 'track', k ] ), onVolume: ( v ) => events.push( [ 'volume', v ] ), onThemeChange: ( t ) => events.push( [ 'theme', t ] ),
+		onReturn: () => events.push( [ 'return' ] ), onSound: ( o ) => events.push( [ 'sound', o ] ), onMusic: ( o ) => events.push( [ 'music', o ] ), onTrack: ( k ) => events.push( [ 'track', k ] ), onInteract: () => events.push( [ 'interact' ] ), onVolume: ( v ) => events.push( [ 'volume', v ] ), onThemeChange: ( t ) => events.push( [ 'theme', t ] ),
 	} } );
 	const $ = ( s ) => ui.el.querySelector( s );
 
@@ -144,7 +144,7 @@ async function runChecks() {
 	const tr = [ ...ui.el.querySelectorAll( '[data-track]' ) ];
 	const preTrack = tr.map( ( b ) => b.getAttribute( 'aria-pressed' ) ).join();
 	tr[ 2 ].click();
-	check( 'Track picker: six labelled options ( hosted first, SoundCloud under its heading ), one pressed, onTrack', tr.map( ( b ) => b.textContent ).join( '|' ) === 'Immersed|Mirage|Eternal Hope|Interstellar main theme|Lo-fi main theme|Stay' && tr.map( ( b ) => b.getAttribute( 'aria-pressed' ) ).join() === 'false,false,true,false,false,false' && preTrack === 'false,false,false,true,false,false' && ui.$.msnote.hidden && tr.every( ( b ) => b.type === 'button' ) && ui.el.querySelector( '.snd .subhead' )?.textContent === 'SoundCloud' && events.at( - 1 )[ 0 ] === 'track' && events.at( - 1 )[ 1 ] === 'eternal_hope', JSON.stringify( events.at( - 1 ) ) );
+	check( 'Track picker: seven labelled options ( hosted first, SoundCloud under its heading ), one pressed, onTrack', tr.map( ( b ) => b.textContent ).join( '|' ) === 'Immersed|Mirage|Eternal Hope|Interstellar Main Theme|Cornfield Chase|No Time for Caution|Day One' && tr.map( ( b ) => b.getAttribute( 'aria-pressed' ) ).join() === 'false,false,true,false,false,false,false' && preTrack === 'false,false,false,true,false,false,false' && ui.$.msnote.hidden && tr.every( ( b ) => b.type === 'button' ) && ui.el.querySelector( '.snd .subhead' )?.textContent === 'SoundCloud' && events.at( - 1 )[ 0 ] === 'track' && events.at( - 1 )[ 1 ] === 'eternal_hope', JSON.stringify( events.at( - 1 ) ) );
 	tr[ 0 ].click();
 	const vv = $( '[data-vol]' );
 	vv.value = '0.25'; vv.dispatchEvent( new Event( 'input' ) );
@@ -211,6 +211,34 @@ async function runChecks() {
 	ui.setView( 'cockpit' );
 	const rk = rowsOf();
 	check( 'legend: cockpit rows ( the mouse looks around )', rk.length <= 12 && has( rk, 'Drag', 'Look around' ) && has( rk, 'F', 'Stand up and walk' ) && ! has( rk, 'Mouse', 'Steer' ) && has( rk, 'L', 'Labels' ), JSON.stringify( rk ) );
+	ui.setWalking( true );
+	const rw = rowsOf();
+	check( 'legend: walking says E: Interact and no longer offers a click', has( rw, 'E', 'Interact' ) && ! rw.some( ( r ) => /Click|dot/.test( r[ 0 ].join( ' ' ) + r[ 1 ] ) ) && has( rw, 'F', 'Sit down' ), JSON.stringify( rw ) );
+	{
+
+		// the proximity pill: key cap + label, 150 ms fade, polite live region, tap target
+		const ix = $( '[data-interact]' ), live = $( '[data-ixlive]' ), pill = ix.querySelector( 'button' );
+		const shownNow = () => { const c = getComputedStyle( ix ); return c.visibility !== 'hidden' && Number( c.opacity ) > 0.99; };
+		const off0 = getComputedStyle( ix ).visibility === 'hidden';
+		ui.setInteract( { key: 'mars', text: 'Talk to Mars' } );
+		await wait( 220 );
+		const cap = pill.querySelector( 'kbd' );
+		check( 'interact pill: shows the E key cap and "Talk to Mars", centred at the bottom', off0 && shownNow() && cap.textContent === 'E' && pill.querySelector( '.t' ).textContent === 'Talk to Mars' && Math.abs( ix.getBoundingClientRect().left + ix.getBoundingClientRect().width / 2 - innerWidth / 2 ) < 2 && ix.getBoundingClientRect().bottom > innerHeight / 2, `${ pill.textContent }, centre ${ ( ix.getBoundingClientRect().left + ix.getBoundingClientRect().width / 2 ).toFixed( 1 ) } of ${ innerWidth }` );
+		const cs = getComputedStyle( ix ), legendCap = getComputedStyle( hk.querySelector( 'kbd' ) ), pillCap = getComputedStyle( cap );
+		check( 'interact pill: same key-cap style as the legend, panel background as the cockpit legend, 150 ms fade', pillCap.fontSize === legendCap.fontSize && pillCap.borderRadius === legendCap.borderRadius && pillCap.backgroundColor === legendCap.backgroundColor && getComputedStyle( pill ).backgroundColor === 'rgba(10, 11, 12, 0.55)' && /0\.15s/.test( cs.transitionDuration ), `cap ${ pillCap.fontSize }/${ pillCap.backgroundColor }, pill ${ getComputedStyle( pill ).backgroundColor }, transition ${ cs.transitionDuration }` );
+		check( 'interact pill: announced politely to screen readers', live.getAttribute( 'aria-live' ) === 'polite' && live.getAttribute( 'role' ) === 'status' && /Talk to Mars/.test( live.textContent ), live.textContent );
+		const n0 = events.length;
+		pill.click();
+		check( 'interact pill: a tap on the pill asks for the interaction', events.length === n0 + 1 && events.at( - 1 )[ 0 ] === 'interact', JSON.stringify( events.at( - 1 ) ) );
+		ui.setInteract( { key: 'nav', text: 'Use Nav' } );
+		check( 'interact pill: a screen reads "Use" and its name', pill.querySelector( '.t' ).textContent === 'Use Nav', pill.textContent );
+		ui.setInteract( null );
+		await wait( 220 );
+		check( 'interact pill: fades away when nothing is in reach', ! shownNow() && getComputedStyle( ix ).visibility === 'hidden' && live.textContent === '', getComputedStyle( ix ).visibility );
+
+	}
+
+	ui.setWalking( false );
 	ui.setMode( 'ship' );
 	const vis = ( el ) => el.getClientRects().length > 0 && getComputedStyle( el ).visibility !== 'hidden';
 	const shown = vis( hk );

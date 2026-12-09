@@ -93,6 +93,9 @@ export class UI {
  <div class="chart" data-chart></div>
 </div>
  <div class="reticle" aria-hidden="true"></div>
+ <!-- outside the fade layer too: E works with the interface hidden. The pill is a tap target on touch; a polite live region says it once -->
+ <div class="interact" data-interact data-show="off" aria-hidden="true"><button type="button" tabindex="-1" data-a="interact"><kbd>E</kbd><span class="t" data-ixt></span></button></div>
+ <p class="sr" data-ixlive role="status" aria-live="polite" aria-atomic="true"></p>
  <!-- outside the fade layer: R works with the interface hidden -->
  <div class="panel confirm" data-confirm role="dialog" aria-modal="true" aria-labelledby="ru-cf-t" hidden>
   <h3 id="ru-cf-t">Reset to the start?</h3><p>The ship goes back to its starting orbit and the view to its opening pose.</p>
@@ -120,7 +123,7 @@ export class UI {
 		root.appendChild( el );
 
 		const q = ( s ) => el.querySelector( s );
-		this.$ = { snd: q( '[data-snd]' ), soundmute: q( '[data-a=soundmute]' ), hotkeys: q( '[data-hotkeys]' ), dist: q( '[data-r=dist]' ), clock: q( '[data-r=clock]' ), card: q( '[data-card]' ), rows: q( '[data-rows]' ), search: q( '[data-search]' ),
+		this.$ = { snd: q( '[data-snd]' ), soundmute: q( '[data-a=soundmute]' ), hotkeys: q( '[data-hotkeys]' ), ix: q( '[data-interact]' ), ixt: q( '[data-ixt]' ), ixlive: q( '[data-ixlive]' ), dist: q( '[data-r=dist]' ), clock: q( '[data-r=clock]' ), card: q( '[data-card]' ), rows: q( '[data-rows]' ), search: q( '[data-search]' ),
 			count: q( '[data-count]' ), spin: q( '[data-spin]' ), spinval: q( '[data-spinval]' ), theme: q( '[data-a=theme]' ), lostclock: q( '[data-lostclock]' ),
 			lostcount: q( '[data-lostcount]' ), controls: q( '[data-a=controls]' ), sound: q( '[data-a=sound]' ), sndhost: q( '[data-sndhost]' ), music: q( '[data-a=music]' ), vol: q( '[data-vol]' ), msnote: q( '[data-msnote]' ), nOrig: q( '[data-n=orig]' ), nFork: q( '[data-n=fork]' ), home: q( '[data-a=home]' ), verr: q( '[data-verr]' ), mark: q( '[data-mark]' ), bodies: q( '[data-bodies]' ), lbl: q( '[data-listlbl]' ), fold: q( '[data-a=fold]' ) };
 
@@ -256,7 +259,7 @@ export class UI {
 		}
 
 		const rows = ( this._walking && v === 'cockpit' ? [
-			[ [ 'WASD' ], 'Walk' ], [ [ 'Shift' ], 'Run' ], [ [ 'Mouse' ], 'Look' ], [ [ 'Click' ], 'Use the screen at the dot' ], [ [ 'F' ], 'Sit down' ],
+			[ [ 'WASD' ], 'Walk' ], [ [ 'Shift' ], 'Run' ], [ [ 'Mouse' ], 'Look' ], [ [ 'E' ], 'Interact' ], [ [ 'F' ], 'Sit down' ],
 			[ [ 'Esc' ], 'Free the mouse' ], [ [ 'G' ], 'Galaxy chart' ], [ [ 'R' ], 'Reset' ], [ [ 'H' ], hk ], [ [ 'K' ], 'Hide keys' ],
 		] : v === 'explore' ? [
 			[ [ 'WASD' ], 'Move' ], [ [ 'Q', 'E' ], 'Down and up' ], [ [ 'Drag' ], 'Look' ], [ [ 'F' ], 'Fly to selected' ],
@@ -529,7 +532,7 @@ ${ branches.length ? `<div class="moons"><span class="lbl">Branches, shown as mo
 
 	}
 
-	// on foot in the cabin ( F in the cockpit ): walking keys in the legend and the centre dot that clicks aim with
+	// on foot in the cabin ( F in the cockpit ): walking keys in the legend, the centre dot and the E prompt
 	setWalking( on ) {
 
 		on = !! on;
@@ -537,6 +540,19 @@ ${ branches.length ? `<div class="moons"><span class="lbl">Branches, shown as mo
 		this._walking = on;
 		this.el.dataset.walk = on ? 'on' : 'off';
 		this._renderKeys();
+
+	}
+
+	// the proximity prompt while walking ( a pill above the legend ): t = { key, text } for the nearest usable thing, or null.
+	// Cheap to call every frame: it touches the DOM only when the target changes.
+	setInteract( t ) {
+
+		const key = t ? t.key : '';
+		if ( key === this._ixKey ) return;
+		this._ixKey = key;
+		if ( t ) this.$.ixt.textContent = t.text; // on the way out the text stays, so the fade shows the pill it is fading
+		this.$.ix.dataset.show = t ? 'on' : 'off';
+		this.$.ixlive.textContent = t ? ( this._touch ? t.text : t.text + ', press E' ) : '';
 
 	}
 
@@ -697,6 +713,7 @@ ${ branches.length ? `<div class="moons"><span class="lbl">Branches, shown as mo
 		if ( t.dataset.seg ) { this.segment = t.dataset.seg; this._renderList(); return; }
 		switch ( t.dataset.a ) {
 
+			case 'interact': if ( this.cb.onInteract ) this.cb.onInteract(); break;
 			case 'hide': this.setHidden( true ); break;
 			case 'show': this.setHidden( false ); break;
 			case 'music': { const on = this.$.music.getAttribute( 'aria-pressed' ) !== 'true'; this.setMusic( on ); if ( this.cb.onMusic ) this.cb.onMusic( on ); break; }

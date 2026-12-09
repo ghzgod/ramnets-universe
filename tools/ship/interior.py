@@ -1,0 +1,497 @@
+"""The inside of the craft: the shell (dome liner with window reveals, ledge, padded walls, floor grating, bulkheads, docking
+tunnel, platform), the cockpit hardware (dash, screen bezels at the layout.js quads, switch banks, overhead panel, seats with
+harness, throttle), the cabin (benches, lockers, sleep pods, suit lockers, handholds, cables) and the lamp fixtures.
+Hull frame; the eye-frame layout numbers come from layout.json (node tools/ship/export_layout.mjs)."""
+import json
+import math
+import os
+import random
+
+import bpy
+
+import params as P
+from exterior import grow, lift
+from mb import MB, clip3, plane_poly
+
+TAU = 2 * math.pi
+SX, SY, SZ = P.SEAT['x'], P.SEAT['y'], P.SEAT['z']
+UP = (0, 1, 0)
+LAY = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'layout.json')))
+DROP = LAY['dashDrop']
+EYE = (SX, SY, SZ)
+RNG = random.Random(7)
+
+
+def E(p, drop=True):
+    """An eye-frame point (dash geometry is lowered by DASH_DROP) in the hull frame."""
+    return (p[0] + SX, p[1] + SY - (DROP if drop else 0), p[2] + SZ)
+
+
+def basis_of(n):
+    r = P.norm(P.cross(UP, n)) if abs(n[1]) < 0.99 else (1, 0, 0)
+    u = P.cross(n, r)
+    return r, P.norm(u)
+
+
+def obox(mb, c, r, u, n, hx, hy, hz, mat):
+    """A box centred at c with half extents along the right-handed axes (r, u, n)."""
+    def pt(a, b, d):
+        return P.add(c, P.add(P.add(P.mul(r, a * hx), P.mul(u, b * hy)), P.mul(n, d * hz)))
+    for nrm, quad in (
+        (n, [pt(-1, -1, 1), pt(1, -1, 1), pt(1, 1, 1), pt(-1, 1, 1)]), (P.mul(n, -1), [pt(1, -1, -1), pt(-1, -1, -1), pt(-1, 1, -1), pt(1, 1, -1)]),
+        (r, [pt(1, -1, 1), pt(1, -1, -1), pt(1, 1, -1), pt(1, 1, 1)]), (P.mul(r, -1), [pt(-1, -1, -1), pt(-1, -1, 1), pt(-1, 1, 1), pt(-1, 1, -1)]),
+        (u, [pt(-1, 1, 1), pt(1, 1, 1), pt(1, 1, -1), pt(-1, 1, -1)]), (P.mul(u, -1), [pt(-1, -1, -1), pt(1, -1, -1), pt(1, -1, 1), pt(-1, -1, 1)]),
+    ):
+        mb.poly(quad, mat, n=nrm)
+
+
+def ribbon(mb, a, b, w, t, mat, side=(1, 0, 0)):
+    """A flat strap from a to b, width w across `side`, thickness t."""
+    ax = P.norm(P.sub(b, a))
+    wd = P.norm(P.sub(side, P.mul(ax, P.dot(side, ax))))
+    th = P.norm(P.cross(ax, wd))
+    obox(mb, P.lerp(a, b, 0.5), wd, th, ax, w / 2, t / 2, math.dist(a, b) / 2, mat)
+
+
+def rod(mb, a, b, r, mat, seg=8):
+    mb.cyl(a, b, r, mat, seg)
+
+
+def cyl_at(mb, c, n, r, h, mat, seg=14, off=0.0):
+    a = P.add(c, P.mul(n, off))
+    mb.cyl(a, P.add(a, P.mul(n, h)), r, mat, seg)
+
+
+def toggle(mb, p, n, mat_lever='i_alloy', lit=False):
+    r, u = basis_of(n)
+    cyl_at(mb, p, n, 0.0085, 0.006, 'i_alloy', 12)  # bushing
+    tilt = RNG.choice((-0.35, 0.35, 0.0))
+    tip = P.add(P.add(p, P.mul(n, 0.026)), P.mul(u, 0.026 * math.tan(tilt)))
+    mb.cyl(P.add(p, P.mul(n, 0.005)), tip, 0.0032, mat_lever, 8, r1=0.0042)
+    if lit:
+        obox(mb, P.add(p, P.add(P.mul(u, -0.016), P.mul(n, 0.002))), r, u, n, 0.0045, 0.0018, 0.0015, 'i_lamp_amber')
+
+
+def guarded(mb, p, n):
+    r, u = basis_of(n)
+    obox(mb, P.add(p, P.mul(n, 0.003)), r, u, n, 0.014, 0.019, 0.003, 'i_alloy')  # base
+    mb.cyl(P.add(p, P.mul(n, 0.003)), P.add(p, P.mul(n, 0.02)), 0.0035, 'i_alloy', 8)
+    mb.cyl(P.add(p, P.mul(n, 0.02)), P.add(p, P.mul(n, 0.027)), 0.0045, 'i_lamp_amber', 8)
+    # the hinged guard, a flat cover raised on two posts
+    obox(mb, P.add(P.add(p, P.mul(n, 0.034)), P.mul(u, 0.002)), r, u, n, 0.013, 0.017, 0.0022, 'i_handhold')
+    for sx in (-1, 1):
+        obox(mb, P.add(P.add(p, P.mul(n, 0.018)), P.mul(r, sx * 0.0125)), r, u, n, 0.0018, 0.015, 0.016, 'i_handhold')
+
+
+def knob(mb, p, n, r_=0.012):
+    cyl_at(mb, p, n, r_ * 1.25, 0.004, 'i_rubber', 16)
+    cyl_at(mb, p, n, r_, 0.018, 'i_alloy', 18, off=0.004)
+    cyl_at(mb, p, n, r_ * 0.8, 0.003, 'i_rubber', 16, off=0.022)
+    r, u = basis_of(n)
+    obox(mb, P.add(p, P.mul(n, 0.0225)), r, u, n, 0.0014, r_ * 0.7, 0.0008, 'i_lamp_cool')  # pointer line
+
+
+def button(mb, p, n, mat='i_lamp_cool'):
+    r, u = basis_of(n)
+    obox(mb, P.add(p, P.mul(n, 0.003)), r, u, n, 0.0105, 0.0075, 0.003, 'i_bezel')
+    obox(mb, P.add(p, P.mul(n, 0.0065)), r, u, n, 0.0085, 0.0055, 0.0012, mat)
+
+
+def plate(mb, c, r, u, n, w, h, mat='i_switch_plate', t=0.004):
+    obox(mb, P.add(c, P.mul(n, t / 2)), r, u, n, w / 2, h / 2, t / 2, mat)
+    # four corner screws
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            p = P.add(P.add(c, P.mul(r, sx * (w / 2 - 0.006))), P.mul(u, sy * (h / 2 - 0.006)))
+            cyl_at(mb, p, n, 0.0028, 0.0012, 'i_alloy', 8, off=t)
+
+
+def switch_bank(mb, c, r, u, n, cols, rows, pitch=0.032, kinds='t'):
+    w, h = cols * pitch + 0.016, rows * pitch + 0.016
+    plate(mb, c, r, u, n, w, h)
+    for i in range(cols):
+        for j in range(rows):
+            p = P.add(P.add(c, P.mul(r, (i - (cols - 1) / 2) * pitch)), P.mul(u, (j - (rows - 1) / 2) * pitch))
+            p = P.add(p, P.mul(n, 0.004))
+            k = RNG.random()
+            if kinds == 'g' and k < 0.5:
+                guarded(mb, p, n)
+            elif k < 0.75:
+                toggle(mb, p, n, lit=RNG.random() < 0.4)
+            else:
+                button(mb, p, n, 'i_lamp_cool' if RNG.random() < 0.6 else 'i_lamp_amber')
+
+
+# ------------------------------------------------------------------ helpers on the cabin planform
+def plan_x(z):
+    xs = []
+    n = len(P.PLAN)
+    for i in range(n):
+        a, b = P.PLAN[i], P.PLAN[(i + 1) % n]
+        if (a[1] - z) * (b[1] - z) > 0 or a[1] == b[1]:
+            continue
+        xs.append(a[0] + (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]))
+    return max(xs) if xs else 0.0
+
+
+def dome_section(z):
+    poly = [(-9, P.LEDGE_Y), (9, P.LEDGE_Y), (9, 6), (-9, 6)]
+    for p in P.UPPER:
+        if p['tag'] in ('ledge', 'aft'):
+            continue
+        n = p['n']
+        poly = P.clip2(poly, -n[0], -n[1], -(p['d'] - n[2] * z))
+        if len(poly) < 3:
+            return []
+    return P.ccw(poly)
+
+
+def bulkhead_contour(z, notch):
+    """Section outline at z: floor, lower walls, ledge, the dome section; `notch` replaces the floor edge (left to right)."""
+    px = plan_x(z)
+    dome = dome_section(z)
+    xr = max(p[0] for p in dome if abs(p[1] - P.LEDGE_Y) < 1e-6)
+    xl = min(p[0] for p in dome if abs(p[1] - P.LEDGE_Y) < 1e-6)
+    k = next(i for i, p in enumerate(dome) if abs(p[1] - P.LEDGE_Y) < 1e-6 and abs(p[0] - xr) < 1e-6)
+    rot = dome[k:] + dome[:k]
+    out = [(-px, P.FLOOR_Y)] + notch + [(px, P.FLOOR_Y), (px, P.LEDGE_Y)] + rot + [(-px, P.LEDGE_Y)]
+    return out
+
+
+def pane_at(p, depth):
+    return lift(p['poly'], p['n'], -depth)
+
+
+def build(root):
+    sh = MB('int_shell', bevel=0.004, angle=40, max_edge=0.14)
+    ck = MB('int_cockpit', bevel=0.003, angle=38, max_edge=0.07)
+    st = MB('int_seats', bevel=0.022, angle=30, max_edge=0.1, seg=4)
+    cab = MB('int_cabin', bevel=0.005, angle=40, max_edge=0.2)
+    fx = MB('int_fixtures', bevel=0.002, angle=45)
+    wl = {}
+
+    # ================================================================== shell
+    # ---- dome liner, with the window openings
+    for pl in P.UPPER:
+        if pl['tag'] not in ('facet', 'crown'):
+            continue
+        others = [o for o in P.UPPER if o is not pl]
+        poly = plane_poly(pl['n'], pl['d'], others)
+        if len(poly) < 3:
+            continue
+        n_in = P.mul(pl['n'], -1)
+        panes = [p for p in P.PANES if p['kind'] == pl['tag'] and p['idx'] == pl['i']]
+        holes = [grow(pane_at(p, P.WALL), p['n'], 0.03)[::-1] for p in panes]
+        mat = 'i_ceiling' if pl['tag'] == 'crown' else 'i_bezel'
+        sh.tess(poly, holes, mat, n_in) if holes else sh.poly(poly, mat, n=n_in)
+    for p in P.PANES:
+        n = p['n']
+        cen = tuple(sum(q[k] for q in p['poly']) / len(p['poly']) for k in range(3))
+        mid, i7 = pane_at(p, P.WALL / 2), pane_at(p, P.WALL * 0.7)
+        ig = grow(pane_at(p, P.WALL), n, 0.03)
+        for k in range(len(mid)):
+            j = (k + 1) % len(mid)
+            sh.poly([mid[k], mid[j], i7[j], i7[k]], 'i_rubber', toward=P.add(cen, P.mul(n, -0.03)))
+            sh.poly([i7[k], i7[j], ig[j], ig[k]], 'i_bezel', toward=P.add(cen, P.mul(n, -0.25)))
+    # ---- ledge, lower padded walls, floor grating
+    for piece in P.diff_convex(P.LEDGE_POLY, P.PLAN):
+        sh.poly([(x, P.LEDGE_Y, z) for x, z in piece], 'i_wall_panel', n=UP)
+    plan_c = (sum(p[0] for p in P.PLAN) / len(P.PLAN), 0.0, sum(p[1] for p in P.PLAN) / len(P.PLAN))
+    for i in range(len(P.PLAN)):
+        a, b = P.PLAN[i], P.PLAN[(i + 1) % len(P.PLAN)]
+        if abs(a[1] - P.AFT_Z) < 1e-6 and abs(b[1] - P.AFT_Z) < 1e-6:
+            continue
+        sh.poly([(a[0], P.FLOOR_Y, a[1]), (b[0], P.FLOOR_Y, b[1]), (b[0], P.LEDGE_Y, b[1]), (a[0], P.LEDGE_Y, a[1])], 'i_quilt_a', toward=(plan_c[0], 0.0, plan_c[2]))
+    sh.poly([(x, P.FLOOR_Y, z) for x, z in P.PLAN], 'i_grate', n=UP)
+
+    # ---- aft bulkhead (hatch notch), docking tunnel, open leaf, lamp ring
+    H = P.HATCH
+    r, cy = H['r'], H['y']
+    hx = math.sqrt(r * r - (cy - P.FLOOR_Y) ** 2)
+    a0 = math.atan2(P.FLOOR_Y - cy, -hx)
+    a1 = math.atan2(P.FLOOR_Y - cy, hx)
+    start = a0 + TAU if a0 < 0 else a0
+    notch = [(r * math.cos(start + (a1 - start) * i / 24), cy + r * math.sin(start + (a1 - start) * i / 24)) for i in range(25)]
+    sh.tess([(x, y, P.AFT_Z) for x, y in bulkhead_contour(P.AFT_Z, notch)], [], 'i_wall_panel_b', (0, 0, -1))
+    ringp = lambda rr, rev=False: [(H['x'] + rr * math.cos((-1 if rev else 1) * i / 32 * TAU), cy + rr * math.sin((-1 if rev else 1) * i / 32 * TAU), P.AFT_Z - 0.05) for i in range(32)]
+    sh.tess(ringp(r + 0.14), [ringp(r, True)], 'i_alloy', (0, 0, -1))
+    sh.cyl((H['x'], cy, P.AFT_Z - 0.05), (H['x'], cy, P.AFT_Z), r + 0.14, 'i_alloy', 32, caps=(False, False))
+    sh.cyl((H['x'], cy, P.AFT_Z), (H['x'], cy, P.STERN_Z), r, 'i_wall_panel_b', 32, caps=(False, False), inside=True)
+    for k in range(6):  # tunnel liner rings
+        z = P.AFT_Z + 0.55 + k * 0.26
+        sh.cyl((H['x'], cy, z - 0.03), (H['x'], cy, z + 0.03), r - 0.008, 'i_alloy', 32, caps=(False, False), r1=r - 0.008, inside=True)
+        for sgn in (-1, 1):
+            ring_z = z + sgn * 0.03
+            for i in range(32):
+                b0, b1 = TAU * i / 32, TAU * (i + 1) / 32
+                pt = lambda rr, ang: (H['x'] + rr * math.cos(ang), cy + rr * math.sin(ang), ring_z)
+                sh.poly([pt(r - 0.045, b0), pt(r - 0.008, b0), pt(r - 0.008, b1), pt(r - 0.045, b1)], 'i_alloy', n=(0, 0, -sgn))
+    for i in range(32):
+        b0, b1 = TAU * i / 32, TAU * (i + 1) / 32
+        pt = lambda rr, ang, z: (H['x'] + rr * math.cos(ang), cy + rr * math.sin(ang), z)
+        for k in range(6):
+            z = P.AFT_Z + 0.55 + k * 0.26
+            sh.poly([pt(r - 0.045, b0, z - 0.03), pt(r - 0.045, b1, z - 0.03), pt(r - 0.045, b1, z + 0.03), pt(r - 0.045, b0, z + 0.03)], 'i_alloy', toward=(H['x'], cy, z))
+    # inner hatch door seen from the tunnel, the open leaf standing against the wall
+    sh.cyl((H['x'], cy, P.STERN_Z - 0.004), (H['x'], cy, P.STERN_Z - 0.03), r - 0.01, 'i_hatch', 32, caps=(True, False))
+    for k in range(8):
+        a = TAU * (k + 0.5) / 8
+        c, s = math.cos(a), math.sin(a)
+        w = 0.006
+        sh.poly([(H['x'] + 0.05 * c - w * s, cy + 0.05 * s + w * c, P.STERN_Z - 0.005), (H['x'] + 0.05 * c + w * s, cy + 0.05 * s - w * c, P.STERN_Z - 0.005),
+                 (H['x'] + (r - 0.03) * c + w * s, cy + (r - 0.03) * s - w * c, P.STERN_Z - 0.005), (H['x'] + (r - 0.03) * c - w * s, cy + (r - 0.03) * s + w * c, P.STERN_Z - 0.005)], 'i_rubber', n=(0, 0, -1))
+    sh.cyl((H['x'], cy, P.STERN_Z - 0.03), (H['x'], cy, P.STERN_Z - 0.06), 0.13, 'i_alloy', 6)
+    # ---- mid bulkhead with the doorway
+    dn = [(-P.DOOR_W / 2, P.FLOOR_Y), (-P.DOOR_W / 2, P.FLOOR_Y + P.DOOR_H), (P.DOOR_W / 2, P.FLOOR_Y + P.DOOR_H), (P.DOOR_W / 2, P.FLOOR_Y)]
+    for side, nz in ((-0.0, -1), (0.0, 1)):
+        zz = P.BULK_Z + (0.015 if nz > 0 else -0.015)
+        sh.tess([(x, y, zz) for x, y in bulkhead_contour(P.BULK_Z, dn)], [], 'i_quilt_a', (0, 0, nz))
+    h = P.FLOOR_Y + P.DOOR_H
+    z0, z1 = P.BULK_Z - 0.015, P.BULK_Z + 0.015
+    sh.poly([(-P.DOOR_W / 2, P.FLOOR_Y, z0), (-P.DOOR_W / 2, h, z0), (-P.DOOR_W / 2, h, z1), (-P.DOOR_W / 2, P.FLOOR_Y, z1)], 'i_rubber', n=(1, 0, 0))
+    sh.poly([(P.DOOR_W / 2, P.FLOOR_Y, z0), (P.DOOR_W / 2, h, z0), (P.DOOR_W / 2, h, z1), (P.DOOR_W / 2, P.FLOOR_Y, z1)], 'i_rubber', n=(-1, 0, 0))
+    sh.poly([(-P.DOOR_W / 2, h, z0), (P.DOOR_W / 2, h, z0), (P.DOOR_W / 2, h, z1), (-P.DOOR_W / 2, h, z1)], 'i_rubber', n=(0, -1, 0))
+    for sgn in (-1, 1):
+        for sx in (-1, 1):
+            cab.box((sx * (P.DOOR_W / 2 + 0.035), (P.FLOOR_Y + h) / 2, P.BULK_Z + sgn * 0.03), 0.035, P.DOOR_H / 2, 0.014, 'i_alloy')
+        cab.box((0, h + 0.035, P.BULK_Z + sgn * 0.03), P.DOOR_W / 2 + 0.07, 0.035, 0.014, 'i_alloy')
+    # ---- cockpit platform and its step
+    plat = P.clip_convex([(-3, -5), (3, -5), (3, P.STEP_Z), (-3, P.STEP_Z)], P.PLAN)
+    sh.poly([(x, P.PLATFORM_Y, z) for x, z in plat], 'i_floor_plate', n=UP)
+    xs = [p[0] for p in plat if abs(p[1] - P.STEP_Z) < 1e-4]
+    sh.poly([(min(xs), P.FLOOR_Y, P.STEP_Z), (max(xs), P.FLOOR_Y, P.STEP_Z), (max(xs), P.PLATFORM_Y, P.STEP_Z), (min(xs), P.PLATFORM_Y, P.STEP_Z)], 'i_wall_panel', n=(0, 0, 1))
+    cab.box(((min(xs) + max(xs)) / 2, P.PLATFORM_Y + 0.006, P.STEP_Z - 0.03), (max(xs) - min(xs)) / 2, 0.006, 0.03, 'i_stripe')
+    fx.box(((min(xs) + max(xs)) / 2, P.PLATFORM_Y + 0.004, P.STEP_Z + 0.022), (max(xs) - min(xs)) / 2 - 0.05, 0.004, 0.012, 'i_lamp_cool')
+    fx.box((0, -0.36, -4.3), 0.9, 0.008, 0.02, 'i_lamp_cool')
+
+    # ================================================================== cockpit
+    # ---- dash: loft of the profile along x, the centre stack between, bezels and hardware
+    FTY, TILT, LIP = LAY['faceTopY'], LAY['faceTilt'], LAY['lipY']
+    zdash = lambda x: -1.0 + 0.16 * (x / 1.3) ** 2
+    prof = [(-0.5, -0.78 + 0.51 * 1.1 / 1.6), (0.0, LIP), (0.022, FTY + 0.013), (0.04, FTY), (0.04 + (FTY + 1.10) * TILT, -1.10), (0.04 + (FTY + 1.66) * TILT, -1.66)]
+    xl, xr = LAY['stack']['xl'], LAY['stack']['xr']
+
+    def loft(x0, x1):
+        n = max(4, round((x1 - x0) / 0.06))
+        grid = [[E((x0 + (x1 - x0) * i / n, y, zdash(x0 + (x1 - x0) * i / n) + dz)) for i in range(n + 1)] for dz, y in prof]
+        for k in range(len(prof) - 1):
+            for i in range(n):
+                ck.poly([grid[k][i], grid[k][i + 1], grid[k + 1][i + 1], grid[k + 1][i]], 'i_bezel', toward=EYE)
+        for side in (0, n):
+            pts = [grid[k][side] for k in range(len(prof))]
+            cap = pts + [(pts[-1][0], pts[0][1] - 0.05, pts[-1][2])]
+            ck.poly(cap, 'i_bezel', n=(-1 if side == 0 else 1, 0, 0))
+    loft(-0.95, xl)
+    loft(xr, 0.52)
+    face = lambda x, y: zdash(x) + 0.04 + (FTY - y) * TILT
+    yb = -1.66
+    ns = 10
+    for i in range(ns):
+        xa, xb = xl + (xr - xl) * i / ns, xl + (xr - xl) * (i + 1) / ns
+        yt = LAY['stack']['yTop']
+        ck.poly([E((xa, yt, face(xa, yt))), E((xb, yt, face(xb, yt))), E((xb, yb, face(xb, yb))), E((xa, yb, face(xa, yb)))], 'i_bezel', toward=EYE)
+    depth = LAY['stack']['depth']
+    yt = LAY['stack']['yTop']
+    f0, f1 = E((xl, yt, face(xl, yt))), E((xr, yt, face(xr, yt)))
+    b0, b1 = (f0[0], f0[1], f0[2] - depth), (f1[0], f1[1], f1[2] - depth)
+    ck.poly([f0, f1, b1, b0], 'i_bezel', n=UP)
+    fb0, fb1 = E((xl, yb, face(xl, yb))), E((xr, yb, face(xr, yb)))
+    ck.poly([f0, b0, (b0[0], fb0[1], b0[2]), fb0], 'i_bezel', n=(-1, 0, 0))
+    ck.poly([f1, b1, (b1[0], fb1[1], b1[2]), fb1], 'i_bezel', n=(1, 0, 0))
+    # ---- screens: a deep bezel tray round each quad (the screen sits recessed in it), dark backing plate behind
+    for k in ('clocks', 'nav', 'worlds', 'flight', 'galaxy'):
+        q = LAY['quads'][k]
+        c = P.add(E(q['center'], False), (0, 0, 0))
+        c = (q['center'][0] + SX, q['center'][1] + SY, q['center'][2] + SZ)  # quad centres already carry the drop
+        r_, u_, n_ = tuple(q['right']), tuple(q['up']), tuple(q['normal'])
+        hw, hh = q['w'] / 2 + 0.004, q['h'] / 2 + 0.004
+        bord = 0.016 if k == 'worlds' else 0.012
+        hgt = 0.020
+        obox(ck, P.add(c, P.mul(n_, -0.0055)), r_, u_, n_, hw, hh, 0.003, 'i_screen')
+        for (ox, oy, sx_, sy_) in ((0, hh + bord / 2, hw + bord, bord / 2), (0, -hh - bord / 2, hw + bord, bord / 2), (-hw - bord / 2, 0, bord / 2, hh), (hw + bord / 2, 0, bord / 2, hh)):
+            obox(ck, P.add(P.add(P.add(c, P.mul(r_, ox)), P.mul(u_, oy)), P.mul(n_, hgt / 2 - 0.004)), r_, u_, n_, sx_, sy_, hgt / 2, 'i_bezel')
+        # four corner screws and a thin metal rim on the inner edge
+        for sx_ in (-1, 1):
+            for sy_ in (-1, 1):
+                p = P.add(P.add(P.add(c, P.mul(r_, sx_ * (hw + bord / 2))), P.mul(u_, sy_ * (hh + bord / 2))), P.mul(n_, hgt - 0.004))
+                cyl_at(ck, p, n_, 0.0026, 0.0012, 'i_alloy', 8)
+    # ---- knobs from the layout, switch banks on the quiet panels
+    for kb in LAY['knobs']:
+        knob(ck, E(kb['p']), tuple(kb['n']))
+
+    def on_dash(px, py):
+        dx, dy = (px - 800) / 800 * 1.49, (405 - py) / 405 * math.tan(math.radians(40))
+        t = 1.0
+        for _ in range(12):
+            t = -(zdash(dx * t) + 0.04 + (FTY - dy * t) * TILT)
+        p = (dx * t, dy * t, -t)
+        n = P.norm((-0.32 * p[0] / 1.69, TILT, 1))
+        return E(p), n
+    for (px, py, cols, rows, kind) in ((372, 594, 5, 4, 't'), (1010, 596, 5, 4, 'g'), (590, 706, 4, 2, 't'), (800, 706, 6, 2, 'g')):
+        c, n = on_dash(px, py)
+        r_, u_ = basis_of(n)
+        switch_bank(ck, c, r_, u_, n, cols, rows, 0.032, kind)
+    # ---- overhead panel on the crown plane over the pilot
+    ox, oz = SX, SZ + 0.15
+    best = None
+    for pl in P.UPPER:
+        if pl['tag'] in ('ledge', 'aft') or pl['n'][1] < 1e-3:
+            continue
+        y = (pl['d'] - pl['n'][0] * ox - pl['n'][2] * oz) / pl['n'][1]
+        if best is None or y < best[0]:
+            best = (y, pl)
+    yy, pl = best
+    n_in = P.mul(pl['n'], -1)
+    c = (ox, yy - 0.012, oz)
+    r_, u_ = basis_of(n_in)
+    obox(ck, P.add(c, P.mul(n_in, 0.012)), r_, u_, n_in, 0.37, 0.17, 0.012, 'i_bezel')
+    for j, rows in enumerate((2, 2)):
+        cc = P.add(P.add(c, P.mul(r_, (-0.19 + 0.38 * j))), P.mul(u_, 0.0))
+        switch_bank(ck, P.add(cc, P.mul(n_in, 0.0)), r_, u_, n_in, 5, 3, 0.032, 'g' if j else 't')
+    # ---- throttle quadrant and armrest of the pilot's seat (hull frame, left of the eye)
+    AX, AZ = -0.4, -0.36
+    pan = E((AX, -0.462, AZ), False)
+    st.box(E((AX, -0.405, AZ), False), 0.062, 0.03, 0.27, 'i_seat_fabric')
+    st.box(pan, 0.046, 0.034, 0.25, 'i_rubber')
+    bz = AZ - 0.06
+    base = E((AX, -0.3565, bz), False)
+    ck.box(E((AX, -0.3732, bz), False), 0.034, 0.0022, 0.055, 'i_alloy')
+    d = (0, math.cos(-0.3), math.sin(-0.3))
+    rod(ck, base, P.add(base, P.mul(d, 0.075)), 0.0092, 'i_alloy')
+    ck.cyl(P.add(base, P.mul(d, 0.07)), P.add(base, P.mul(d, 0.11)), 0.0185, 'i_handhold', 16, r1=0.0155)
+    # ---- seats
+    harness_seats = []
+    for row, z0 in enumerate((SZ, SZ + 0.95)):
+        for sx in (-0.6, 0.6):
+            seat(st, ck, sx, z0, pilot=(row == 0 and sx < 0))
+    # ================================================================== cabin
+    for sgn in (-1, 1):
+        xw = plan_x(0.0)
+        cab.box((sgn * (xw - 0.22), -0.56, -0.2), 0.22, 0.19, 1.0, 'i_wall_panel')
+        st.box((sgn * (xw - 0.24), -0.33, -0.2), 0.24, 0.03, 1.0, 'i_seat_fabric')
+        st.box((sgn * (xw - 0.06), -0.15, -0.2), 0.05, 0.15, 0.95, 'i_quilt_b')
+        for k in range(3):
+            z = -1.1 + k * 0.62
+            cab.box((sgn * (xw - 0.15), 0.12, z + 0.26), 0.15, 0.13, 0.28, 'i_locker')
+            fx.box((sgn * (xw - 0.3), 0.05, z + 0.26), 0.004, 0.012, 0.1, 'i_lamp_amber')
+            cab.box((sgn * (xw - 0.3), 0.12, z + 0.26), 0.003, 0.02, 0.05, 'i_alloy')  # latch
+        podx = sgn * 1.38
+        cab.box((podx, -0.4, 1.75), 0.3, 0.35, 0.83, 'i_wall_panel')
+        fx.box((podx, -0.04, 1.75), 0.27, 0.012, 0.78, 'i_lamp_cool')
+        cab.box((podx - sgn * 0.0, -0.05, 1.75), 0.285, 0.008, 0.80, 'i_alloy')
+        # airlock suit lockers
+        z0, z1, k = P.BULK_Z + 0.3, 4.5, 0.01
+        poly = [(sgn * (plan_x(z0) - k), z0), (sgn * (plan_x(z1) - k), z1), (sgn * (plan_x(z1) - 0.29), z1), (sgn * (plan_x(z0) - 0.29), z0)]
+        for i in range(len(poly)):
+            a, b = poly[i], poly[(i + 1) % len(poly)]
+            cab.poly([(a[0], P.FLOOR_Y, a[1]), (b[0], P.FLOOR_Y, b[1]), (b[0], 0.1, b[1]), (a[0], 0.1, a[1])], 'i_locker', away=(sgn * (plan_x(3.4) - 0.15), -0.3, 3.4))
+        cab.poly([(x, 0.1, z) for x, z in poly], 'i_locker', n=UP)
+        for i in range(4):
+            fx.box((sgn * (plan_x(z0 + 0.3 + i * 0.4) - 0.295), 0.0, z0 + 0.3 + i * 0.4), 0.004, 0.012, 0.07, 'i_lamp_amber')
+            cab.box((sgn * (plan_x(z0 + 0.3 + i * 0.4) - 0.305), -0.32, z0 + 0.3 + i * 0.4), 0.006, 0.18, 0.03, 'i_alloy')
+        # handrails along the mid-cabin walls and standoffs
+        for k in range(2):
+            za, zb = -1.2 + 0.0, 0.8
+            xa = sgn * (plan_x(za) - 0.04)
+            xb = sgn * (plan_x(zb) - 0.04)
+            rod(cab, (xa, 0.03, za), (xb, 0.03, zb), 0.012, 'i_handhold')
+            for t in (0.0, 0.5, 1.0):
+                px_, pz_ = xa + (xb - xa) * t, za + (zb - za) * t
+                rod(cab, (px_ + sgn * 0.0, 0.03, pz_), (px_ + sgn * 0.035, 0.03, pz_), 0.008, 'i_alloy')
+            break
+    # ---- cable runs along the ledge edge and a bundle down the door frame
+    for sgn in (-1, 1):
+        for zc in (-3.2, -2.0, -0.8, 0.4):
+            xa = sgn * (plan_x(zc) - 0.06)
+            rod(cab, (xa, P.LEDGE_Y + 0.025, zc), (xa, P.LEDGE_Y + 0.025, zc + 1.2), 0.011, 'i_cable')
+            for off in (0.02, 0.05):
+                rod(cab, (xa - sgn * off, P.LEDGE_Y + 0.02, zc), (xa - sgn * off, P.LEDGE_Y + 0.02, zc + 1.2), 0.006, 'i_cable')
+            for t in (0.2, 0.6, 1.0):
+                cab.box((xa, P.LEDGE_Y + 0.02, zc + t), 0.02, 0.02, 0.008, 'i_alloy')
+    # ---- crown lamp strips (housing + diffuser) at the CABIN_LIGHTS lines
+    for L in P.CABIN_LIGHTS[:3]:
+        a, b = L['a'], L['b']
+        ln = P.sub(b, a)
+        ln_len = math.sqrt(P.dot(ln, ln))
+        if ln_len < 0.01:
+            continue
+        ax = P.norm(ln)
+        n_in = (0, -1, 0)
+        r_ = P.norm(P.cross(ax, n_in))
+        c = P.lerp(a, b, 0.5)
+        obox(fx, (c[0], c[1] + 0.03, c[2]), r_, n_in, ax, 0.035, 0.02, ln_len / 2, 'i_bezel')
+        obox(fx, (c[0], c[1] + 0.012, c[2]), r_, n_in, ax, 0.026, 0.004, ln_len / 2 - 0.02, 'i_lamp_warm')
+    cab.box((-0.85, 0.05, P.AFT_Z - 0.012), 0.07, 0.04, 0.008, 'i_alloy')
+    fx.box((-0.85, 0.05, P.AFT_Z - 0.02), 0.05, 0.026, 0.004, 'i_lamp_amber')
+    objs = [sh.make(root), ck.make(root), st.make(root), cab.make(root), fx.make(root)]
+    bake_ao(objs)
+    return objs
+
+
+def seat(st, ck, sx, z0, pilot=False):
+    """A padded crew seat on a pedestal with a five-point harness; hull frame, facing -z."""
+    PY = P.PLATFORM_Y
+    # pedestal and rails
+    st.box((sx, PY + 0.03, z0 + 0.0), 0.2, 0.03, 0.26, 'i_alloy')
+    st.box((sx, PY + 0.17, z0 + 0.05), 0.045, 0.14, 0.06, 'i_alloy')
+    for dx in (-0.2, 0.2):
+        st.box((sx + dx, PY + 0.008, z0), 0.012, 0.008, 0.34, 'i_alloy')
+    # pan with side bolsters, back with shoulder wings, headrest
+    st.box((sx, 0.05, z0), 0.25, 0.06, 0.26, 'i_seat_fabric')
+    for dx in (-0.235, 0.235):
+        st.box((sx + dx, 0.1, z0 - 0.02), 0.035, 0.06, 0.24, 'i_seat_fabric')
+    st.box((sx, 0.14, z0 - 0.19), 0.2, 0.025, 0.07, 'i_seat_fabric')  # thigh roll
+    st.box((sx, 0.46, z0 + 0.3), 0.245, 0.4, 0.05, 'i_seat_fabric')
+    for dx in (-0.23, 0.23):
+        st.box((sx + dx, 0.5, z0 + 0.26), 0.035, 0.33, 0.055, 'i_seat_fabric')
+    st.box((sx, 0.84, z0 + 0.31), 0.14, 0.1, 0.05, 'i_leather')
+    st.box((sx, 0.46, z0 + 0.35), 0.1, 0.34, 0.012, 'i_alloy')  # back plate
+    # armrests on brackets
+    for a in (-1, 1):
+        if pilot and a < 0:
+            continue
+        st.box((sx + a * 0.31, 0.2, z0 - 0.02), 0.032, 0.025, 0.22, 'i_seat_fabric')
+        st.box((sx + a * 0.31, 0.12, z0 + 0.12), 0.01, 0.07, 0.015, 'i_alloy')
+    # five-point harness: two shoulder straps, two lap straps, one crotch strap, a rotary buckle
+    buckle = (sx, 0.125, z0 - 0.17)
+    for a in (-1, 1):
+        top = (sx + a * 0.1, 0.78, z0 + 0.34)
+        knee = (sx + a * 0.09, 0.42, z0 + 0.255)
+        ribbon(st, top, knee, 0.05, 0.005, 'i_webbing')
+        ribbon(st, knee, (sx + a * 0.045, 0.145, z0 - 0.13), 0.05, 0.005, 'i_webbing')
+        ribbon(st, (sx + a * 0.25, 0.115, z0 + 0.2), (sx + a * 0.06, 0.135, z0 - 0.16), 0.05, 0.005, 'i_webbing')
+        st.box((sx + a * 0.1, 0.78, z0 + 0.36), 0.032, 0.008, 0.006, 'i_alloy')  # strap slot
+    ribbon(st, (sx, 0.07, z0 + 0.0), buckle, 0.05, 0.005, 'i_webbing')
+    st.box(buckle, 0.036, 0.011, 0.036, 'i_alloy')
+    st.cyl(P.add(buckle, (0, 0.011, 0)), P.add(buckle, (0, 0.02, 0)), 0.024, 'i_alloy', 16)
+    st.box(P.add(buckle, (0, 0.02, 0)), 0.006, 0.005, 0.02, 'i_lamp_amber')
+
+
+def bake_ao(objs):
+    """Per-vertex ambient occlusion by a Cycles bake on the Metal GPU, into a colour attribute the exporter writes as COLOR_0."""
+    scn = bpy.context.scene
+    scn.render.engine = 'CYCLES'
+    scn.world = bpy.data.worlds.new('ao')
+    scn.world.light_settings.distance = float(os.environ.get('SHIP_AO_DIST', '0.7'))
+    for o in bpy.data.objects:
+        if o.name in ('glass',) or o.name.startswith('light_'):
+            o.hide_render = True
+    cy = bpy.context.preferences.addons['cycles'].preferences
+    try:
+        cy.compute_device_type = 'METAL'
+        cy.get_devices()
+        for d in cy.devices:
+            d.use = d.type != 'CPU'
+        scn.cycles.device = 'GPU'
+    except Exception as e:  # noqa
+        print('SHIP AO: GPU unavailable', e)
+    scn.cycles.samples = int(os.environ.get('SHIP_AO_SAMPLES', '48'))
+    scn.cycles.bake_type = 'AO'
+    for o in objs:
+        o.data.color_attributes.new('AO', 'FLOAT_COLOR', 'POINT')
+        o.data.color_attributes.active_color = o.data.color_attributes['AO']
+    for o in objs:
+        bpy.ops.object.select_all(action='DESELECT')
+        o.select_set(True)
+        bpy.context.view_layer.objects.active = o
+        bpy.ops.object.bake(type='AO', target='VERTEX_COLORS')

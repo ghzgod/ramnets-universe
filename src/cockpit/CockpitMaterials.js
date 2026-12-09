@@ -2,6 +2,9 @@ import { Material } from '../engine/render/Material.js';
 import { ShaderModule } from '../engine/gpu/Shader.js';
 import { commonModule } from '../engine/render/wgsl/common.js';
 import { Color } from '../engine/math/index.js';
+import { Texture } from '../engine/gpu/Texture.js';
+import { GPU } from '../engine/gpu/GPU.js';
+import { generateMipmaps } from '../engine/gpu/Mipmaps.js';
 import { WINDOW, WIND_R, MARS, screenQuads } from './layout.js';
 
 // Cockpit-only materials (Tidewater PBR surface snippets, like src/ship/ShipMaterials.js). Everything reads the
@@ -305,13 +308,218 @@ fn cpStitch( mu: f32, mv: f32, cell: f32 ) -> f32 {
 `,
 } );
 
+// ---- the stencil on Mars' side: "MARS", sprayed white through a hand-cut stencil -----------------------------------------
+// One canvas, drawn once: stencil letters with bridges, a soft overspray halo and speckle round the edges, uneven paint
+// density, scratches and wear. It covers the outer side face of the two outer slabs ( 0.16 m deep, a 0.8 m band of the
+// height ), 1 mm = 1.2 px, and reads upward on both sides. Sampled inside marsMaterial: no extra mesh or draw call.
+export const STENCIL = { w: 192, h: 960, top: 1.45, height: 0.8 };
+
+function rng( seed ) {
+
+	let a = seed >>> 0;
+	return () => {
+
+		a = ( a + 0x6D2B79F5 ) >>> 0;
+		let t = a;
+		t = Math.imul( t ^ ( t >>> 15 ), t | 1 );
+		t ^= t + Math.imul( t ^ ( t >>> 7 ), t | 61 );
+		return ( ( t ^ ( t >>> 14 ) ) >>> 0 ) / 4294967296;
+
+	};
+
+}
+
+// draws the four letters in reading space ( x along the text, y up ): origin at each letter's lower left. Every letter is
+// cut in pieces ( bridges ) the way a stencil plate must be, so no counter or island needs to float free.
+function stencilLetters( c, H, W, T, g ) {
+
+	c.lineCap = 'butt';
+	c.lineJoin = 'bevel';
+	const step = W + T * 0.9;
+	const poly = ( pts ) => { c.beginPath(); pts.forEach( ( [ x, y ], i ) => ( i ? c.lineTo( x, y ) : c.moveTo( x, y ) ) ); c.closePath(); c.fill(); };
+
+	// M: two stems each cut once, the vee in two halves that stop short of each other
+	c.save();
+	c.fillRect( 0, 0, T, H * 0.5 - g / 2 ); c.fillRect( 0, H * 0.5 + g / 2, T, H * 0.5 - g / 2 );
+	c.fillRect( W - T, 0, T, H * 0.5 - g / 2 ); c.fillRect( W - T, H * 0.5 + g / 2, T, H * 0.5 - g / 2 );
+	poly( [ [ T + g, H ], [ T + g + T * 0.95, H ], [ W / 2 - g * 0.5, H * 0.44 ], [ W / 2 - g * 0.5, H * 0.44 - T * 0.9 ] ] );
+	poly( [ [ W - T - g, H ], [ W - T - g - T * 0.95, H ], [ W / 2 + g * 0.5, H * 0.44 ], [ W / 2 + g * 0.5, H * 0.44 - T * 0.9 ] ] );
+	c.restore();
+
+	// A: two legs apart at the apex, a crossbar clear of both
+	c.save();
+	c.translate( step, 0 );
+	poly( [ [ 0, 0 ], [ T * 1.05, 0 ], [ W / 2 - g / 2, H - T * 1.7 ], [ W / 2 - g / 2, H ], [ W / 2 - g / 2 - T * 1.05, H ] ] );
+	poly( [ [ W, 0 ], [ W - T * 1.05, 0 ], [ W / 2 + g / 2, H - T * 1.7 ], [ W / 2 + g / 2, H ], [ W / 2 + g / 2 + T * 1.05, H ] ] );
+	c.fillRect( W * 0.3, H * 0.27, W * 0.4, T * 0.75 );
+	c.restore();
+
+	// R: stem cut mid-height, bowl standing off the stem, a leg standing off the bowl
+	c.save();
+	c.translate( 2 * step, 0 );
+	c.fillRect( 0, 0, T, H * 0.5 - g / 2 ); c.fillRect( 0, H * 0.5 + g / 2, T, H * 0.5 - g / 2 );
+	c.beginPath();
+	const rb = ( H * 0.54 - 2 * T * 0.78 ) / 2 + T * 0.78 / 2; // bowl radius to the stroke centre
+	c.lineWidth = T * 0.78;
+	c.strokeStyle = '#fff';
+	c.moveTo( T + g, H - T * 0.39 ); c.lineTo( W - rb - T * 0.39, H - T * 0.39 );
+	c.arc( W - rb - T * 0.39, H - T * 0.39 - rb, rb, - Math.PI / 2, Math.PI / 2, false );
+	c.lineTo( T + g, H - T * 0.39 - 2 * rb );
+	c.stroke();
+	poly( [ [ W * 0.38, H * 0.4 - g * 1.5 ], [ W * 0.38 + T * 1.1, H * 0.4 - g * 1.5 ], [ W, 0 ], [ W - T * 1.15, 0 ] ] );
+	c.restore();
+
+	// S: three bars and two stems, every corner open
+	c.save();
+	c.translate( 3 * step, 0 );
+	c.fillRect( g, H - T, W - g, T );
+	c.fillRect( g, H * 0.5 - T / 2, W - 2 * g, T );
+	c.fillRect( 0, 0, W - g, T );
+	c.fillRect( 0, H * 0.5 + T / 2 + g, T, H * 0.5 - 1.5 * T - 2 * g );
+	c.fillRect( W - T, T + g, T, H * 0.5 - 1.5 * T - 2 * g );
+	c.restore();
+
+}
+
+function drawStencil( canvas ) {
+
+	const { w, h } = STENCIL;
+	const R = rng( 1977 );
+	const mk = () => { const k = document.createElement( 'canvas' ); k.width = w; k.height = h; return k; };
+
+	// the clean cut letters, rotated to read upward along the canvas
+	const plate = mk();
+	{
+
+		const c = plate.getContext( '2d' );
+		const H = 140, W = 118, T = 22, gap = 7;
+		const total = 4 * W + 3 * T * 0.9;
+		// reading space ( x along the text, y up ) onto the canvas: text runs up the canvas, letter tops point left
+		c.setTransform( 0, - 1, - 1, 0, w / 2 + H / 2, h / 2 + total / 2 );
+		c.fillStyle = c.strokeStyle = '#fff';
+		stencilLetters( c, H, W, T, gap );
+
+	}
+
+	const out = canvas.getContext( '2d' );
+	out.clearRect( 0, 0, w, h );
+
+	// overspray: a soft halo, then a fine mist of dots only where the halo reaches
+	const halo = mk();
+	{
+
+		const c = halo.getContext( '2d' );
+		c.filter = 'blur( 9px )';
+		c.drawImage( plate, 0, 0 );
+		c.filter = 'none';
+
+	}
+
+	const mist = mk();
+	{
+
+		const c = mist.getContext( '2d' );
+		for ( let i = 0; i < 5200; i ++ ) {
+
+			c.globalAlpha = 0.2 + R() * 0.6;
+			c.fillStyle = '#fff';
+			const r = 0.5 + R() * 1.3;
+			c.beginPath(); c.arc( R() * w, R() * h, r, 0, Math.PI * 2 ); c.fill();
+
+		}
+
+		c.globalCompositeOperation = 'destination-in';
+		c.filter = 'blur( 14px )';
+		c.drawImage( plate, 0, 0 );
+		c.filter = 'none';
+
+	}
+
+	out.globalAlpha = 0.26;
+	out.drawImage( halo, 0, 0 );
+	out.globalAlpha = 0.55;
+	out.drawImage( mist, 0, 0 );
+
+	// the paint itself, slightly soft at the edge and a little thin overall
+	const core = mk();
+	{
+
+		const c = core.getContext( '2d' );
+		c.filter = 'blur( 1.1px )';
+		c.drawImage( plate, 0, 0 );
+		c.filter = 'none';
+		c.globalCompositeOperation = 'destination-out';
+		// uneven density: soft blotches of thin paint
+		for ( let i = 0; i < 60; i ++ ) {
+
+			const x = R() * w, y = R() * h, r = 14 + R() * 38;
+			const g = c.createRadialGradient( x, y, 0, x, y, r );
+			g.addColorStop( 0, `rgba( 0, 0, 0, ${ 0.1 + R() * 0.3 } )` );
+			g.addColorStop( 1, 'rgba( 0, 0, 0, 0 )' );
+			c.fillStyle = g;
+			c.fillRect( x - r, y - r, 2 * r, 2 * r );
+
+		}
+
+		// fine pinholes
+		for ( let i = 0; i < 1800; i ++ ) {
+
+			c.globalAlpha = 0.5 + R() * 0.5;
+			c.beginPath(); c.arc( R() * w, R() * h, 0.4 + R() * 1.2, 0, Math.PI * 2 ); c.fill();
+
+		}
+
+		// wear: short scratches through the paint, mostly along the height
+		c.globalAlpha = 1;
+		c.lineCap = 'round';
+		for ( let i = 0; i < 14; i ++ ) {
+
+			const x = R() * w, y = R() * h, a = ( R() - 0.5 ) * 0.7 + Math.PI / 2, l = 12 + R() * 60;
+			c.strokeStyle = `rgba( 0, 0, 0, ${ 0.5 + R() * 0.5 } )`;
+			c.lineWidth = 0.5 + R() * 1.4;
+			c.beginPath(); c.moveTo( x, y ); c.lineTo( x + Math.cos( a ) * l, y + Math.sin( a ) * l ); c.stroke();
+
+		}
+
+	}
+
+	out.globalAlpha = 0.93;
+	out.drawImage( core, 0, 0 );
+	out.globalAlpha = 1;
+
+}
+
+// the stencil texture, drawn on first use and uploaded when a GPU device exists ( the cockpit calls uploadStencil )
+function makeStencil() {
+
+	const canvas = document.createElement( 'canvas' );
+	canvas.width = STENCIL.w;
+	canvas.height = STENCIL.h;
+	drawStencil( canvas );
+	const texture = new Texture( { label: 'mars stencil', width: STENCIL.w, height: STENCIL.h, format: 'rgba8unorm', usage: [ 'sample', 'copyDst', 'render' ], mips: true, sampler: 'anisoClamp' } );
+	let done = false;
+	const upload = () => {
+
+		if ( done ) return;
+		done = true;
+		GPU.queue.copyExternalImageToTexture( { source: canvas }, { texture: texture.getGPU() }, [ STENCIL.w, STENCIL.h ] );
+		generateMipmaps( texture );
+
+	};
+
+	return { canvas, texture, upload };
+
+}
+
 // Brushed aluminium slabs ( Mars ): metallic, roughness ~0.35 with vertical streak variation, horizontal panel
 // joints, louvred grilles on the two outer slabs, anodised dark side and back faces. Laid out in the robot's own
 // frame ( lx across, ly up from the floor ).
 export function marsMaterial() {
 
-	return lit( 'mars aluminium', {
+	const stencil = makeStencil();
+	const m = lit( 'mars aluminium', {
 		roughness: 0.35, metalness: 1, modules: [ cabinModule, marsModule ],
+		textures: { cpStencilTex: stencil.texture },
 		surface: PRE + /* wgsl */`
 	let q = p - MARS_O;
 	let lx = dot( q, MARS_R );
@@ -343,7 +551,19 @@ export function marsMaterial() {
 	var rough = clamp( 0.33 + 0.05 * streak + 0.03 * fine + 0.12 * ( 0.5 + 0.5 * blotch ), 0.2, 0.7 );
 	rough = mix( 0.55, rough, aluMask );
 	rough = mix( rough, 0.8, max( joint * ff, slot ) );
-	let metal = mix( 0.6, 1.0, aluMask ) * ( 1.0 - 0.7 * max( joint * ff, slot ) );
+	var metal = mix( 0.6, 1.0, aluMask ) * ( 1.0 - 0.7 * max( joint * ff, slot ) );
+
+	// the stencilled name: white paint on the outer side face of the two outer slabs ( the first and the last )
+	let side = dot( ln, MARS_R );
+	let sideOut = smoothstep( 0.8, 0.95, abs( side ) ) * step( 1.4 * MARS_P, abs( lx ) );
+	let sdn = dot( q, MARS_N );
+	let sUv = vec2f( 0.5 - sign( side ) * sdn / MARS_D, ( ${ f( STENCIL.top ) } - ly ) / ${ f( STENCIL.height ) } );
+	let sPaint = textureSample( cpStencilTex, smpAnisoClamp, clamp( sUv, vec2f( 0.0 ), vec2f( 1.0 ) ) ).a;
+	let sReg = sideOut * step( 0.0, sUv.y ) * ( 1.0 - step( 1.0, sUv.y ) );
+	let paint = sPaint * sReg * ( 0.9 + 0.1 * grime );
+	alb = mix( alb, vec3f( 0.86, 0.87, 0.85 ) * ( 0.94 + 0.06 * fine ), paint );
+	rough = mix( rough, 0.78, paint );
+	metal = mix( metal, 0.0, paint );
 
 	// brushing: the grooves run vertically, so the normal wobbles across; joints and louvres tilt it up and down
 	var nl = ln + MARS_R * ( streak * 0.012 + fine * 0.01 ) * aluMask;
@@ -360,6 +580,9 @@ export function marsMaterial() {
 ` + post( 0.0, 0.0, 0.0, 'metal', 0.0, 0.6 ),
 		defines: { MATERIAL_SUN_MODULATION: 1 },
 	} );
+	m.uploadStencil = stencil.upload;
+	m.stencilCanvas = stencil.canvas;
+	return m;
 
 }
 
@@ -371,6 +594,7 @@ const MARS_O: vec3f = ${ v3( MARS.base ) };
 const MARS_R: vec3f = ${ v3( MARS.right ) };
 const MARS_N: vec3f = ${ v3( MARS.normal ) };
 const MARS_H: f32 = ${ f( MARS.h ) };
+const MARS_D: f32 = ${ f( MARS.d ) };
 const MARS_SLAB: f32 = ${ f( MARS.slab ) };
 const MARS_P: f32 = ${ f( MARS.pitch ) };
 fn marsLine( x: f32, j: f32 ) -> f32 { return 1.0 - smoothstep( 0.0007, 0.0017, abs( x - j ) * MARS_H ); }
