@@ -14,7 +14,8 @@
 // Event: { kind, slot, rel: [ x y z ], dist, T, tau, body, name, branch }, kind one of periapsis | apoapsis | soi-in | soi-out |
 // closest | impact | inner. dist is the distance in M from the frame centre ( Boyer-Lindquist r about the hole ).
 import * as K from '../physics/kerrCPU.js';
-import { ShipFlight, substepSize, THRUST } from '../flight/ShipFlight.js';
+import { ShipFlight, substepSize } from '../flight/ShipFlight.js';
+import { burnM } from './maneuver.js';
 import { pointToOut } from '../flight/charts.js';
 import { PlanetField } from './field.js';
 import { shipMotion, makeMotion, orbitBasis, unit3 } from './frame.js';
@@ -264,7 +265,7 @@ function burn( sim, node ) {
 	const wPre = m.dir.map( ( c ) => c * m.speed );
 	if ( mag > 0 ) sim._kick( sim.s, mag, unit3( v ), Infinity );
 	const m2 = shipMotion( sim.s, sim.field, sim.timeOffset, makeMotion() );
-	return { T: m.T, tau: sim.s.tau, slot: m.frame + 1, rel: m.rel.slice(), pos: m.pos.slice(), basis: { pro: b.pro, nrm: b.nrm, rad: b.rad }, dvVec: v, dv: mag, burnM: mag / THRUST, wPre, wPost: m2.dir.map( ( c ) => c * m2.speed ) };
+	return { T: m.T, tau: sim.s.tau, slot: m.frame + 1, rel: m.rel.slice(), pos: m.pos.slice(), basis: { pro: b.pro, nrm: b.nrm, rad: b.rad }, dvVec: v, dv: mag, burnM: burnM( [ mag, 0, 0 ] ), wPre, wPost: m2.dir.map( ( c ) => c * m2.speed ) };
 
 }
 

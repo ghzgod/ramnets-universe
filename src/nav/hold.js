@@ -2,19 +2,19 @@
 // direction, through ShipControl's own rate smoothing and limit: a hold is a pilot with a very steady hand, not a teleport.
 //
 //   hold.mode            'off' | 'stability' | 'prograde' | 'retrograde' | 'normal' | 'antinormal' | 'radialin' | 'radialout' | 'maneuver'
-//   hold.assist( dt, steering, tgt, quat )   the ShipControl hook ( quat: the ship's orientation )
+//   hold.assist( steering, tgt, quat )       the ShipControl hook ( quat: the ship's orientation )
 //   hold.desired( basis, nodeDir )           the world direction a mode points at ( null: none / stability )
 import { Vector3 } from '../engine/math/index.js';
 
 export const HOLDS = [
-	{ id: 'stability', label: 'Stab', title: 'Stability: hold the current heading', key: 'KeyT', glyph: 'T' },
-	{ id: 'prograde', label: 'Pro', title: 'Prograde', key: 'KeyY', glyph: 'Y' },
-	{ id: 'retrograde', label: 'Retro', title: 'Retrograde', key: 'KeyU', glyph: 'U' },
-	{ id: 'normal', label: 'Norm', title: 'Normal', key: 'KeyI', glyph: 'I' },
-	{ id: 'antinormal', label: 'Anti', title: 'Anti-normal', key: 'KeyO', glyph: 'O' },
-	{ id: 'radialin', label: 'In', title: 'Radial in', key: 'BracketLeft', glyph: '[' },
-	{ id: 'radialout', label: 'Out', title: 'Radial out', key: 'BracketRight', glyph: ']' },
-	{ id: 'maneuver', label: 'Node', title: 'Maneuver', key: 'KeyP', glyph: 'P' },
+	{ id: 'stability', label: 'Stability', short: 'Stab', title: 'Stability: hold the current heading', key: 'KeyT', glyph: 'T' },
+	{ id: 'prograde', label: 'Prograde', short: 'Pro', title: 'Prograde', key: 'KeyY', glyph: 'Y' },
+	{ id: 'retrograde', label: 'Retrograde', short: 'Retro', title: 'Retrograde', key: 'KeyU', glyph: 'U' },
+	{ id: 'normal', label: 'Normal', short: 'Norm', title: 'Normal', key: 'KeyI', glyph: 'I' },
+	{ id: 'antinormal', label: 'Anti-normal', short: 'Anti', title: 'Anti-normal', key: 'KeyO', glyph: 'O' },
+	{ id: 'radialin', label: 'Radial in', short: 'In', title: 'Radial in', key: 'BracketLeft', glyph: '[' },
+	{ id: 'radialout', label: 'Radial out', short: 'Out', title: 'Radial out', key: 'BracketRight', glyph: ']' },
+	{ id: 'maneuver', label: 'Maneuver', short: 'Node', title: 'Maneuver: point at the node, burn throttled', key: 'KeyP', glyph: 'P' },
 ];
 
 const RATE_GAIN = 2.2; // 1 / s: turn rate per radian of error
@@ -61,7 +61,7 @@ export class Hold {
 
 	}
 
-	assist( dt, steering, tgt, quat ) {
+	assist( steering, tgt, quat ) {
 
 		const f = this._fwd.set( 0, 0, - 1 ).applyQuaternion( quat );
 		if ( this.mode === 'off' ) return;

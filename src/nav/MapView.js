@@ -57,7 +57,7 @@ export class MapView {
 		this._saved = { pos: cam.position.clone(), quat: cam.quaternion.clone(), fov: cam.fov, near: cam.near, far: cam.far };
 		this.active = true;
 		this.focus = this.app.mode === 'explore' ? 0 : 1;
-		this.dist = this.focus ? 30 : 130;
+		this.dist = ( this.focus ? 30 : 130 ) * Math.max( 1, 1.1 / ( cam.aspect || 1 ) ); // a portrait screen is as wide as it is narrow: back off to fit
 		this._focusPos( this.look );
 		if ( document.pointerLockElement ) document.exitPointerLock();
 		this.app.input.consumeLook();

@@ -1,4 +1,5 @@
 import { C, Screen, text } from './theme.js';
+import { paintBall } from '../../nav/ballPaint.js';
 
 const S = 4;
 
@@ -35,9 +36,20 @@ export class FlightScreen extends Screen {
 
 	}
 
+	// orbital navigation: the attitude ball and its readout on the right of the screen ( att null: none, the screen as before )
+	setAttitude( att ) {
+
+		const key = att ? JSON.stringify( { r: att.rad.map( ( v ) => Math.round( v * 100 ) ), t: att.text, m: att.marks.map( ( k ) => [ k.id, k.s.map( ( v ) => Math.round( v * 100 ) ) ] ) } ) : '';
+		if ( key === this._attKey ) return;
+		this._attKey = key;
+		this.att = att && { rad: att.rad.slice(), north: att.north.slice(), text: att.text, marks: att.marks.map( ( k ) => ( { id: k.id, col: k.col, s: k.s.slice() } ) ) };
+		this.dirty = true;
+
+	}
+
 	paint( ctx ) {
 
-		const f = this.f;
+		const f = this.f, att = this.att;
 		ctx.fillStyle = C.bg;
 		ctx.fillRect( 0, 0, this.width, this.height );
 		ctx.scale( S, S );
@@ -45,7 +57,7 @@ export class FlightScreen extends Screen {
 		const val = f.warn ? C.amber : C.text;
 		text( ctx, 'FLIGHT', 8, 14, { size: 6, color: C.dim, ls: 1 } );
 		text( ctx, formatSpeed( f.speedC ), 8, 36, { size: 15, color: val } );
-		text( ctx, formatRadius( f.radiusM ), 88, 36, { size: 8, color: val } );
+		text( ctx, formatRadius( f.radiusM ), att ? 8 : 88, att ? 47 : 36, { size: att ? 7 : 8, color: val } );
 		text( ctx, `TIDE ${ formatTide( f.tideGPerM ) } g/m`, 8, 56, { size: 7, color: val } );
 		const hullBad = f.hull && f.hull !== 'OK';
 		text( ctx, `HULL ${ f.hull }   SPIN ${ f.spin.toFixed( 2 ) }`, 8, 70, { size: 7, color: hullBad || f.warn ? C.amber : C.dim } );
@@ -54,6 +66,13 @@ export class FlightScreen extends Screen {
 		ctx.fillRect( 8, 77, 138, 3 );
 		ctx.fillStyle = val;
 		ctx.fillRect( 8, 77, 138 * Math.max( 0, Math.min( 1, f.proximity ) ), 3 );
+
+		if ( att ) {
+
+			paintBall( ctx, 124, 36, 21, att, this._ball || ( this._ball = {} ) );
+			text( ctx, att.text, 8, 86, { size: 5, color: C.dim } );
+
+		}
 
 	}
 

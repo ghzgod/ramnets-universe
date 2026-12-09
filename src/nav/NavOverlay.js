@@ -15,7 +15,9 @@ const FRAME_COL = [ [ 0.48, 0.78, 0.86 ], [ 0.67, 0.59, 0.92 ], [ 0.52, 0.86, 0.
 const GREEN = [ 0.5, 0.9, 0.6 ], VIOLET = [ 0.72, 0.6, 0.95 ], CYAN = [ 0.43, 0.78, 0.9 ];
 const MAX_PATH_NODES = 1400;
 const ORBIT_POINTS = 96;
-const FAINT = 0.42; // flight views: the path and markers show at this alpha
+const FAINT = 0.3; // flight views: the path and markers show at this alpha ( the path itself 0.85 of that: about 25 % )
+const ORBIT_FAINT = 0.015, ORBIT_EMPH = 0.08; // the map's planet orbits, and those of the focus and the bodies the path meets ( the ink gain is 1.6 and sRGB lifts it: these read as about 12 % and 45 % )
+const PRIORITY = { impact: 0, 'soi-in': 1, 'soi-out': 1, closest: 2, periapsis: 3, apoapsis: 4 }; // which label survives a collision
 const FLIGHT_SPAN = 120; // flight views draw only this much path ahead ( M ), fading out
 const HANDLE_PX = 46;
 
@@ -37,6 +39,10 @@ export class NavOverlay {
 		this._p = [ 0, 0, 0 ];
 		this._q = [ 0, 0 ];
 		this._seen = new Set();
+		this._cand = [];
+		this.emph = new Set(); // body indices drawn out ( brighter orbit, SOI ring )
+		this._builtFocus = - 2;
+		this._builtFrame = - 2;
 		this.labels = []; // { x, y, text, kind } for the panel
 		this.handles = []; // { k, x, y, dx, dy }: the node's handles on screen
 		this.nodePx = null;
@@ -85,41 +91,79 @@ export class NavOverlay {
 
 	}
 
-	// the planets' orbits as one cached run of nodes per body
+	// one planet's orbit as a run of nodes
+	_orbit( lines, b, alpha ) {
+
+		const pt = this._p;
+		for ( let i = 0; i <= ORBIT_POINTS; i ++ ) {
+
+			orbitPosition( b.r, i / ORBIT_POINTS * 6.2831853, b.tilt, 0, 0, pt );
+			lines.node( pt[ 0 ], pt[ 1 ], pt[ 2 ], 0, INK, alpha, 1 );
+
+		}
+
+		lines.cut();
+
+	}
+
+	// the planets' orbits: faint, one cached run per body; the emphasised bodies ( the focus, the ones the path meets ) are written brighter
 	_orbits( lines ) {
 
-		const model = this.nav.model;
+		const model = this.nav.model, bodies = model.bodies;
 		if ( this.orbitModel !== model ) {
 
-			const from = lines.n;
-			const pt = [ 0, 0, 0 ];
-			for ( const b of model.bodies ) {
-
-				for ( let i = 0; i <= ORBIT_POINTS; i ++ ) {
-
-					orbitPosition( b.r, i / ORBIT_POINTS * 6.2831853, b.tilt, 0, 0, pt );
-					lines.node( pt[ 0 ], pt[ 1 ], pt[ 2 ], 0, INK, 0.09, 1 );
-
-				}
-
-				lines.cut();
-
-			}
-
-			this.orbitCache = lines.snapshot( from );
-			lines.n = from;
+			this.orbitCache = bodies.map( ( b ) => { const from = lines.n; this._orbit( lines, b, ORBIT_FAINT ); const s = lines.snapshot( from ); lines.n = from; return s; } );
 			this.orbitModel = model;
 
 		}
 
-		lines.append( this.orbitCache );
+		for ( let i = 0; i < bodies.length; i ++ ) {
+
+			if ( this.emph.has( i ) ) this._orbit( lines, bodies[ i ], ORBIT_EMPH );
+			else lines.append( this.orbitCache[ i ] );
+
+		}
+
+	}
+
+	// a dashed circle at a body's sphere of influence, facing the screen ( the sphere's limb ), for the emphasised bodies
+	_soiRings( M, cam ) {
+
+		const bodies = this.nav.model.bodies, e = cam.matrixWorld.elements, o = this.offsets, q = this._q, q2 = [ 0, 0, 0 ];
+		for ( const i of this.emph ) {
+
+			const b = bodies[ i ], k = ( i + 1 ) * 4, R = b.frame;
+			if ( ! this.project( o[ k ], o[ k + 1 ], o[ k + 2 ], q2 ) || ! this.project( o[ k ] + e[ 0 ] * R, o[ k + 1 ] + e[ 1 ] * R, o[ k + 2 ] + e[ 2 ] * R, q ) ) continue;
+			const r = Math.hypot( q[ 0 ] - q2[ 0 ], q[ 1 ] - q2[ 1 ] );
+			if ( r < 6 || r > 4000 ) continue;
+			const n = 2 * Math.min( 60, Math.max( 12, Math.round( r / 8 ) ) ), col = FRAME_COL[ i % FRAME_COL.length ];
+			for ( let j = 0; j < n; j += 2 ) {
+
+				const a0 = j / n * 6.2831853, a1 = ( j + 1 ) / n * 6.2831853;
+				M.screen( [ [ q2[ 0 ] + r * Math.cos( a0 ), q2[ 1 ] + r * Math.sin( a0 ) ], [ q2[ 0 ] + r * Math.cos( a1 ), q2[ 1 ] + r * Math.sin( a1 ) ] ], col, 0.35, 1 );
+
+			}
+
+		}
+
+	}
+
+	// the bodies worth drawing out: the map's focus, the ship's frame, and every body the path meets
+	_emphasis( res ) {
+
+		const s = this.emph;
+		s.clear();
+		const nav = this.nav, f = nav.map.active ? nav.map.focusBody() : - 1;
+		if ( f >= 0 ) s.add( f );
+		if ( nav.motion.frame >= 0 ) s.add( nav.motion.frame );
+		if ( res ) for ( const e of res.events ) if ( e.body >= 0 && e.kind !== 'periapsis' && e.kind !== 'apoapsis' ) s.add( e.body );
 
 	}
 
 	_path( lines, res, map ) {
 
 		const pts = res.points, n = res.count, step = Math.max( 1, Math.ceil( n / MAX_PATH_NODES ) );
-		const width = map ? 1.5 : 1.4;
+		const width = map ? 1.5 : 1;
 		const last = n - 1;
 		let run = 0; // flight views: only the first FLIGHT_SPAN M of the path, fading out along it
 		this.flightTau = Infinity;
@@ -145,35 +189,6 @@ export class NavOverlay {
 
 	}
 
-	// three faint great circles of a body's sphere of influence, drawn about the body ( its own slot )
-	_spheres( lines, res ) {
-
-		const bodies = this.nav.model.bodies, used = new Set();
-		for ( const e of res ? res.events : [] ) if ( ( e.kind === 'soi-in' || e.kind === 'soi-out' ) && e.body >= 0 ) used.add( e.body );
-		const near = this.nav.motion.frame;
-		if ( near >= 0 ) used.add( near );
-		const f = this.nav.map.focusBody();
-		if ( f >= 0 && f < bodies.length ) used.add( f );
-		for ( const i of used ) {
-
-			const R = bodies[ i ].frame, n = 36;
-			for ( let ax = 0; ax < 3; ax ++ ) {
-
-				for ( let k = 0; k <= n; k ++ ) {
-
-					const a = k / n * 6.2831853, c = R * Math.cos( a ), s = R * Math.sin( a );
-					lines.node( ax === 0 ? 0 : c, ax === 1 ? 0 : ax === 0 ? c : s, ax === 2 ? 0 : s, i + 1, FRAME_COL[ i % FRAME_COL.length ], 0.2, 1 );
-
-				}
-
-				lines.cut();
-
-			}
-
-		}
-
-	}
-
 	// per frame. s: { camera, map ( bool ), res ( prediction or null ), tau, timeRate, ship ( world Vector3 or null ), ball ( data or null ), flight ( bool ) }
 	update( s ) {
 
@@ -192,7 +207,7 @@ export class NavOverlay {
 		const W = hud.width, H = hud.height, dpr = hud.dpr;
 		const mapDist = s.map ? nav.map.dist : 0;
 		const view = { viewProj: _vp.elements, width: W * dpr, height: H * dpr, dpr, offsets: this.offsets,
-			fade: s.map ? [ mapDist * 1.1, mapDist * 3, 0.4 ] : [ 40, 600, 0.3 ], alpha: s.map ? 1 : FAINT };
+			fade: s.map ? [ mapDist * 1.1, mapDist * 3, 0.4 ] : [ 20, 160, 0.15 ], alpha: s.map ? 1 : FAINT };
 		hud.navLines.view( view );
 		hud.navMarks.view( { ...view, fade: [ 1e9, 1, 1 ], alpha: s.map ? 1 : FAINT } );
 		hud.navBall.view( { width: W * dpr, height: H * dpr, dpr } );
@@ -200,14 +215,15 @@ export class NavOverlay {
 		// world-space nodes: rewritten when the prediction, the view kind or the model changed
 		const res = s.res;
 		const ver = ( res ? nav.predictor.version : - 2 ) + ( s.map ? 0.5 : 0 );
-		if ( ver !== this._builtVersion || this._builtModel !== model ) {
+		const focus = s.map ? nav.map.focusBody() : - 1, frame = nav.motion.frame;
+		if ( ver !== this._builtVersion || this._builtModel !== model || focus !== this._builtFocus || frame !== this._builtFrame ) {
 
-			this._builtVersion = ver; this._builtModel = model;
+			this._builtVersion = ver; this._builtModel = model; this._builtFocus = focus; this._builtFrame = frame;
+			this._emphasis( res );
 			const L = hud.navLines;
 			L.begin();
 			if ( s.map ) this._orbits( L );
 			if ( res ) this._path( L, res, s.map );
-			if ( s.map ) this._spheres( L, res );
 			L.upload();
 
 		}
@@ -222,6 +238,8 @@ export class NavOverlay {
 		seen.clear();
 		if ( res ) {
 
+			const cand = this._cand;
+			cand.length = 0;
 			for ( const e of res.events ) {
 
 				if ( e.kind === 'inner' || e.tau < s.tau - 1e-6 || ( ! s.map && e.tau > this.flightTau ) ) continue;
@@ -230,9 +248,13 @@ export class NavOverlay {
 				if ( ! this.project( p[ 0 ], p[ 1 ], p[ 2 ], q ) ) continue;
 				const rgb = e.kind === 'impact' ? [ 1, 0.35, 0.3 ] : e.kind === 'closest' ? CYAN : frameColor( e.slot );
 				this._glyph( M, e.kind, q[ 0 ], q[ 1 ], rgb, s.map ? 0.95 : 1 );
-				if ( s.map ) this._addLabel( q[ 0 ], q[ 1 ], this._label( e, s ), e.kind );
+				if ( s.map && q[ 0 ] > 4 && q[ 0 ] < W - 4 && q[ 1 ] > 4 && q[ 1 ] < H - 4 ) cand.push( { x: q[ 0 ], y: q[ 1 ], e } );
 
 			}
+
+			// labels in priority order; one that would sit on a placed label is nudged a line up or down, or dropped
+			cand.sort( ( a, b ) => PRIORITY[ a.e.kind ] - PRIORITY[ b.e.kind ] );
+			for ( const c of cand ) this._addLabel( c.x, c.y, this._label( c.e, s ), c.e.kind );
 
 			const ni = res.node;
 			if ( ni ) {
@@ -258,17 +280,23 @@ export class NavOverlay {
 
 		}
 
+		if ( s.map ) this._soiRings( M, cam );
 		if ( s.ball ) this._ball( hud, M, s.ball, W, H ); else hud.navBall.visible = false;
 		M.upload();
 
 	}
 
-	// a map label, unless it would sit on one already placed ( about 6.5 px a character, 15 px a line )
+	// a map label, unless it would sit on one already placed ( about 7.8 px a character, 15 px a line )
 	_addLabel( x, y, text, kind ) {
 
-		const w = text.length * 6.5;
-		for ( const l of this.labels ) if ( Math.abs( l.y - y ) < 15 && x < l.x + l.w + 24 && l.x < x + w + 24 ) return;
-		this.labels.push( { x, y, w, text, kind } );
+		const w = text.length * 7.8;
+		for ( const dy of [ 0, 16, - 16 ] ) {
+
+			if ( this.labels.some( ( l ) => Math.abs( l.y - y - dy ) < 15 && x < l.x + l.w + 24 && l.x < x + w + 24 ) ) continue;
+			this.labels.push( { x, y: y + dy, w, text, kind } );
+			return;
+
+		}
 
 	}
 
@@ -277,12 +305,12 @@ export class NavOverlay {
 		const t = formatSpan( ( e.tau - s.tau ) / s.timeRate );
 		switch ( e.kind ) {
 
-			case 'periapsis': return `Periapsis ${ e.dist.toFixed( e.dist < 10 ? 2 : 1 ) } M  ${ t }`;
-			case 'apoapsis': return `Apoapsis ${ e.dist.toFixed( e.dist < 100 ? 1 : 0 ) } M  ${ t }`;
-			case 'soi-in': return `${ e.name } sphere in  ${ t }`;
-			case 'soi-out': return `${ e.name } sphere out  ${ t }`;
-			case 'closest': return `${ e.name } closest ${ e.dist.toFixed( 1 ) } M  ${ t }`;
-			default: return `Impact ${ e.body >= 0 ? e.name : 'horizon' }  ${ t }`;
+			case 'periapsis': return `Periapsis ${ e.dist.toFixed( e.dist < 10 ? 2 : 1 ) } M, in ${ t }`;
+			case 'apoapsis': return `Apoapsis ${ e.dist.toFixed( e.dist < 100 ? 1 : 0 ) } M, in ${ t }`;
+			case 'soi-in': return `Enters ${ e.name }, in ${ t }`;
+			case 'soi-out': return `Leaves ${ e.name }, in ${ t }`;
+			case 'closest': return `Closest ${ e.dist.toFixed( 1 ) } M, in ${ t }`;
+			default: return `Impact ${ e.body >= 0 ? e.name : 'horizon' }, in ${ t }`;
 
 		}
 

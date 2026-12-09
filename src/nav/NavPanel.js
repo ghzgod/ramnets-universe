@@ -37,7 +37,8 @@ export class NavPanel {
 		this.buttons = new Map();
 		HOLDS.forEach( ( h, i ) => {
 
-			const b = el( 'button', 'nb-hold', h.label );
+			const b = el( 'button', 'nb-hold' );
+			b.innerHTML = `<span class="long">${ h.label }</span><span class="short">${ h.short }</span>`;
 			b.type = 'button';
 			b.title = `${ h.title } (${ h.glyph })`;
 			b.setAttribute( 'aria-label', h.title );
@@ -95,11 +96,13 @@ export class NavPanel {
 
 	}
 
-	// d: { ball ( bool ), speedText, frameText, warp, hold, node ( describe() record or null ), labels, map }
+	// d: { ball ( bool ), compact ( bool ), speedText, frameText, warp, hold, node ( describe() record or null ), labels, map }
 	update( d, W, H ) {
 
-		this.hud.hidden = ! d.ball;
-		if ( d.ball ) {
+		// the chase view: the ball with its readout and the hold buttons around it; the cockpit: only the hold row and the warp ( the ball is on the dash )
+		this.hud.hidden = ! ( d.ball || d.compact );
+		this.hud.dataset.compact = d.compact ? '1' : '0';
+		if ( d.ball || d.compact ) {
 
 			const L = ballLayout( W, H );
 			if ( L.R !== this._R ) {

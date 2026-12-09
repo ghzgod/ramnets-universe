@@ -1,7 +1,7 @@
 // Maneuver node arithmetic. A node is { tau, dv: [ prograde, normal, radial out ] } ( tau: ship proper time in M, dv in c ).
-// The engine's thrust is 0.05 c per M of proper time, so a burn of dv takes dv / THRUST M: a few hundredths of a second for the
-// delta-v a fraction of a percent of c. The panel says so ( formatSpan ) instead of rounding a burn to nothing.
-import { THRUST } from '../flight/ShipFlight.js';
+// The engine's thrust is 0.05 c per M of proper time, so full thrust delivers a small burn in a few hundredths of a second. With the
+// maneuver hold the engine is throttled so the burn lasts at least MIN_BURN_S; the panel shows that real duration.
+import { THRUST, TIME_RATE } from '../flight/ShipFlight.js';
 
 export const C_KMS = 299792.458;
 export const AXES = [ 'prograde', 'retrograde', 'normal', 'anti-normal', 'radial out', 'radial in' ]; // six handles, axis k = 2 * component + sign
@@ -17,8 +17,9 @@ export function dragHandle( node, k, amount ) {
 
 }
 
-// burn duration in M of proper time
-export const burnM = ( dv ) => dvMagnitude( dv ) / THRUST;
+// burn duration in M of proper time: the maneuver hold throttles the engine so a burn lasts at least MIN_BURN_S of wall time
+export const MIN_BURN_S = 2.5;
+export const burnM = ( dv, timeRate = TIME_RATE ) => Math.max( dvMagnitude( dv ) / THRUST, MIN_BURN_S * timeRate );
 
 // seconds of wall time ( ship clock ) from M of proper time
 export const toSeconds = ( m, timeRate ) => m / timeRate;
@@ -42,16 +43,21 @@ export function formatDv( c ) {
 
 }
 
-// What the panel shows. info: the prediction's node record ( dv, wPost ); motion: the current velocity ( dir * speed ), or null; tau: now.
-// startIn is the countdown to the burn start ( node time minus half the burn ), in ship seconds; remaining counts down inside the burn window.
-export function describe( node, info, tau, timeRate, wNow = null ) {
+// The burn window in proper time: centred on the node, as long as burnM says
+export function burnWindow( node, timeRate = TIME_RATE ) {
 
-	const total = info ? info.dv : dvMagnitude( node.dv );
-	const bm = total / THRUST;
-	const start = node.tau - bm / 2, end = node.tau + bm / 2;
-	let remaining = total;
-	if ( info && wNow && tau >= start && tau <= end + 1e-9 ) remaining = Math.hypot( info.wPost[ 0 ] - wNow[ 0 ], info.wPost[ 1 ] - wNow[ 1 ], info.wPost[ 2 ] - wNow[ 2 ] );
-	else if ( tau > end ) remaining = 0;
-	return { total, remaining, burnS: toSeconds( bm, timeRate ), startIn: toSeconds( start - tau, timeRate ), burning: tau >= start && tau <= end, burnStart: start };
+	const bm = burnM( [ node.total0 || dvMagnitude( node.dv ), 0, 0 ], timeRate );
+	return { bm, start: node.tau - bm / 2, end: node.tau + bm / 2 };
+
+}
+
+// What the panel shows. total is the whole burn ( node.total0 once it began ); node.dv is what is left of it. startIn is the countdown
+// to the burn start ( node time minus half the burn ), in ship seconds.
+export function describe( node, tau, timeRate ) {
+
+	const total = node.total0 || dvMagnitude( node.dv );
+	const { bm, start, end } = burnWindow( node, timeRate );
+	const burning = tau >= start && tau <= end;
+	return { total, remaining: tau > end ? 0 : dvMagnitude( node.dv ), burnS: toSeconds( bm, timeRate ), startIn: toSeconds( start - tau, timeRate ), burning, burnStart: start };
 
 }
