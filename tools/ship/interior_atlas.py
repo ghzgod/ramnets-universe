@@ -1,10 +1,12 @@
-"""Interior material library, one 4096 atlas of 8 x 8 cells of 512 px (base, normal, ORM, emissive).
+"""Interior material library, one 4096 x 2560 atlas of 8 x 5 cells of 512 px (base, normal, ORM, emissive).
 Cell names and sizes in metres (a cell is repeated by the shader, one cell per `m` metres of UV)."""
 CELL = 512
-COLS, ROWS = 8, 3
+COLS, ROWS = 8, 5
 CELLS = [('quilt_a', 0.5), ('quilt_b', 0.5), ('wall_panel', 0.5), ('wall_panel_b', 0.5), ('grate', 0.4), ('seat_fabric', 0.4), ('webbing', 0.2),
          ('alloy', 0.5), ('rubber', 0.5), ('switch_plate', 0.25), ('bezel', 0.3), ('cable', 0.1), ('handhold', 0.2), ('lamp', 0.2),
-         ('ceiling', 0.5), ('hatch', 0.5), ('locker', 0.5), ('floor_plate', 0.5), ('stripe', 0.3), ('carbon', 0.5), ('leather', 0.3), ('screen', 0.3), ('placard', 0.08), ('net', 0.2)]
+         ('ceiling', 0.5), ('hatch', 0.5), ('locker', 0.5), ('floor_plate', 0.5), ('stripe', 0.3), ('carbon', 0.5), ('leather', 0.3), ('screen', 0.3), ('placard', 0.08), ('net', 0.2),
+         ('console', 0.5), ('beam', 0.5), ('bezel_mid', 0.3), ('wall_upper', 0.5), ('wall_lower', 0.5), ('rail', 0.2), ('rail_y', 0.2), ('lever', 0.1),
+         ('legend', 0.1), ('cap_red', 0.05), ('cap_amber', 0.05), ('cap_green', 0.05), ('duct', 0.3), ('cable_red', 0.1), ('cable_blue', 0.1)]
 
 
 def layout():
@@ -53,17 +55,19 @@ def build(outdir, seed=3):
         c.nstrength = 0.8
         return c
 
-    def panel(rgb, rough, tone):
+    def panel(rgb, rough, tone, plate=True, sd=0.65, sh_=2.5, sa=0.7):
         c = cell(rgb, rough, 0.1)
         g = N(40, 40, 3)
         c.base *= 1 + tone * g[..., None]
         seam = A.seam_lines(x, y, S, S, [2, S - 2], [2, S - 2], 3)
-        c.base *= (1 - 0.65 * seam[..., None])
-        c.height = -2.5 * seam + 0.5 * N(2, 2)
-        c.ao = 1 - 0.7 * seam
+        c.base *= (1 - sd * seam[..., None])
+        c.height = -sh_ * seam + 0.5 * N(2, 2)
+        c.ao = 1 - sa * seam
         pts = A.edge_fasteners(0, 0, S, S, 64, 16)
         A.fasteners(c, x, y, pts, 4.0)
         # a recessed access plate with a latch
+        if not plate:
+            return c
         r = 1 - sm(0, 2, A.sd_round_box(x - 330, y - 300, 90, 60, 8))
         rim = r - (1 - sm(0, 2, A.sd_round_box(x - 330, y - 300, 84, 54, 6)))
         c.height += -1.5 * rim
@@ -155,7 +159,7 @@ def build(outdir, seed=3):
     rub.height = 0.8 * N(2, 2, 2)
     C['rubber'] = rub
     # switch plate: dark anodised with engraved outlines and tick marks, no lettering
-    sp = cell((0.1, 0.103, 0.108), 0.5, 0.5)
+    sp = cell((0.064, 0.066, 0.07), 0.6, 0.2)
     mk = A.seam_lines(x, y, S, S, [40, 470], [40, 470], 2.0) * 0.0
     for gx in range(1, 9):
         mk = np.maximum(mk, (np.abs(x - gx * 56) < 1.2) * (np.abs(y - 20) < 7) * 1.0)
@@ -181,7 +185,7 @@ def build(outdir, seed=3):
     lp.emi = np.ones((S, S, 3), np.float32) * (0.85 + 0.15 * N(40, 40, 2))[..., None]
     lp.height = 0.3 * N(2, 2)
     C['lamp'] = lp
-    ce = cell((0.52, 0.52, 0.5), 0.8)
+    ce = cell((0.44, 0.44, 0.43), 0.8)
     hole = A.blur(((x % 16 - 8) ** 2 + (y % 16 - 8) ** 2 < 6.5).astype(np.float32), 0.8)
     seam = A.seam_lines(x, y, S, S, [2, S - 2], [2, S - 2], 3)
     ce.base *= (1 - 0.45 * hole[..., None]) * (1 - 0.6 * seam[..., None]) * (1 + 0.05 * N(30, 30, 2)[..., None])
@@ -240,6 +244,41 @@ def build(outdir, seed=3):
     nt.height = 3.0 * cord
     nt.emi = np.zeros((S, S, 3), np.float32)
     C['net'] = nt
+
+    # round 6 cells: charcoal console face, matte anodised beam, mid grey bezel, two-tone walls, painted rails, legends, caps
+    cn = cell((0.064, 0.066, 0.07), 0.6, 0.0)
+    cn.base *= 1 + 0.10 * N(1.2, 1.2)[..., None]
+    cn.height = 0.35 * N(2, 2)
+    C['console'] = cn
+    bm = cell((0.058, 0.06, 0.064), 0.7, 0.25)
+    bm.base *= 1 + 0.12 * N(0.8, 0.8)[..., None]
+    bm.height = 0.12 * N(8, 8)
+    bm.nstrength = 0.4
+    C['beam'] = bm
+    bz2 = cell((0.25, 0.252, 0.26), 0.5, 0.35)
+    bz2.height = 0.5 * N(2, 2)
+    C['bezel_mid'] = bz2
+    wu = panel((0.425, 0.43, 0.435), 0.6, 0.06, plate=False, sd=0.3, sh_=1.1, sa=0.35)
+    wu.base *= 1 + 0.03 * N(1, 1)[..., None]
+    C['wall_upper'] = wu
+    C['wall_lower'] = panel((0.15, 0.152, 0.158), 0.6, 0.06)
+    for nm, rgb, mt in (('rail', (0.22, 0.26, 0.31), 0.5), ('rail_y', (0.72, 0.52, 0.03), 0.2)):
+        rl = cell(rgb, 0.45, mt)
+        rl.height = 0.2 * N(3, 3)
+        C[nm] = rl
+    for nm, rgb in (('duct', (0.3, 0.302, 0.31)), ('cable_red', (0.3, 0.07, 0.06)), ('cable_blue', (0.07, 0.11, 0.26))):
+        dc = cell(rgb, 0.5, 0.5 if nm == 'duct' else 0.0)
+        dc.height = 0.15 * N(3, 3)
+        C[nm] = dc
+    lv = cell((0.78, 0.78, 0.8), 0.3, 1.0)
+    br = N(1.5, 90, 3)
+    lv.base *= 0.92 + 0.12 * br[..., None]
+    lv.height = 0.4 * br
+    C['lever'] = lv
+    lg = cell((0.7, 0.69, 0.66), 0.55)
+    C['legend'] = lg
+    for nm, rgb in (('cap_red', (0.55, 0.03, 0.02)), ('cap_amber', (0.8, 0.38, 0.02)), ('cap_green', (0.03, 0.4, 0.07))):
+        C[nm] = cell(rgb, 0.45)
 
     base = np.zeros((CELL * ROWS, CELL * COLS, 3), np.float32)
     nrm = np.zeros_like(base)
