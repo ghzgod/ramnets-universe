@@ -53,9 +53,20 @@
 .ru-ui .hidebtn.icon { width: 32px; padding: 0; justify-content: center; }
 
 .ru-ui .panel { position: absolute; background: var(--panel); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border: 1px solid var(--hair); border-radius: var(--r); color: var(--ink); pointer-events: auto; }
-.ru-ui .list { left: 32px; top: 100px; width: 300px; bottom: 292px; display: flex; flex-direction: column; overflow: hidden; }
+.ru-ui .list { left: 32px; top: 100px; width: 300px; bottom: calc(86px + var(--keys-h, 240px)); display: flex; flex-direction: column; overflow: hidden; }
 .ru-ui .list header { display: flex; justify-content: space-between; align-items: baseline; padding: 16px 16px 10px; }
 .ru-ui .list header span:last-child { font: 400 12px var(--num); color: var(--ink3); }
+.ru-ui .list header .hr { display: flex; align-items: center; gap: 6px; }
+.ru-ui .list .fold { display: grid; place-items: center; width: 24px; height: 24px; margin: -4px -6px -4px 0; border: 0; border-radius: 6px; background: none; color: var(--ink3); cursor: pointer; }
+.ru-ui .list .fold:hover { color: var(--ink); background: var(--sel); }
+.ru-ui .list .fold:focus-visible { outline: 2px solid var(--ink2); outline-offset: 1px; }
+.ru-ui .list .fold svg { width: 16px; height: 16px; transition: transform .18s ease; }
+.ru-ui[data-list="closed"] .list .fold svg { transform: rotate(180deg); }
+@media (min-width: 768px) {
+	.ru-ui[data-list="closed"] .list { bottom: auto; }
+	.ru-ui[data-list="closed"] .list > :not(header) { display: none; }
+	.ru-ui[data-list="closed"] .list header { padding-bottom: 14px; }
+}
 .ru-ui .search { margin: 0 16px; display: flex; align-items: center; gap: 10px; height: 36px; border-bottom: 1px solid var(--hair); color: var(--ink3); font: 400 15px var(--body); }
 .ru-ui .search input { flex: 1; min-width: 0; height: 100%; background: none; border: 0; outline: 0; color: var(--ink); font: 400 15px var(--body); }
 .ru-ui .search input::placeholder { color: var(--ink3); opacity: 1; }
@@ -231,6 +242,7 @@
 	.ru-ui .btn .long, .ru-ui .btn kbd { display: none; }
 	.ru-ui .btn .short { display: inline; }
 	.ru-ui .sheet .list { flex: 1; min-height: 0; margin: 14px -14px 0; }
+	.ru-ui .list .fold { display: none; } /* the sheet's grab handle folds it on a phone */
 	.ru-ui .sheet .list header, .ru-ui .sheet .list .search, .ru-ui .sheet .list .seg { margin-left: 14px; margin-right: 14px; }
 	.ru-ui .sheet .list header { padding: 0 0 8px; }
 	.ru-ui.has-sel .sheet .list header, .ru-ui.has-sel .sheet .list .search, .ru-ui.has-sel .sheet .list .seg { display: none; }

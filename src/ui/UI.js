@@ -75,7 +75,7 @@ export class UI {
    <div class="grab"></div>
    <aside class="panel card" hidden data-card></aside>
    <aside class="panel list">
-    <header><span class="lbl" data-listlbl>Bodies in orbit</span><span data-count>${ this.repos.length }</span></header>
+    <header><span class="lbl" data-listlbl>Bodies in orbit</span><span class="hr"><span data-count>${ this.repos.length }</span><button type="button" class="fold" data-a="fold" aria-expanded="true" aria-label="Collapse the project list">${ icon( 'chev' ) }</button></span></header>
     <label class="search">${ icon( 'search' ) }<input type="text" data-search placeholder="Find a project" aria-label="Find a project" autocomplete="off" spellcheck="false"></label>
     <div class="seg"><button type="button" class="on" data-seg="orig">Original <span data-n="orig">${ nOrig }</span></button><button type="button" data-seg="fork">Forks <span data-n="fork">${ nFork }</span></button></div>
     <div class="rows" data-rows></div>
@@ -122,7 +122,7 @@ export class UI {
 		const q = ( s ) => el.querySelector( s );
 		this.$ = { snd: q( '[data-snd]' ), soundmute: q( '[data-a=soundmute]' ), hotkeys: q( '[data-hotkeys]' ), dist: q( '[data-r=dist]' ), clock: q( '[data-r=clock]' ), card: q( '[data-card]' ), rows: q( '[data-rows]' ), search: q( '[data-search]' ),
 			count: q( '[data-count]' ), spin: q( '[data-spin]' ), spinval: q( '[data-spinval]' ), theme: q( '[data-a=theme]' ), lostclock: q( '[data-lostclock]' ),
-			lostcount: q( '[data-lostcount]' ), controls: q( '[data-a=controls]' ), sound: q( '[data-a=sound]' ), sndhost: q( '[data-sndhost]' ), music: q( '[data-a=music]' ), vol: q( '[data-vol]' ), msnote: q( '[data-msnote]' ), nOrig: q( '[data-n=orig]' ), nFork: q( '[data-n=fork]' ), home: q( '[data-a=home]' ), verr: q( '[data-verr]' ), mark: q( '[data-mark]' ), bodies: q( '[data-bodies]' ), lbl: q( '[data-listlbl]' ) };
+			lostcount: q( '[data-lostcount]' ), controls: q( '[data-a=controls]' ), sound: q( '[data-a=sound]' ), sndhost: q( '[data-sndhost]' ), music: q( '[data-a=music]' ), vol: q( '[data-vol]' ), msnote: q( '[data-msnote]' ), nOrig: q( '[data-n=orig]' ), nFork: q( '[data-n=fork]' ), home: q( '[data-a=home]' ), verr: q( '[data-verr]' ), mark: q( '[data-mark]' ), bodies: q( '[data-bodies]' ), lbl: q( '[data-listlbl]' ), fold: q( '[data-a=fold]' ) };
 
 		this.chart = new GalaxyChart( {
 			el: q( '[data-chart]' ), galaxy, home,
@@ -150,6 +150,12 @@ export class UI {
 		let keysOn = true;
 		try { keysOn = localStorage.getItem( 'ru.keys' ) !== '0'; } catch { /* default shown */ }
 		this.setKeys( keysOn );
+		let listOpen = true;
+		try { listOpen = localStorage.getItem( 'ru.list' ) !== '0'; } catch { /* default open */ }
+		this.setListOpen( listOpen );
+		// the project list stops above the hotkey legend, whatever its length in this view ( or none, with K )
+		this._keysRO = new ResizeObserver( () => this.el.style.setProperty( '--keys-h', this.$.hotkeys.offsetHeight + 'px' ) );
+		this._keysRO.observe( this.$.hotkeys );
 		this._out = ( e ) => { if ( this.$.snd.classList.contains( 'open' ) && ! this.$.snd.contains( e.target ) && ! this.$.sound.contains( e.target ) ) this.setSoundPanel( false, false ); };
 		window.addEventListener( 'pointerdown', this._out, true );
 		this._renderList();
@@ -282,6 +288,16 @@ export class UI {
 
 		this.el.dataset.keys = on ? 'on' : 'off';
 		try { localStorage.setItem( 'ru.keys', on ? '1' : '0' ); } catch { /* private mode */ }
+
+	}
+
+	// the project list folds to its header ( desktop ); kept in localStorage 'ru.list'
+	setListOpen( open ) {
+
+		this.el.dataset.list = open ? 'open' : 'closed';
+		this.$.fold.setAttribute( 'aria-expanded', open ? 'true' : 'false' );
+		this.$.fold.setAttribute( 'aria-label', open ? 'Collapse the project list' : 'Expand the project list' );
+		try { localStorage.setItem( 'ru.list', open ? '1' : '0' ); } catch { /* private mode */ }
 
 	}
 
@@ -687,6 +703,7 @@ ${ branches.length ? `<div class="moons"><span class="lbl">Branches, shown as mo
 			case 'controls': this._selReHide = false; this.setHidden( ! this._hidden ); break;
 			case 'sound': this.setSoundPanel( ! this.$.snd.classList.contains( 'open' ) ); break;
 			case 'soundmute': { const on = this.$.soundmute.getAttribute( 'aria-pressed' ) !== 'true'; this.setSound( on ); if ( this.cb.onSound ) this.cb.onSound( on ); break; }
+			case 'fold': this.setListOpen( this.el.dataset.list === 'closed' ); break;
 			case 'theme': this.setTheme( this.theme === 'light' ? 'dark' : 'light' ); break;
 			case 'fly': if ( this.selected && this.cb.onFly ) this.cb.onFly( this.selected ); break;
 			case 'return': this._return(); break;
