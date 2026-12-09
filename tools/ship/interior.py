@@ -62,28 +62,35 @@ def cyl_at(mb, c, n, r, h, mat, seg=14, off=0.0):
     mb.cyl(a, P.add(a, P.mul(n, h)), r, mat, seg)
 
 
+SC = [1.0]  # hardware scale (the overhead panel uses larger switches)
+
+
 def toggle(mb, p, n, mat_lever='i_alloy', lit=False):
+    k = SC[0]
     r, u = basis_of(n)
-    cyl_at(mb, p, n, 0.0085, 0.006, 'i_alloy', 12)  # bushing
+    cyl_at(mb, p, n, 0.0085 * k, 0.006 * k, 'i_alloy', 8)  # bushing
+    cyl_at(mb, P.add(p, P.mul(n, 0.006 * k)), n, 0.0058 * k, 0.003 * k, 'i_alloy', 6)  # hex nut
     tilt = RNG.choice((-0.35, 0.35, 0.0))
-    tip = P.add(P.add(p, P.mul(n, 0.026)), P.mul(u, 0.026 * math.tan(tilt)))
-    mb.cyl(P.add(p, P.mul(n, 0.005)), tip, 0.0032, mat_lever, 8, r1=0.0042)
+    tip = P.add(P.add(p, P.mul(n, 0.026 * k)), P.mul(u, 0.026 * k * math.tan(tilt)))
+    mb.cyl(P.add(p, P.mul(n, 0.005 * k)), tip, 0.0032 * k, mat_lever, 6, r1=0.0042 * k)
     if lit:
-        obox(mb, P.add(p, P.add(P.mul(u, -0.016), P.mul(n, 0.002))), r, u, n, 0.0045, 0.0018, 0.0015, 'i_lamp_amber')
+        obox(mb, P.add(p, P.add(P.mul(u, -0.016 * k), P.mul(n, 0.002))), r, u, n, 0.0045 * k, 0.0018 * k, 0.0015, 'i_lamp_amber')
 
 
 def guarded(mb, p, n):
+    k = SC[0]
     r, u = basis_of(n)
-    cyl_at(mb, p, n, 0.0085, 0.006, 'i_alloy', 12)  # bushing
-    mb.cyl(P.add(p, P.mul(n, 0.005)), P.add(p, P.mul(n, 0.022)), 0.0033, 'i_alloy', 8, r1=0.0042)
+    cyl_at(mb, p, n, 0.0085 * k, 0.006 * k, 'i_alloy', 8)  # bushing
+    mb.cyl(P.add(p, P.mul(n, 0.005 * k)), P.add(p, P.mul(n, 0.022 * k)), 0.0033 * k, 'i_alloy', 6, r1=0.0042 * k)
     # metal U guard: two posts and a crossbar, striped only on a critical few
-    mat = 'i_stripe' if RNG.random() < 0.2 else 'i_alloy'
+    mat = 'i_stripe' if RNG.random() < 0.18 else 'i_alloy'
     for sx in (-1, 1):
-        q = P.add(p, P.mul(r, sx * 0.0125))
-        mb.cyl(q, P.add(q, P.mul(n, 0.03)), 0.0022, 'i_alloy', 8)
-    a = P.add(P.add(p, P.mul(r, -0.0125)), P.mul(n, 0.03))
-    b = P.add(P.add(p, P.mul(r, 0.0125)), P.mul(n, 0.03))
-    mb.cyl(a, b, 0.0028, mat, 8)
+        q = P.add(p, P.mul(r, sx * 0.0125 * k))
+        mb.cyl(q, P.add(q, P.mul(n, 0.03 * k)), 0.0022 * k, 'i_alloy', 6)
+        cyl_at(mb, q, n, 0.0045 * k, 0.003 * k, 'i_alloy', 6)  # post foot
+    a = P.add(P.add(p, P.mul(r, -0.0125 * k)), P.mul(n, 0.03 * k))
+    b = P.add(P.add(p, P.mul(r, 0.0125 * k)), P.mul(n, 0.03 * k))
+    mb.cyl(a, b, 0.0028 * k, mat, 6)
 
 
 def knob(mb, p, n, r_=0.012):
@@ -94,35 +101,43 @@ def knob(mb, p, n, r_=0.012):
     obox(mb, P.add(p, P.mul(n, 0.0225)), r, u, n, 0.0014, r_ * 0.7, 0.0008, 'i_lamp_cool')  # pointer line
 
 
-def button(mb, p, n, mat='i_lamp_cool'):
-    r, u = basis_of(n)
-    cyl_at(mb, p, n, 0.0095, 0.004, 'i_alloy', 16)  # round breaker collar
-    cyl_at(mb, p, n, 0.0072, 0.008, mat, 16, off=0.002)
+def button(mb, p, n, mat='i_rubber'):
+    k = SC[0]
+    cyl_at(mb, p, n, 0.0095 * k, 0.004 * k, 'i_alloy', 10)  # round breaker collar
+    cyl_at(mb, p, n, 0.0072 * k, 0.008 * k, mat, 10, off=0.002 * k)
 
 
 def plate(mb, c, r, u, n, w, h, mat='i_switch_plate', t=0.004):
+    """A panel set into a raised bevelled frame, so it reads as recessed; four corner screws."""
     obox(mb, P.add(c, P.mul(n, t / 2)), r, u, n, w / 2, h / 2, t / 2, mat)
-    # four corner screws
+    fw, fh = 0.006, 0.008
+    for (ox, oy, hx, hy) in ((0, h / 2 + fw / 2, w / 2 + fw, fw / 2), (0, -h / 2 - fw / 2, w / 2 + fw, fw / 2), (-w / 2 - fw / 2, 0, fw / 2, h / 2), (w / 2 + fw / 2, 0, fw / 2, h / 2)):
+        obox(mb, P.add(P.add(P.add(c, P.mul(r, ox)), P.mul(u, oy)), P.mul(n, fh / 2)), r, u, n, hx, hy, fh / 2, 'i_bezel')
     for sx in (-1, 1):
         for sy in (-1, 1):
             p = P.add(P.add(c, P.mul(r, sx * (w / 2 - 0.006))), P.mul(u, sy * (h / 2 - 0.006)))
-            cyl_at(mb, p, n, 0.0028, 0.0012, 'i_alloy', 8, off=t)
+            cyl_at(mb, p, n, 0.0026, 0.0012, 'i_alloy', 8, off=t)
 
 
 def switch_bank(mb, c, r, u, n, cols, rows, pitch=0.032, kinds='t'):
-    w, h = cols * pitch + 0.016, rows * pitch + 0.016
+    k = SC[0]
+    strip = 0.022 * k
+    w, h = cols * pitch + 0.016, rows * pitch + 0.016 + strip
     plate(mb, c, r, u, n, w, h)
     for i in range(cols):
+        # engraved label placard above each column
+        pp = P.add(P.add(c, P.mul(r, (i - (cols - 1) / 2) * pitch)), P.add(P.mul(u, h / 2 - strip * 0.55), P.mul(n, 0.0045)))
+        obox(mb, pp, r, u, n, pitch * 0.42, 0.0065 * k, 0.0008, 'i_placard')
         for j in range(rows):
-            p = P.add(P.add(c, P.mul(r, (i - (cols - 1) / 2) * pitch)), P.mul(u, (j - (rows - 1) / 2) * pitch))
+            p = P.add(P.add(c, P.mul(r, (i - (cols - 1) / 2) * pitch)), P.mul(u, (j - (rows - 1) / 2) * pitch - strip / 2))
             p = P.add(p, P.mul(n, 0.004))
-            k = RNG.random()
-            if kinds == 'g' and k < 0.3:
+            q = RNG.random()
+            if kinds == 'g' and q < 0.5:
                 guarded(mb, p, n)
-            elif k < 0.75:
+            elif q < 0.72:
                 toggle(mb, p, n, lit=RNG.random() < 0.1)
             else:
-                button(mb, p, n, 'i_lamp_cool' if RNG.random() < 0.08 else 'i_rubber')
+                button(mb, p, n, 'i_lamp_cool' if RNG.random() < 0.05 else 'i_rubber')
 
 
 # ------------------------------------------------------------------ helpers on the cabin planform
@@ -168,7 +183,7 @@ def pane_at(p, depth):
 def build(root):
     sh = MB('int_shell', bevel=0.004, angle=40, max_edge=0.14)
     ck = MB('int_cockpit', bevel=0.003, angle=38, max_edge=0.07)
-    st = MB('int_seats', bevel=0.022, angle=30, max_edge=0.1, seg=4)
+    st = MB('int_seats', bevel=0.02, angle=30, max_edge=0.14, seg=2)
     cab = MB('int_cabin', bevel=0.005, angle=40, max_edge=0.2)
     fx = MB('int_fixtures', bevel=0.002, angle=45)
     wl = {}
@@ -184,7 +199,7 @@ def build(root):
             continue
         n_in = P.mul(pl['n'], -1)
         panes = [p for p in P.PANES if p['kind'] == pl['tag'] and p['idx'] == pl['i']]
-        holes = [grow(pane_at(p, P.WALL), p['n'], 0.09)[::-1] for p in panes]
+        holes = [grow(pane_at(p, P.WALL), p['n'], 0.03)[::-1] for p in panes]
         mat = 'i_ceiling' if pl['tag'] == 'crown' else 'i_bezel'
         sh.tess(poly, holes, mat, n_in) if holes else sh.poly(poly, mat, n=n_in)
     for p in P.PANES:
@@ -348,9 +363,11 @@ def build(root):
     c = (ox, yy - 0.012, oz)
     r_, u_ = basis_of(n_in)
     obox(ck, P.add(c, P.mul(n_in, 0.012)), r_, u_, n_in, 0.37, 0.17, 0.012, 'i_bezel')
+    SC[0] = 1.7
     for j, rows in enumerate((2, 2)):
         cc = P.add(P.add(c, P.mul(r_, (-0.19 + 0.38 * j))), P.mul(u_, 0.0))
-        switch_bank(ck, P.add(cc, P.mul(n_in, 0.0)), r_, u_, n_in, 5, 3, 0.032, 'g' if j else 't')
+        switch_bank(ck, P.add(cc, P.mul(n_in, 0.0245)), r_, u_, n_in, 5, 2, 0.062, 'g' if j else 't')
+    SC[0] = 1.0
     # ---- throttle quadrant and armrest of the pilot's seat (hull frame, left of the eye)
     AX, AZ = -0.4, -0.36
     pan = E((AX, -0.462, AZ), False)
@@ -426,54 +443,154 @@ def build(root):
         obox(fx, (c[0], c[1] + 0.012, c[2]), r_, n_in, ax, 0.026, 0.004, ln_len / 2 - 0.02, 'i_lamp_warm')
     cab.box((-0.85, 0.05, P.AFT_Z - 0.012), 0.07, 0.04, 0.008, 'i_alloy')
     fx.box((-0.85, 0.05, P.AFT_Z - 0.02), 0.05, 0.026, 0.004, 'i_lamp_amber')
+    # ---- cabin clutter: hoses, handrails, nets, velcro patches, placards and stickers
+    def hose(path, r=0.028, mat='i_quilt_a'):
+        for a, b in zip(path[:-1], path[1:]):
+            rod(cab, a, b, r, mat, 10)
+            ln = math.dist(a, b)
+            ax = P.norm(P.sub(b, a))
+            for t in range(1, int(ln / 0.07)):
+                q = P.add(a, P.mul(ax, t * 0.07))
+                mb_c = P.add(q, P.mul(ax, 0.012))
+                rod(cab, q, mb_c, r * 1.18, 'i_alloy', 8)
+    for sgn in (-1, 1):
+        xw = plan_x(0.0)
+        # a corrugated hose sagging along the wall above the lockers, with clamps
+        pts = []
+        for i in range(9):
+            z = -1.0 + i * 0.4
+            xw_ = plan_x(z)
+            pts.append((sgn * (xw_ - 0.07), 0.62 - 0.05 * math.sin(math.pi * (i % 4) / 3), z))
+        hose(pts)
+        for q in pts[::2]:
+            cab.box((q[0] + sgn * 0.02, q[1], q[2]), 0.015, 0.04, 0.012, 'i_alloy')
+        # storage nets over pockets (frame plus mesh), neutral velcro patches and placards on the walls and lockers
+        for z in (-0.9, 0.5, 1.6):
+            xn = sgn * (plan_x(z) - 0.012)
+            cab.box((xn, 0.38, z), 0.006, 0.16, 0.24, 'i_net')
+            for (dy, dz) in ((0.16, 0), (-0.16, 0)):
+                cab.box((xn - sgn * 0.003, 0.38 + dy, z), 0.008, 0.008, 0.25, 'i_alloy')
+            for dz in (-0.24, 0.24):
+                cab.box((xn - sgn * 0.003, 0.38, z + dz), 0.008, 0.17, 0.008, 'i_alloy')
+            cab.box((xn - sgn * 0.002, 0.62, z + 0.1), 0.004, 0.035, 0.05, 'i_rubber')  # velcro patch
+            cab.box((xn - sgn * 0.002, 0.64, z - 0.12), 0.002, 0.016, 0.034, 'i_placard')
+        for k in range(3):
+            z = -1.1 + k * 0.62
+            xl = sgn * (xw - 0.305)
+            cab.box((xl, 0.2, z + 0.26), 0.002, 0.011, 0.045, 'i_placard')
+            cab.box((xl, 0.05, z + 0.13), 0.002, 0.02, 0.012, 'i_placard')
+        # extra handrails between the lockers and the bench, with standoffs
+        rl = (sgn * (plan_x(-1.3) - 0.045), -0.1, -1.3), (sgn * (plan_x(1.0) - 0.045), -0.1, 1.0)
+        rod(cab, rl[0], rl[1], 0.011, 'i_handhold', 10)
+        for t in (0.0, 0.33, 0.66, 1.0):
+            q = P.lerp(rl[0], rl[1], t)
+            rod(cab, q, (q[0] + sgn * 0.035, q[1], q[2]), 0.007, 'i_alloy', 8)
+    # stickers and placards beside the cockpit door and on the aft bulkhead
+    for i in range(5):
+        cab.box((-0.6 + 0.14 * i, 0.3 + 0.05 * (i % 2), P.BULK_Z + 0.02), 0.04, 0.025, 0.002, 'i_placard')
     objs = [sh.make(root), ck.make(root), st.make(root), cab.make(root), fx.make(root)]
     bake_ao(objs)
     return objs
 
 
+def grid_surf(mb, fn, nu, nv, mat, toward):
+    G = [[fn(i / nu, j / nv) for j in range(nv + 1)] for i in range(nu + 1)]
+    for i in range(nu):
+        for j in range(nv):
+            mb.poly([G[i][j], G[i + 1][j], G[i + 1][j + 1], G[i][j + 1]], mat, toward=toward)
+    return G
+
+
+def slab(mb, fn, nu, nv, off, mats, front, back):
+    """A curved padded shell: front surface fn(u, v), a back surface offset by `off`, rim quads between."""
+    F = grid_surf(mb, fn, nu, nv, mats[0], front)
+    B = grid_surf(mb, lambda u, v: P.add(fn(u, v), off), nu, nv, mats[1], back)
+    cen = P.lerp(F[nu // 2][nv // 2], B[nu // 2][nv // 2], 0.5)
+    for i in range(nu):
+        for (j, jj) in ((0, 0), (nv, nv)):
+            mb.poly([F[i][j], F[i + 1][j], B[i + 1][j], B[i][j]], mats[2], away=cen)
+    for j in range(nv):
+        for (i, ii) in ((0, 0), (nu, nu)):
+            mb.poly([F[i][j], F[i][j + 1], B[i][j + 1], B[i][j]], mats[2], away=cen)
+
+
 def seat(st, ck, sx, z0, pilot=False):
-    """A padded crew seat on a pedestal with a five-point harness; hull frame, facing -z."""
+    """A contoured bucket seat (original design): thick side bolsters, a winged headrest, channel-quilted fabric, a tube frame on rails,
+    a five-point harness with a rotary buckle and adjusters. Hull frame, facing -z."""
     PY = P.PLATFORM_Y
-    # pedestal and rails
-    st.box((sx, PY + 0.03, z0 + 0.0), 0.2, 0.03, 0.26, 'i_alloy')
-    st.box((sx, PY + 0.17, z0 + 0.05), 0.045, 0.14, 0.06, 'i_alloy')
-    for dx in (-0.2, 0.2):
-        st.box((sx + dx, PY + 0.008, z0), 0.012, 0.008, 0.34, 'i_alloy')
-    # pan with side bolsters, back with shoulder wings, headrest
-    st.box((sx, 0.05, z0), 0.25, 0.06, 0.26, 'i_seat_fabric')
-    for dx in (-0.235, 0.235):
-        st.box((sx + dx, 0.1, z0 - 0.02), 0.035, 0.06, 0.24, 'i_seat_fabric')
-    st.box((sx, 0.14, z0 - 0.19), 0.2, 0.025, 0.07, 'i_seat_fabric')  # thigh roll
-    st.box((sx, 0.46, z0 + 0.3), 0.245, 0.4, 0.05, 'i_seat_fabric')
-    for dx in (-0.23, 0.23):
-        st.box((sx + dx, 0.5, z0 + 0.26), 0.035, 0.33, 0.055, 'i_seat_fabric')
-    st.box((sx, 0.84, z0 + 0.31), 0.14, 0.1, 0.05, 'i_leather')
-    st.box((sx, 0.46, z0 + 0.35), 0.1, 0.34, 0.012, 'i_alloy')  # back plate
-    # armrests on brackets
+    sm = lambda a, b, x: min(1.0, max(0.0, (x - a) / (b - a)))
+    FAB = ('i_seat_fabric', 'i_rubber', 'i_seat_fabric')
+    # pan: dished centre, tall side bolsters, a raised thigh roll at the front
+    def pan(u, v):
+        s = 2 * u - 1
+        y = 0.095 + 0.075 * abs(s) ** 3 - 0.024 * (1 - s * s) * math.sin(math.pi * min(v * 1.05, 1.0)) + 0.045 * sm(0.78, 1.0, v) ** 2 + 0.03 * sm(0.1, 0.0, v)
+        return (sx + s * 0.235, y, z0 + 0.27 - v * 0.55)
+    slab(st, pan, 10, 8, (0, -0.07, 0), FAB, (sx, 3, z0), (sx, -3, z0))
+    # back: bolsters thicken toward the sides, a lumbar bulge, shoulder wings
+    def back(u, v):
+        s = 2 * u - 1
+        y = 0.14 + v * 0.6
+        hw = 0.215 + 0.03 * math.sin(math.pi * min(1, v * 1.1)) - 0.02 * sm(0.7, 1, v)
+        bd = 0.065 + 0.04 * math.sin(math.pi * v) + 0.03 * sm(0.55, 1.0, v)
+        lump = 0.022 * (1 - s * s) * math.exp(-((v - 0.25) / 0.18) ** 2)
+        return (sx + s * hw, y, z0 + 0.3 + 0.035 * v - bd * abs(s) ** 2.6 - lump)
+    slab(st, back, 10, 9, (0, 0, 0.055), FAB, (sx, 0.5, z0 - 3), (sx, 0.5, z0 + 3))
+    # headrest with side wings
+    def head(u, v):
+        s = 2 * u - 1
+        return (sx + s * (0.15 + 0.015 * math.sin(math.pi * v)), 0.775 + 0.2 * v, z0 + 0.335 + 0.05 * v - 0.115 * abs(s) ** 2.2 - 0.02 * (1 - s * s) * math.sin(math.pi * v))
+    slab(st, head, 8, 5, (0, 0, 0.05), FAB, (sx, 0.9, z0 - 3), (sx, 0.9, z0 + 3))
+    # metal tube frame: back uprights and cross tubes, pan rails, pedestal struts, floor slides
+    zb = z0 + 0.42
+    for dx in (-0.255, 0.255):
+        rod(st, (sx + dx, 0.12, zb), (sx + dx, 1.0, zb + 0.03), 0.012, 'i_alloy', 8)
+        rod(st, (sx + dx, 0.0, z0 - 0.3), (sx + dx * 0.9, 0.0, z0 + 0.4), 0.012, 'i_alloy', 8)
+        rod(st, (sx + dx * 0.9, 0.0, z0 + 0.4), (sx + dx, 0.14, zb), 0.012, 'i_alloy', 8)
+        rod(st, (sx + dx * 0.8, -0.01, z0 + 0.0), (sx + dx * 0.55, PY + 0.04, z0), 0.014, 'i_alloy', 8)
+        st.box((sx + dx * 0.8, PY + 0.008, z0), 0.014, 0.008, 0.36, 'i_alloy')  # floor slide
+        for zz in (-0.3, 0.0, 0.3):
+            cyl_at(st, (sx + dx * 0.8, PY + 0.016, z0 + zz), (0, 1, 0), 0.01, 0.006, 'i_alloy', 8)
+    for yy in (0.28, 0.62, 1.0):
+        rod(st, (sx - 0.255, yy, zb + 0.03 * (yy - 0.12) / 0.88), (sx + 0.255, yy, zb + 0.03 * (yy - 0.12) / 0.88), 0.01, 'i_alloy', 8)
+    st.box((sx, PY + 0.03, z0), 0.2, 0.025, 0.2, 'i_alloy')
+    st.box((sx, 0.46, z0 + 0.44), 0.09, 0.3, 0.008, 'i_alloy')  # reinforcing back plate
+    for yy in (0.2, 0.7):
+        cyl_at(st, (sx - 0.04, yy, z0 + 0.446), (0, 0, 1), 0.007, 0.004, 'i_alloy', 8)
+        cyl_at(st, (sx + 0.04, yy, z0 + 0.446), (0, 0, 1), 0.007, 0.004, 'i_alloy', 8)
+    # armrests: padded, on bracket arms
     for a in (-1, 1):
         if pilot and a < 0:
             continue
-        st.box((sx + a * 0.31, 0.2, z0 - 0.02), 0.032, 0.025, 0.22, 'i_seat_fabric')
-        st.box((sx + a * 0.31, 0.12, z0 + 0.12), 0.01, 0.07, 0.015, 'i_alloy')
-    # five-point harness: two shoulder straps, two lap straps, one crotch strap, a rotary buckle
-    buckle = (sx, 0.125, z0 - 0.17)
+        st.box((sx + a * 0.33, 0.24, z0 - 0.02), 0.032, 0.022, 0.2, 'i_seat_fabric')
+        rod(st, (sx + a * 0.33, 0.215, z0 + 0.1), (sx + a * 0.27, 0.05, z0 + 0.14), 0.01, 'i_alloy', 8)
+    # five-point harness: shoulder straps off the back slots, lap straps from the pan sides, a crotch strap, a rotary buckle
+    bk = (sx, 0.14, z0 - 0.12)
     for a in (-1, 1):
-        top = (sx + a * 0.1, 0.78, z0 + 0.34)
-        knee = (sx + a * 0.09, 0.42, z0 + 0.255)
-        ribbon(st, top, knee, 0.05, 0.005, 'i_webbing')
-        ribbon(st, knee, (sx + a * 0.045, 0.145, z0 - 0.13), 0.05, 0.005, 'i_webbing')
-        ribbon(st, (sx + a * 0.25, 0.115, z0 + 0.2), (sx + a * 0.06, 0.135, z0 - 0.16), 0.05, 0.005, 'i_webbing')
-        st.box((sx + a * 0.1, 0.78, z0 + 0.36), 0.032, 0.008, 0.006, 'i_alloy')  # strap slot
-    ribbon(st, (sx, 0.07, z0 + 0.0), buckle, 0.05, 0.005, 'i_webbing')
-    st.box(buckle, 0.036, 0.011, 0.036, 'i_alloy')
-    st.cyl(P.add(buckle, (0, 0.011, 0)), P.add(buckle, (0, 0.02, 0)), 0.024, 'i_alloy', 16)
-    st.box(P.add(buckle, (0, 0.02, 0)), 0.006, 0.005, 0.02, 'i_alloy')
+        slot = (sx + a * 0.075, 0.76, z0 + 0.335)
+        top = (sx + a * 0.075, 0.74, z0 + 0.27)
+        mid = (sx + a * 0.08, 0.42, z0 + 0.285)
+        ribbon(st, top, mid, 0.05, 0.006, 'i_webbing')
+        ribbon(st, mid, (sx + a * 0.03, 0.17, z0 - 0.1), 0.05, 0.006, 'i_webbing')
+        st.box(P.lerp(mid, top, 0.45), 0.03, 0.012, 0.01, 'i_alloy')  # adjuster slide
+        st.box(P.lerp(top, mid, 0.0), 0.028, 0.01, 0.008, 'i_alloy')
+        st.box((sx + a * 0.075, 0.76, z0 + 0.335), 0.03, 0.012, 0.004, 'i_alloy')  # slot plate
+        lap_in = (sx + a * 0.255, 0.18, z0 + 0.18)
+        ribbon(st, lap_in, (sx + a * 0.05, 0.16, z0 - 0.09), 0.05, 0.006, 'i_webbing')
+        st.box(lap_in, 0.016, 0.014, 0.022, 'i_alloy')  # anchor fitting
+        st.box(P.lerp(lap_in, (sx + a * 0.05, 0.16, z0 - 0.09), 0.55), 0.028, 0.01, 0.01, 'i_alloy')
+        st.box((sx + a * 0.05, 0.155, z0 - 0.09), 0.02, 0.012, 0.015, 'i_alloy')  # tongue
+    ribbon(st, (sx, 0.12, z0 - 0.22), (sx, 0.16, z0 - 0.1), 0.05, 0.006, 'i_webbing')
+    cyl_at(st, (sx, 0.15, z0 - 0.1), (0, 1, 0), 0.036, 0.016, 'i_alloy', 18)  # rotary buckle
+    cyl_at(st, (sx, 0.166, z0 - 0.1), (0, 1, 0), 0.024, 0.006, 'i_rubber', 14)
+    for k in range(5):
+        ang = k * 2 * math.pi / 5
+        st.box((sx + 0.038 * math.cos(ang), 0.158, z0 - 0.1 + 0.038 * math.sin(ang)), 0.008, 0.007, 0.008, 'i_alloy')
 
 
 GI_ALB = dict(i_quilt_a=0.5, i_quilt_b=0.46, i_wall_panel=0.4, i_wall_panel_b=0.3, i_ceiling=0.5, i_bezel=0.2, i_alloy=0.5, i_rubber=0.03,
               i_seat_fabric=0.15, i_webbing=0.2, i_grate=0.12, i_floor_plate=0.07, i_stripe=0.3, i_switch_plate=0.2, i_handhold=0.42,
-              i_hatch=0.2, i_locker=0.33, i_carbon=0.03, i_leather=0.08, i_screen=0.01, i_cable=0.03)
-GI_EMIT = dict(i_lamp_cool=((0.8, 0.9, 1.0), 12.0), i_lamp_warm=((1.0, 0.82, 0.6), 90.0), i_lamp_amber=((1.0, 0.5, 0.1), 6.0))
+              i_hatch=0.2, i_locker=0.33, i_carbon=0.03, i_leather=0.08, i_screen=0.01, i_cable=0.03, i_placard=0.6, i_net=0.05)
+GI_EMIT = dict(i_lamp_cool=((0.85, 0.9, 1.0), 5.0), i_lamp_warm=((1.0, 0.9, 0.78), 80.0), i_lamp_amber=((1.0, 0.5, 0.1), 6.0))
 
 
 def _gi_mat(name, rgb, emit=None):
