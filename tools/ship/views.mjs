@@ -20,7 +20,7 @@ export const VIEWS = {
 	int_dash: { mode: 'cockpit', throttle: 0, cam: { exposure: 2.2, p: [ - 0.6, 0.55, - 3.15 ], look: [ - 0.6, 0.1, - 3.8 ], fov: 60, near: 0.0002 } },
 	int_overhead: { mode: 'cockpit', throttle: 0, cam: { exposure: 1.0, p: [ - 0.6, 0.5, - 2.68 ], look: [ - 0.6, 1.26, - 2.6 ], fov: 55, near: 0.0002 } },
 	int_seat: { mode: 'cockpit', throttle: 0, cam: { exposure: 2.5, p: [ 0.6, 0.62, - 3.55 ], look: [ 0.6, 0.38, - 2.5 ], fov: 62, near: 0.0002 } },
-	int_cabin_aft: { mode: 'cockpit', throttle: 0, cam: { p: [ 0, 0.3, 0.2 ], look: [ 0, 0.0, 4.5 ], fov: 75, near: 0.0002 } },
-	int_airlock: { mode: 'cockpit', throttle: 0, cam: { p: [ 0, 0.4, 3.1 ], look: [ 0, - 0.2, 5.8 ], fov: 75, near: 0.0002 } },
+	int_cabin_aft: { mode: 'cockpit', throttle: 0, cam: { exposure: 2.5, p: [ 0, 0.3, 0.2 ], look: [ 0, 0.0, 4.5 ], fov: 75, near: 0.0002 } },
+	int_airlock: { mode: 'cockpit', throttle: 0, cam: { exposure: 2.5, p: [ 0, 0.4, 3.1 ], look: [ 0, - 0.2, 5.8 ], fov: 75, near: 0.0002 } },
 	int_wall: { mode: 'cockpit', throttle: 0, cam: { exposure: 3, p: [ 0.5, - 0.2, - 0.2 ], look: [ 1.7, - 0.2, - 0.2 ], fov: 55, near: 0.0002 } },
 };

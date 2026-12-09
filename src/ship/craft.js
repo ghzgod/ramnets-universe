@@ -15,7 +15,7 @@ import { craftExteriorMaterial, craftInteriorMaterial, craftExteriorNames, cabin
 // idle; buildCraft() makes the GPU textures, materials and meshes the first time the ship is entered.
 
 export const CRAFT_URL = 'ship/craft.glb';
-const LAMPS = { i_lamp_warm: [ 3.0, 2.4, 1.65 ], i_lamp_cool: [ 1.7, 2.0, 2.5 ], i_lamp_amber: [ 3.0, 1.5, 0.35 ] };
+const LAMPS = { i_lamp_warm: [ 1.8, 1.45, 1.0 ], i_lamp_cool: [ 1.7, 2.0, 2.5 ], i_lamp_amber: [ 3.0, 1.5, 0.35 ] };
 
 export async function fetchCraft( url = CRAFT_URL ) {
 
