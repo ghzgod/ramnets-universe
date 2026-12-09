@@ -254,6 +254,40 @@
 	.ru-ui .legend { left: 14px; bottom: 16px; gap: 16px; font-size: 12px; }
 	.ru-ui .lostc { top: 50%; width: 92%; }
 }
+/* orbital navigation ( src/nav ): the dock toggle, the ball's readout and hold buttons, the maneuver panel, the map labels.
+   The ball itself is drawn by the HUD layer; .navhud is a box the size of the ball, bottom centre, so everything hangs off its edges. */
+.ru-ui .ctlbtn .short { display: none; }
+.ru-ui .navhud { position: absolute; left: 50%; bottom: 10px; width: calc(var(--R, 44px) * 2); height: calc(var(--R, 44px) * 2); transform: translateX(-50%); pointer-events: none; z-index: 2; }
+.ru-ui .nb-read { position: absolute; left: 50%; bottom: calc(100% + 3px); transform: translateX(-50%); display: flex; gap: 8px; align-items: baseline; white-space: nowrap; font: 300 11px/12px var(--num); font-variant-numeric: tabular-nums; color: var(--ink); text-shadow: 0 0 3px rgba(0, 0, 0, .9), 0 1px 6px rgba(0, 0, 0, .8); }
+.ru-ui .nb-frame { font: 400 10px/12px var(--body); color: var(--ink3); }
+.ru-ui .nb-warp { color: var(--ink3); }
+.ru-ui .nb-warp[data-on="1"] { color: var(--amber); }
+.ru-ui .nb-holds { position: absolute; top: 50%; display: grid; grid-template-columns: repeat(2, 52px); gap: 4px; transform: translateY(-50%); }
+.ru-ui[data-camera="cockpit"] .nb-hold { background: rgba(10, 11, 12, .82); }
+.ru-ui[data-camera="cockpit"] .nb-read { padding: 1px 6px; background: rgba(10, 11, 12, .7); border-radius: 4px; }
+.ru-ui .nb-l { right: calc(100% + 8px); }
+.ru-ui .nb-r { left: calc(100% + 8px); }
+.ru-ui .nb-hold { pointer-events: auto; min-width: 46px; height: 24px; padding: 0 8px; border: 1px solid var(--hair); border-radius: 999px; background: var(--panel); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); font: 400 12px/1 var(--body); color: var(--ink2); text-align: center; white-space: nowrap; }
+.ru-ui .nb-hold:hover { color: var(--ink); }
+.ru-ui .nb-hold[aria-pressed="true"] { color: var(--on-amber); background: var(--amber); border-color: var(--amber); }
+.ru-ui .nodepanel { position: absolute; right: 32px; bottom: 100px; width: 248px; padding: 12px 14px 10px; background: var(--panel); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border: 1px solid var(--hair); border-radius: var(--r); pointer-events: auto; z-index: 2; }
+.ru-ui .nodepanel header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+.ru-ui .nodepanel .nd-del { height: 24px; padding: 0 10px; border: 1px solid var(--hair); border-radius: 999px; font: 400 12px/1 var(--body); color: var(--ink2); }
+.ru-ui .nodepanel .nd-del:hover { color: var(--danger); border-color: var(--danger); }
+.ru-ui .nd-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; min-height: 22px; }
+.ru-ui .nd-v { font: 300 14px/20px var(--num); font-variant-numeric: tabular-nums; color: var(--ink); white-space: nowrap; }
+.ru-ui .navlabels { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.ru-ui .nav-lab { position: absolute; left: 0; top: 0; white-space: nowrap; font: 400 11px/16px var(--num); font-variant-numeric: tabular-nums; color: var(--ink2); text-shadow: 0 0 3px rgba(0, 0, 0, .95), 0 1px 6px rgba(0, 0, 0, .85); will-change: transform; }
+.ru-ui[data-map="on"] .thrust { display: none; }
+@media (max-width: 767px) {
+	.ru-ui .ctlbtn .long { display: none; }
+	.ru-ui .ctlbtn .short { display: inline; }
+	.ru-ui .nb-holds { min-width: 0; }
+	.ru-ui .nb-r { top: auto; bottom: 64px; left: auto; right: calc(100% + 8px); transform: none; }
+	.ru-ui .nb-l { top: auto; bottom: 0; transform: none; }
+	.ru-ui .nb-hold { min-width: 52px; height: 28px; }
+	.ru-ui .nodepanel { left: 14px; right: 14px; bottom: 14px; width: auto; }
+}
 @media (prefers-reduced-motion: reduce) {
 	.ru-ui .layer { transition: none; }
 }

@@ -15,6 +15,8 @@ import { RenderTarget, StorageBuffer, Texture } from '../engine/gpu/Texture.js';
 import { FullscreenPass } from '../engine/render/FullscreenPass.js';
 import { formatClock } from './format.js';
 import { TagLayer, TAG_WGSL } from './TagLayer.js';
+import { LinePass } from '../nav/LinePass.js';
+import { NavBall } from '../nav/NavBall.js';
 
 const INK = [ 246, 243, 236 ];
 const DANGER = [ 255, 74, 61 ];
@@ -146,6 +148,11 @@ export class HudLayer {
 		this.rec = new Rec( this.lctx );
 		this.tagLayer = new TagLayer( { width, height, dpr } ); // the planet tags: drawn on the GPU every frame
 		this.exposure = exposure || new StorageBuffer( { label: 'hud exposure', count: 1, type: 'f32', data: new Float32Array( [ 1 ] ) } );
+
+		// orbital navigation: the predicted path and orbits ( world space, rewritten when a prediction arrives ), the markers ( screen space, per frame ) and the attitude ball
+		this.navLines = new LinePass( { capacity: 8192, exposure: this.exposure, label: 'nav path' } );
+		this.navMarks = new LinePass( { capacity: 3072, exposure: this.exposure, label: 'nav marks' } );
+		this.navBall = new NavBall( { exposure: this.exposure } );
 
 		const pw = Math.max( 1, Math.round( width * dpr ) ), ph = Math.max( 1, Math.round( height * dpr ) );
 		const usage = [ 'sample', 'copyDst', 'render' ];
@@ -767,10 +774,21 @@ export class HudLayer {
 	// hidden, draw() leaves only the planet labels ( key L ) in the layers, so those still composite.
 	composite( encoder, hdrView ) {
 
-		const tags = this.tagLayer.count > 0;
+		const nav = this.navLines.count > 0 || this.navMarks.count > 0 || this.navBall.visible;
+		const tags = this.tagLayer.count > 0 || nav;
 		if ( ! tags && ( ! this._drawn || ( this.hidden && ! this._drawnHidden ) ) ) return hdrView; // just hidden, not redrawn yet: pass through
 		if ( this._in._v !== hdrView ) { this._in._v = hdrView; this._in.version ++; }
 		this.pass.render( { colorViews: [ this.target.texture ], encoder } );
+		if ( nav ) {
+
+			const rp = encoder.beginRenderPass( { label: 'nav', colorAttachments: [ { view: this.target.texture.view( { dimension: '2d', mipLevelCount: 1 } ), loadOp: 'load', storeOp: 'store' } ] } );
+			this.navLines.draw( rp );
+			this.navBall.draw( rp );
+			this.navMarks.draw( rp );
+			rp.end();
+
+		}
+
 		return this.target.texture.view();
 
 	}

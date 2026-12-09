@@ -26,6 +26,7 @@ import { loadHome } from './data/home.js';
 import { loadGalaxy, indexGraph, loadUncharted, registerSystem, rateLimitMessage } from './data/galaxy.js';
 import { UI } from './ui/UI.js';
 import { HudLayer } from './ui/HudLayer.js';
+import { Nav } from './nav/Nav.js';
 import { TagPass } from './render/TagPass.js';
 import { setSpin, kerrParams } from './physics/kerr.js';
 import * as K from './physics/kerrCPU.js';
@@ -261,6 +262,7 @@ export class App {
 		// relativistic flight model: owns the craft's position in ship modes ( ShipControl keeps the steering )
 		this.flight = new ShipFlight( { startWorld: [ 0, 4, 40 ], timeRate: TIME_RATE } );
 		this.shipCamera = new ShipCamera( camera, this.ship );
+		this.nav = new Nav( this ); // orbital navigation ( src/nav ): planet gravity, prediction, the ball, time warp, the map
 		// the first-person cockpit: its screens are drawn by src/cockpit/screens and uploaded when they repaint
 		this.galaxy = galaxy;
 		// built only on entering cockpit mode ( _ensureCockpit ): nothing of the cockpit is made or uploaded before it is needed
@@ -1116,7 +1118,7 @@ export class App {
 
 	_bindPointer( canvas ) {
 
-		canvas.addEventListener( 'click', () => { if ( this.mode === 'chase' ) this.input.requestLock(); } );
+		canvas.addEventListener( 'click', () => { if ( this.mode === 'chase' && ! this.nav.map.active ) this.input.requestLock(); } );
 		// the cockpit owns the pointer in cockpit mode: drag looks around the cabin, a click works the screen under it, the wheel scrolls it
 		const ck = () => this.mode === 'cockpit' && this.cockpit;
 		canvas.addEventListener( 'pointerdown', ( e ) => {
@@ -1250,6 +1252,7 @@ export class App {
 	setMode( mode ) {
 
 		const prev = this.mode;
+		this.nav.closeMap(); // a view change ends the map
 		this.mode = mode;
 		this._fly = null;
 		const cam = this.camera;
@@ -1335,6 +1338,7 @@ export class App {
 		if ( this.input.hit( 'KeyC' ) ) this.cycleMode();
 		if ( this.input.hit( 'KeyL' ) ) this.setLabels( ! this.labels );
 		for ( const [ key, mode ] of VIEW_KEYS ) if ( this.input.hit( key ) && this.mode !== mode ) this.setMode( mode );
+		this.nav.keys();
 		if ( ( this.input.hit( 'Digit0' ) || this.input.hit( 'Numpad0' ) ) && this.world.login !== HOME ) this.goHome();
 		let keyHeld = false;
 		for ( let i = 0; i < MOVE_KEYS.length; i ++ ) if ( this.input.down( MOVE_KEYS[ i ] ) ) { keyHeld = true; break; }
@@ -1347,11 +1351,12 @@ export class App {
 		this.fly.update( dt );
 		if ( this._fly ) this._flyStep();
 		this._plungeCheck();
-		if ( this.mode !== 'explore' ) { this.input.consumeDolly(); this.input.consumePan(); } // touch gestures steer only the free camera
+		if ( this.mode !== 'explore' && ! this.nav.map.active ) { this.input.consumeDolly(); this.input.consumePan(); } // touch gestures steer only the free camera
 		const shipMode = this.mode !== 'explore';
 		if ( shipMode ) this.ship.velocity.set( 0, 0, 0 ); // the placeholder Newtonian motion is replaced by the flight model
 		const walking = this.mode === 'cockpit' && !! this.cockpit && this.cockpit.walking; // on foot: the keys walk, the craft coasts
-		this.shipControl.update( dt, shipMode && ! walking );
+		this.nav.beforeFlight( dt, shipMode );
+		this.shipControl.update( dt, shipMode && ! walking && ! this.nav.map.active );
 		if ( shipMode && ! this._travel ) this._flightStep( dt );
 		this._travelStep( dt );
 		if ( shipMode ) this._wormholeCheck();
@@ -1378,14 +1383,16 @@ export class App {
 
 		}
 
+		this.nav.cameraFrame( dt );
 		this._cameraFrame( shipMode, dt );
 		applyDiskLight( this.ship.position );
 
 		this.post.beginFrame();
 		const s = this.post.internalSize( this._v );
 		// in ship modes the outside universe runs at the distant observer's clock: it speeds up as the ship sinks
-		if ( ! this.clockPaused ) this.timeM += dt * TIME_RATE * ( shipMode ? this.flight.dtdtau : 1 );
+		if ( ! this.clockPaused ) this.timeM += dt * TIME_RATE * ( shipMode ? this.flight.dtdtau * this.flight.warp : 1 );
 		this.world.update( dt, this.timeM );
+		this.nav.afterWorld( dt, shipMode );
 		this.trace.render( s.x, s.y );
 		this.shipRenderer.render( this.camera, s.x, s.y );
 		// after the craft is drawn: hit pixels under it ( nearer scene depth than the tracer's ) do not count for a body
@@ -1409,12 +1416,18 @@ export class App {
 		const uiMode = ui.mode;
 		let state = { mode: 'none', hidden: ui.hidden };
 
-		if ( shipMode ) {
+		if ( this.nav.map.active && ( uiMode === 'ship' || uiMode === 'explore' ) ) {
+
+			// the map: the planets' labels over the far view, no ship tapes
+			this.tags = this.labels ? this._tagFrame( dt, internal ) : [];
+			state = { mode: 'explore', hidden: ui.hidden, tags: this.tags, chevron: null };
+
+		} else if ( shipMode ) {
 
 			if ( f.state === 'lost' && uiMode !== 'lost' && ! this._lostShown ) {
 
 				this._lostShown = true;
-				ui.showLost( { shipClock: f.shipClock } );
+				ui.showLost( { shipClock: f.shipClock, reason: f.lostReason } );
 
 			}
 
@@ -1466,7 +1479,8 @@ export class App {
 		a.width = window.innerWidth; a.height = window.innerHeight; a.internal[ 0 ] = internal.x; a.internal[ 1 ] = internal.y;
 		a.lens = this.lens || a.lens;
 		const panels = this._panelRects();
-		a.avoid = this.mode === 'cockpit' ? panels.concat( this._cockpitRects() ) : this.mode === 'chase' ? panels.concat( HudLayer.shipAvoid( a.width, a.height ) ) : panels;
+		const map = this.nav.map.active;
+		a.avoid = this.mode === 'cockpit' && ! map ? panels.concat( this._cockpitRects() ) : this.mode === 'chase' && ! map ? panels.concat( HudLayer.shipAvoid( a.width, a.height ) ) : panels;
 		return this.tagPass.update( a );
 
 	}
@@ -1639,7 +1653,7 @@ export class App {
 	_cameraFrame( shipMode, dt ) {
 
 		const p = this.camera.position;
-		this.trace.setCameraTetrad( shipMode ? this.flight.tetradAt( [ p.x, p.y, p.z ] ) : null );
+		this.trace.setCameraTetrad( shipMode && ! this.nav.map.active ? this.flight.tetradAt( [ p.x, p.y, p.z ] ) : null );
 		// the crossing fade goes through the post's manual exposure: the auto exposure meters before it, so it cannot
 		// brighten the dimmed frame back, and the hull fades with the sky ( Trace's `fade` uniform stays 1 )
 		this.post.params.exposure.value = ( shipMode ? this.flight.fade ** 4 : 1 ) * ( this._travel ? this._travel.dim : 1 );

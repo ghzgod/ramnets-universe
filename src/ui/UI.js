@@ -41,6 +41,8 @@ export class UI {
 		this.view = 'explore';
 		this.login = 'Ramnet-Lab';
 		this._lostTimer = 0;
+		this._nav = false; // orbital navigation on ( src/nav ): its keys join the legend
+		this._map = false; // the map view is open
 
 		const el = this.el = document.createElement( 'div' );
 		el.className = 'ru-ui';
@@ -86,7 +88,7 @@ export class UI {
    <div class="tk"><span>0</span><span>0.5</span><span>0.998</span></div></div>
  </div>
  <div class="lostscreen"><div class="lostc">
-  <h3>Past the event horizon</h3><p>Your ship clock stopped at</p><div class="clock" data-lostclock>00:00:00.00</div>
+  <h3 data-losttitle>Past the event horizon</h3><p>Your ship clock stopped at</p><div class="clock" data-lostclock>00:00:00.00</div>
   <div class="sub">Outside, that moment never arrives.</div>
   <button type="button" class="btn pri" data-a="return">Return to the start orbit<kbd>Space</kbd></button>
   <div class="sub" style="margin-top:12px" data-lostcount>Returning in 5 s</div></div></div>
@@ -121,7 +123,7 @@ export class UI {
 
 		const q = ( s ) => el.querySelector( s );
 		this.$ = { snd: q( '[data-snd]' ), soundmute: q( '[data-a=soundmute]' ), hotkeys: q( '[data-hotkeys]' ), dist: q( '[data-r=dist]' ), clock: q( '[data-r=clock]' ), card: q( '[data-card]' ), rows: q( '[data-rows]' ), search: q( '[data-search]' ),
-			count: q( '[data-count]' ), spin: q( '[data-spin]' ), spinval: q( '[data-spinval]' ), theme: q( '[data-a=theme]' ), lostclock: q( '[data-lostclock]' ),
+			count: q( '[data-count]' ), spin: q( '[data-spin]' ), spinval: q( '[data-spinval]' ), theme: q( '[data-a=theme]' ), lostclock: q( '[data-lostclock]' ), losttitle: q( '[data-losttitle]' ),
 			lostcount: q( '[data-lostcount]' ), controls: q( '[data-a=controls]' ), sound: q( '[data-a=sound]' ), sndhost: q( '[data-sndhost]' ), music: q( '[data-a=music]' ), vol: q( '[data-vol]' ), msnote: q( '[data-msnote]' ), nOrig: q( '[data-n=orig]' ), nFork: q( '[data-n=fork]' ), home: q( '[data-a=home]' ), verr: q( '[data-verr]' ), mark: q( '[data-mark]' ), bodies: q( '[data-bodies]' ), lbl: q( '[data-listlbl]' ), fold: q( '[data-a=fold]' ) };
 
 		this.chart = new GalaxyChart( {
@@ -239,7 +241,7 @@ export class UI {
 		if ( this._touch ) {
 
 			// gestures, not keys. The tap rule mirrors App._bindPointer: a tap opens a planet in the explore view with the planet list available
-			const lines = v === 'explore' ? [ 'Drag: look around', 'Pinch: fly forward or back', 'Two fingers: slide', this.mode === 'explore' ? 'Tap a planet: open it' : null ]
+			const lines = this._nav && this._map ? [ 'Drag: orbit the map', 'Pinch: zoom', 'Tap the path: add a node' ] : v === 'explore' ? [ 'Drag: look around', 'Pinch: fly forward or back', 'Two fingers: slide', this.mode === 'explore' ? 'Tap a planet: open it' : null ]
 				: [ v === 'chase' ? 'Drag: steer' : 'Drag: look around', 'Hold Thrust, Boost or Reverse to fly' ];
 			this.$.hotkeys.replaceChildren();
 			for ( const t of lines.filter( Boolean ) ) {
@@ -255,16 +257,20 @@ export class UI {
 
 		}
 
-		const rows = ( this._walking && v === 'cockpit' ? [
+		const nav = this._nav;
+		const rows = ( nav && this._map ? [
+			[ [ 'Drag' ], 'Orbit' ], [ [ 'Wheel' ], 'Zoom' ], [ [ 'Tab' ], 'Next focus' ], [ [ 'Click' ], 'Path: add a node' ], [ [ 'Del' ], 'Delete the node' ],
+			[ [ 'M' ], 'Back to flight' ], [ [ 'H' ], hk ], [ [ 'K' ], 'Hide keys' ],
+		] : this._walking && v === 'cockpit' ? [
 			[ [ 'WASD' ], 'Walk' ], [ [ 'Shift' ], 'Run' ], [ [ 'Mouse' ], 'Look' ], [ [ 'Click' ], 'Use the screen at the dot' ], [ [ 'F' ], 'Sit down' ],
 			[ [ 'Esc' ], 'Free the mouse' ], [ [ 'G' ], 'Galaxy chart' ], [ [ 'R' ], 'Reset' ], [ [ 'H' ], hk ], [ [ 'K' ], 'Hide keys' ],
 		] : v === 'explore' ? [
 			[ [ 'WASD' ], 'Move' ], [ [ 'Q', 'E' ], 'Down and up' ], [ [ 'Drag' ], 'Look' ], [ [ 'F' ], 'Fly to selected' ],
-			[ [ 'L' ], 'Labels', 'labels' ], [ [ 'C' ], 'Board the ship' ], [ [ 'G' ], 'Galaxy chart' ], [ [ 'R' ], 'Reset' ], [ [ 'H' ], hk ], [ [ 'K' ], 'Hide keys' ],
+			[ [ 'L' ], 'Labels', 'labels' ], nav ? [ [ 'M' ], 'Map' ] : null, [ [ 'C' ], 'Board the ship' ], [ [ 'G' ], 'Galaxy chart' ], [ [ 'R' ], 'Reset' ], [ [ 'H' ], hk ], [ [ 'K' ], 'Hide keys' ],
 		] : [
 			[ [ 'W' ], 'Thrust' ], [ [ 'S' ], 'Reverse thrust' ], [ [ 'Shift' ], 'Afterburner' ],
 			v === 'chase' ? [ [ 'Arrows', 'Mouse' ], 'Steer' ] : [ [ 'Arrows' ], 'Steer' ], v === 'cockpit' ? [ [ 'Drag' ], 'Look around' ] : null, v === 'cockpit' ? [ [ 'F' ], 'Stand up and walk' ] : null,
-			[ [ 'A', 'D' ], 'Roll' ], [ [ 'L' ], 'Labels', 'labels' ], v === 'cockpit' ? null : [ [ '1', '2', '3' ], 'Views' ], [ [ 'G' ], 'Galaxy chart' ], [ [ 'R' ], 'Reset' ], [ [ 'H' ], hk ], [ [ 'K' ], 'Hide keys' ],
+			[ [ 'A', 'D' ], 'Roll' ], nav ? [ [ 'T' ], 'Attitude hold' ] : null, nav ? [ [ 'M' ], 'Map' ] : null, nav ? [ [ ',', '.' ], 'Time warp' ] : null, [ [ 'L' ], 'Labels', 'labels' ], v === 'cockpit' ? null : [ [ '1', '2', '3' ], 'Views' ], [ [ 'G' ], 'Galaxy chart' ], [ [ 'R' ], 'Reset' ], [ [ 'H' ], hk ], [ [ 'K' ], 'Hide keys' ],
 		] ).filter( Boolean );
 		const el = this.$.hotkeys;
 		el.replaceChildren();
@@ -412,8 +418,30 @@ ${ branches.length ? `<div class="moons"><span class="lbl">Branches, shown as mo
 
 	}
 
-	showLost( { shipClock } ) {
+	// orbital navigation on or off: its keys join the legend only while it is on
+	setNav( on ) {
 
+		on = !! on;
+		if ( on === this._nav ) return;
+		this._nav = on;
+		this._renderKeys();
+
+	}
+
+	// the map view open: its own legend rows
+	setMapView( on ) {
+
+		on = !! on;
+		if ( on === this._map ) return;
+		this._map = on;
+		this.el.dataset.map = on ? 'on' : 'off';
+		this._renderKeys();
+
+	}
+
+	showLost( { shipClock, reason } ) {
+
+		this.$.losttitle.textContent = reason || 'Past the event horizon';
 		if ( this._hidden ) { this._lostReHide = true; this.setHidden( false ); } // the lost screen must be seen
 		this.$.lostclock.textContent = formatClock( shipClock );
 		this.setMode( 'lost' );
