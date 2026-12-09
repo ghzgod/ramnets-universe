@@ -117,11 +117,12 @@ async function run() {
 	await until( () => ! voice._playing && ! voice.pending && ! voice.next && voice.queue.length === 0, 30000 );
 	audio.setMuted( false );
 	audio.setVolume( 0.4 );
-	voice.say( 'Volume check. The disk is warm and the horizon is quiet.' );
+	voice.say( 'Routing check one. The disk is warm and the horizon is quiet.' ); // the same line as at 0.8, so the two peaks compare like for like
 	const t3 = Date.now();
 	while ( Date.now() - t3 < 20000 && ! voice._playing ) await wait( 40 );
 	const lowLevel = await peak( audio, 12 );
-	check( 'the volume slider scales the voice', lowLevel > 0.001 && lowLevel < level * 0.75, 'peak ' + lowLevel.toFixed( 3 ) + ' at 0.4 vs ' + level.toFixed( 3 ) + ' at 0.8' );
+	const gainNow = audio.master.gain.value;
+	check( 'the volume slider scales the voice', Math.abs( gainNow - 0.4 ) < 0.02 && lowLevel > 0.001 && lowLevel < level * 0.75, 'master gain ' + gainNow.toFixed( 3 ) + ', peak ' + lowLevel.toFixed( 3 ) + ' at 0.4 vs ' + level.toFixed( 3 ) + ' at 0.8, same line' );
 	await until( () => ! voice._playing && ! voice.pending && ! voice.next && voice.queue.length === 0, 30000 );
 	audio.setVolume( 0.8 );
 

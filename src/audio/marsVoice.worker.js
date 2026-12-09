@@ -4,6 +4,7 @@ import { KokoroTTS } from 'kokoro-js';
 import { phonemize } from 'phonemizer';
 import { Tensor, env } from '@huggingface/transformers';
 import { toPhonemes, blendStyles, MARS_VOICE } from './marsPhonemes.js';
+import { shapePitch } from './marsPitch.js';
 
 env.backends.onnx.wasm.numThreads = 2; // never take the whole CPU
 const REPO = 'onnx-community/Kokoro-82M-v1.0-ONNX';
@@ -67,7 +68,7 @@ async function synth( text ) {
 
 	}
 
-	const a = await tts.generate( text, { voice: MARS_VOICE.mix[ 0 ][ 0 ], speed: MARS_VOICE.speed } );
+	const a = await tts.generate( text, { voice: MARS_VOICE.mix.reduce( ( a, b ) => ( b[ 1 ] > a[ 1 ] ? b : a ) )[ 0 ], speed: MARS_VOICE.speed } );
 	return a.audio;
 
 }
@@ -83,7 +84,7 @@ onmessage = ( e ) => {
 
 			await load();
 			if ( ! tts ) throw new Error( 'no model' );
-			const pcm = Float32Array.from( await synth( m.text ) );
+			const pcm = Float32Array.from( shapePitch( await synth( m.text ), 24000, MARS_VOICE.pitch ) );
 			let peak = 0;
 			for ( let i = 0; i < pcm.length; i ++ ) peak = Math.max( peak, Math.abs( pcm[ i ] ) );
 			if ( peak > 0 ) { const g = 0.9 / peak; for ( let i = 0; i < pcm.length; i ++ ) pcm[ i ] *= g; }

@@ -36,5 +36,10 @@ export function blendStyles( bins, weights ) {
 
 }
 
-// fitted against the reference robot voice ( numerical fit, see the fit report ); the lead voice is the single-voice fallback
-export const MARS_VOICE = { mix: [ [ 'bm_daniel', 0.6830 ], [ 'am_michael', 0.2630 ], [ 'bm_fable', 0.0193 ], [ 'bm_lewis', 0.0177 ], [ 'am_echo', 0.0134 ], [ 'am_puck', 0.0036 ] ], speed: 0.8394 };
+// fitted against the reference robot voice ( numerical fit, see the fit report ); the order is the fit's summation order ( the blend is float32, so the order is kept ); the heaviest voice is the single-voice fallback.
+// pitch: the contour shaper in marsPitch.js ( k scales the deviation from the median, shift in semitones, fall over the last fallMs, smooth in ms )
+export const MARS_VOICE = {
+	mix: [ [ 'am_puck', 0.0036455470030547538 ], [ 'am_echo', 0.013404224667976432 ], [ 'bm_fable', 0.019308793734671648 ], [ 'bm_lewis', 0.017677498869645508 ], [ 'bm_daniel', 0.6829959231786242 ], [ 'am_michael', 0.26296801254602753 ] ],
+	speed: 0.8394174544215764,
+	pitch: { k: 0.7324765190915243, shift: -3.324618496423912, fall: 1.9074445384962628, fallMs: 368.25774559609295, smooth: 11.342444380829262 }
+};
