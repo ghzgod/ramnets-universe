@@ -1,12 +1,10 @@
 import { Vector3, RoundedBoxGeometry, CylinderGeometry, SphereGeometry, Matrix4 } from '../engine/index.js';
 import { Soup, basisMatrix } from './Soup.js';
-import { WINDOW, WIND_R, dirOf, dashZ0, dashFaceZ, dashNormal, onDash, screenQuads, MARS, LAMPS, LIP_Y, FACE_TOP_Y, FACE_TILT } from './layout.js';
+import { dashZ0, dashFaceZ, dashNormal, onDash, screenQuads, MARS, LAMPS, LIP_Y, FACE_TOP_Y, FACE_TILT } from './layout.js';
 
 // Static geometry of the cockpit, merged per material, in ship space (the eye is the origin):
-//   frame  the windshield bezel, its inner lip and bolts        (painted metal)
-//   wall   the padded cabin shell behind the bezel               (quilted pads)
 //   dash   dash, glareshield, centre stack, bezels, floor        (soft-touch black)
-//   glass  the pane itself, one additive sheen mesh              (transparent layer)
+//   seat   the pilot's cushion and armrest                       (seat cloth)
 //   mars   the four brushed aluminium slabs                      (brushed metal)
 //   lamps  amber indicator lamps                                 (emissive)
 // Vertex colour channels carry parameters: frame / dash use r as a variant id, lamps use r brightness, g phase, b blink.
@@ -14,203 +12,6 @@ import { WINDOW, WIND_R, dirOf, dashZ0, dashFaceZ, dashNormal, onDash, screenQua
 const DASH_DROP = 0.33; // metres the console is lowered from the mockup layout ( its top was at eye level )
 const V = ( x, y, z ) => new Vector3( x, y, z );
 const UP = V( 0, 1, 0 );
-
-// ---- windshield outline in angle space ---------------------------------------------------------
-
-function roundedLoop( corners, segs = 10 ) {
-
-	const n = corners.length, pts = [];
-	for ( let i = 0; i < n; i ++ ) {
-
-		const P = corners[ i ].p, A = corners[ ( i + n - 1 ) % n ].p, B = corners[ ( i + 1 ) % n ].p;
-		const la = Math.hypot( A[ 0 ] - P[ 0 ], A[ 1 ] - P[ 1 ] ), lb = Math.hypot( B[ 0 ] - P[ 0 ], B[ 1 ] - P[ 1 ] );
-		const d = Math.min( corners[ i ].r, 0.5 * la, 0.5 * lb );
-		const t1 = [ P[ 0 ] + ( A[ 0 ] - P[ 0 ] ) / la * d, P[ 1 ] + ( A[ 1 ] - P[ 1 ] ) / la * d ];
-		const t2 = [ P[ 0 ] + ( B[ 0 ] - P[ 0 ] ) / lb * d, P[ 1 ] + ( B[ 1 ] - P[ 1 ] ) / lb * d ];
-		for ( let s = 0; s <= segs; s ++ ) {
-
-			const t = s / segs, a = ( 1 - t ) * ( 1 - t ), b = 2 * ( 1 - t ) * t, c = t * t;
-			pts.push( [ a * t1[ 0 ] + b * P[ 0 ] + c * t2[ 0 ], a * t1[ 1 ] + b * P[ 1 ] + c * t2[ 1 ] ] );
-
-		}
-
-	}
-
-	return pts;
-
-}
-
-// uniform arclength resample of a closed polyline
-function resample( pts, count ) {
-
-	const n = pts.length, cum = [ 0 ];
-	for ( let i = 1; i <= n; i ++ ) {
-
-		const a = pts[ i - 1 ], b = pts[ i % n ];
-		cum.push( cum[ i - 1 ] + Math.hypot( b[ 0 ] - a[ 0 ], b[ 1 ] - a[ 1 ] ) );
-
-	}
-
-	const total = cum[ n ], out = [];
-	let j = 0;
-	for ( let k = 0; k < count; k ++ ) {
-
-		const s = k / count * total;
-		while ( cum[ j + 1 ] < s ) j ++;
-		const a = pts[ j ], b = pts[ ( j + 1 ) % n ], f = ( s - cum[ j ] ) / ( cum[ j + 1 ] - cum[ j ] || 1 );
-		out.push( [ a[ 0 ] + ( b[ 0 ] - a[ 0 ] ) * f, a[ 1 ] + ( b[ 1 ] - a[ 1 ] ) * f ] );
-
-	}
-
-	return out;
-
-}
-
-const NL = 168;
-
-// ring points: for every loop index the angle-space point offset outward by w degrees
-function loopRing( loop, normals, w ) {
-
-	return loop.map( ( p, i ) => [ p[ 0 ] + normals[ i ][ 0 ] * w, p[ 1 ] + normals[ i ][ 1 ] * w ] );
-
-}
-
-function loopNormals( loop ) {
-
-	const n = loop.length, out = [];
-	for ( let i = 0; i < n; i ++ ) {
-
-		const a = loop[ ( i + n - 1 ) % n ], b = loop[ ( i + 1 ) % n ];
-		const tx = b[ 0 ] - a[ 0 ], ty = b[ 1 ] - a[ 1 ], l = Math.hypot( tx, ty ) || 1;
-		out.push( [ ty / l, - tx / l ] ); // counter-clockwise loop: outward is the right-hand side
-
-	}
-
-	return out;
-
-}
-
-// A lofted strip over a grid of 3D points P[ k ][ i ] (k along the profile, i around the loop, closed in i).
-// Normals face the eye; per profile segment unless smooth[ k ] blends the two segments meeting at ring k.
-function loftRings( soup, P, col, smooth, eye = V( 0, 0, 0 ) ) {
-
-	const K = P.length, n = P[ 0 ].length;
-	const segN = [];
-	const t1 = new Vector3(), t2 = new Vector3(), nn = new Vector3();
-	for ( let k = 0; k < K - 1; k ++ ) {
-
-		const row = [];
-		for ( let i = 0; i < n; i ++ ) {
-
-			t1.subVectors( P[ k ][ ( i + 1 ) % n ], P[ k ][ ( i + n - 1 ) % n ] );
-			t2.subVectors( P[ k + 1 ][ i ], P[ k ][ i ] );
-			nn.crossVectors( t1, t2 ).normalize();
-			if ( nn.dot( new Vector3().subVectors( eye, P[ k ][ i ] ) ) < 0 ) nn.negate();
-			row.push( nn.clone() );
-
-		}
-
-		segN.push( row );
-
-	}
-
-	const vn = ( k, i, seg ) => {
-
-		// normal at ring k for segment seg
-		if ( smooth[ k ] ) {
-
-			const a = segN[ Math.max( 0, k - 1 ) ][ i ], b = segN[ Math.min( K - 2, k ) ][ i ];
-			return a.clone().add( b ).normalize();
-
-		}
-
-		return segN[ seg ][ i ];
-
-	};
-
-	for ( let k = 0; k < K - 1; k ++ ) {
-
-		const c = typeof col === 'function' ? col( k ) : col;
-		for ( let i = 0; i < n; i ++ ) {
-
-			const j = ( i + 1 ) % n;
-			const a = P[ k ][ i ], b = P[ k ][ j ], cc = P[ k + 1 ][ j ], d = P[ k + 1 ][ i ];
-			const na = vn( k, i, k ), nb = vn( k, j, k ), nc = vn( k + 1, j, k ), nd = vn( k + 1, i, k );
-			const face = segN[ k ][ i ];
-			const u0 = i / n, u1 = ( i + 1 ) / n, v0 = k / ( K - 1 ), v1 = ( k + 1 ) / ( K - 1 );
-			soup.tri( a, b, cc, na, nb, nc, [ u0, v0 ], [ u1, v0 ], [ u1, v1 ], c, face );
-			soup.tri( a, cc, d, na, nc, nd, [ u0, v0 ], [ u1, v1 ], [ u0, v1 ], c, face );
-
-		}
-
-	}
-
-}
-
-// ---- windshield frame, wall, glass --------------------------------------------------------------
-
-function buildShell() {
-
-	const loop = resample( roundedLoop( WINDOW ), NL );
-	const norms = loopNormals( loop );
-
-	// bezel profile: offset out from the opening (degrees), radius of the surface, variant (1 inner lip, 0 paint)
-	const R = WIND_R;
-	const prof = [
-		{ w: 0.0, r: R + 0.0, v: 1, s: false },
-		{ w: 0.5, r: R - 0.26, v: 1, s: false },
-		{ w: 0.6, r: R - 0.285, v: 0, s: false },
-		{ w: 1.3, r: R - 0.30, v: 0, s: true },
-		{ w: 2.4, r: R - 0.30, v: 0, s: true },
-		{ w: 2.9, r: R - 0.285, v: 0, s: true },
-		{ w: 3.3, r: R - 0.23, v: 0, s: true },
-		{ w: 3.6, r: R - 0.16, v: 0, s: true },
-		{ w: 3.85, r: R - 0.08, v: 0, s: false },
-	];
-
-
-	const frame = new Soup();
-	const P = prof.map( ( q ) => loopRing( loop, norms, q.w ).map( ( a ) => dirOf( a[ 0 ], a[ 1 ] ).multiplyScalar( q.r ) ) );
-	loftRings( frame, P, ( k ) => [ prof[ k + 1 ].v ? 1 : 0, 0, 0 ], prof.map( ( q ) => q.s ) );
-
-	// bolts along the bezel
-	const boltG = new SphereGeometry( 0.032, 8, 5 ).scale( 1, 1, 0.45 );
-	const mid = loopRing( loop, norms, 1.85 );
-	for ( let i = 3; i < NL; i += 8 ) {
-
-		const d = dirOf( mid[ i ][ 0 ], mid[ i ][ 1 ] );
-		const pos = d.clone().multiplyScalar( R - 0.30 );
-		const back = d.clone();
-		const right = new Vector3().crossVectors( UP, back ).normalize();
-		const up = new Vector3().crossVectors( back, right ).normalize();
-		frame.addGeometry( boltG, [ 2, 0, 0 ], basisMatrix( right, up, back, pos ) );
-
-	}
-
-	// wall: continue from the last bezel ring toward a pole behind the pilot
-	const last = P[ P.length - 1 ];
-	const pole = V( 0, 0, 1 );
-	const ts = [ 0, 0.03, 0.07, 0.12, 0.19, 0.28, 0.4, 0.55, 0.72, 0.88, 1 ];
-	const rLast = R - 0.08;
-	const W = ts.map( ( t ) => last.map( ( p ) => {
-
-		const d = p.clone().normalize().lerp( pole, t ).normalize();
-		const s = t * t * ( 3 - 2 * t );
-		return d.multiplyScalar( rLast + ( 3.55 - rLast ) * Math.min( 1, s * 1.6 ) );
-
-	} ) );
-	const wall = new Soup();
-	loftRings( wall, W, [ 0, 0, 0 ], ts.map( () => true ) );
-
-	// glass: the opening, shrunk toward its centre
-	const glass = new Soup();
-	const cen = [ 0, 14 ];
-	const rings = [ 1, 0.8, 0.6, 0.4, 0.2, 0.0 ].map( ( s ) => loop.map( ( p ) => dirOf( cen[ 0 ] + ( p[ 0 ] - cen[ 0 ] ) * s, cen[ 1 ] + ( p[ 1 ] - cen[ 1 ] ) * s ).multiplyScalar( R + 0.0 ) ) );
-	loftRings( glass, rings, [ 0, 0, 0 ], rings.map( () => true ) );
-
-	return { frame, wall, glass };
-
-}
 
 // ---- dash -----------------------------------------------------------------------------------------
 
@@ -474,21 +275,17 @@ export function buildMarsCue( b ) {
 
 }
 
-// canopy: { frame, wall, glass } geometries ( eye frame ) that replace the built-in windshield shell
-export function buildCockpitGeometry( canopy = null ) {
+// the dash, seat, lamps, screen quads and Mars ( eye frame ); the shell round them is the ship's own hull
+export function buildCockpitGeometry() {
 
 	const quads = screenQuads();
 	// the console sits DASH_DROP lower than the mockup: its top stays well below the eye, so it frames the bottom of the window
 	for ( const k in quads ) if ( k !== 'mars' ) quads[ k ].center.y -= DASH_DROP;
-	const shell = canopy ? { frame: { toGeometry: () => canopy.frame }, wall: { toGeometry: () => canopy.wall }, glass: { toGeometry: () => canopy.glass } } : buildShell();
 	const dash = buildDash( quads );
 	const lamps = buildLamps();
 	const mars = buildMars();
 	return {
 		quads,
-		frame: shell.frame.toGeometry(),
-		wall: shell.wall.toGeometry(),
-		glass: shell.glass.toGeometry(),
 		dash: dash.toGeometry().translate( 0, - DASH_DROP, 0 ),
 		seat: dash.seat.toGeometry(),
 		lamps: lamps.toGeometry().translate( 0, - DASH_DROP, 0 ),

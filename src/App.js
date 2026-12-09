@@ -84,7 +84,7 @@ const TRAVEL_DIVE = 1.6, TRAVEL_THROAT = 0.3, TRAVEL_EMERGE = 1.6, TRAVEL_ABORT 
 const TRAVEL_FOV = 0.45; // the field of view at the throat, as a fraction of the mode's own
 const TRAVEL_DIM = 0.35; // exposure at the midpoint
 const SPACE_REF_LUM = 0.012, SPACE_MAX_EXPOSURE = 2.0; // SpacePost's own auto exposure defaults
-const COCKPIT_REF_LUM = 0.08, COCKPIT_MAX_EXPOSURE = 24; // the lit cabin meters like an interior
+const COCKPIT_REF_LUM = 0.02, CABIN_REF_LUM = 0.06, COCKPIT_MAX_EXPOSURE = 24; // the lit cabin meters like an interior
 const WORMHOLE_TRIGGER = 1.5; // body radii
 const LABELS_KEY = 'ru.labels';
 const FORECAST_BUDGET_MS = 1; // main-thread time per frame for the escape forecast ( a full one can take 10 ms )
@@ -1645,7 +1645,7 @@ export class App {
 		this.post.params.exposure.value = ( shipMode ? this.flight.fade ** 4 : 1 ) * ( this._travel ? this._travel.dim : 1 );
 		// a lit cabin is an interior, not space: meter it to a mid-grey with room to open up, the disk's peak cap still holds
 		const inside = this.mode === 'cockpit';
-		this.post.autoExposure.ref.value = inside ? COCKPIT_REF_LUM : SPACE_REF_LUM;
+		this.post.autoExposure.ref.value = inside ? ( this.cockpit?.walking ? CABIN_REF_LUM : COCKPIT_REF_LUM ) : SPACE_REF_LUM;
 		this.post.autoExposure.max.value = inside ? COCKPIT_MAX_EXPOSURE : SPACE_MAX_EXPOSURE;
 		if ( this._travel ) { this._fovBase = this.camera.fov; this.camera.fov = this._fovBase * this._travel.mul; }
 		this._lensShift( shipMode, dt );

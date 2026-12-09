@@ -8,8 +8,8 @@
 //   cross-section scale about the hull centreline = max( lam^-0.75, 0.012 )
 // tau is the ship's proper time in seconds since the horizon crossing.
 
-export const HULL_LEN = 18.4; // metres, nozzle exit to nose tip
-export const TAIL_Z = 9.4; // ship-space z of the held tail ( the nozzle exit, EXIT_Z of ShipGeometry )
+export const HULL_LEN = 16.55; // metres, nozzle exit to nose tip
+export const TAIL_Z = 7.55; // ship-space z of the held tail ( the nozzle exit, EXIT_Z of ShipGeometry )
 export const NOSE_Z = - 9.0; // ship-space z of the nose tip ( first hull station )
 export const K_MAX = 7;
 export const TAU_SLIDE = 5.5; // the tail lets go, the whole body slides forward
