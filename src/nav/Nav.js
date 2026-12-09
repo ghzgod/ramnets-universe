@@ -129,7 +129,7 @@ export class Nav {
 		const app = this.app;
 		app.shipRenderer.enabled = on ? false : app.mode !== 'explore';
 		app.fly.enabled = on ? false : app.mode === 'explore';
-		if ( app.ui ) app.ui.setMapView && app.ui.setMapView( on );
+		if ( app.ui && app.ui.setMapView ) app.ui.setMapView( on );
 
 	}
 
