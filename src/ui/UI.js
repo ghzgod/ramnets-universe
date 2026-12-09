@@ -52,7 +52,7 @@ export class UI {
 		el.innerHTML = `
 <div class="layer">
  <div class="main">
-  <div class="mark"><h1>Ramnets Universe</h1><p data-mark>The public work of Ramnet-Lab, in orbit around a spinning black hole.</p></div>
+  <div class="mark"><div class="mrow"><h1>Ramnets Universe</h1><span class="modename" data-modename></span></div><p data-mark>The public work of Ramnet-Lab, in orbit around a spinning black hole.</p></div>
   <div class="views" data-views>
    <div class="vrow" role="group" aria-label="View">
     <button type="button" class="ctlbtn" data-view="cockpit" aria-pressed="false">Cockpit<kbd>1</kbd></button>
@@ -127,7 +127,7 @@ export class UI {
 		const q = ( s ) => el.querySelector( s );
 		this.$ = { snd: q( '[data-snd]' ), soundmute: q( '[data-a=soundmute]' ), hotkeys: q( '[data-hotkeys]' ), ix: q( '[data-interact]' ), ixt: q( '[data-ixt]' ), ixlive: q( '[data-ixlive]' ), dist: q( '[data-r=dist]' ), clock: q( '[data-r=clock]' ), card: q( '[data-card]' ), rows: q( '[data-rows]' ), search: q( '[data-search]' ),
 			count: q( '[data-count]' ), spin: q( '[data-spin]' ), spinval: q( '[data-spinval]' ), theme: q( '[data-a=theme]' ), lostclock: q( '[data-lostclock]' ), losttitle: q( '[data-losttitle]' ),
-			lostcount: q( '[data-lostcount]' ), controls: q( '[data-a=controls]' ), sound: q( '[data-a=sound]' ), sndhost: q( '[data-sndhost]' ), music: q( '[data-a=music]' ), vol: q( '[data-vol]' ), msnote: q( '[data-msnote]' ), nOrig: q( '[data-n=orig]' ), nFork: q( '[data-n=fork]' ), home: q( '[data-a=home]' ), verr: q( '[data-verr]' ), mark: q( '[data-mark]' ), bodies: q( '[data-bodies]' ), lbl: q( '[data-listlbl]' ), fold: q( '[data-a=fold]' ) };
+			lostcount: q( '[data-lostcount]' ), controls: q( '[data-a=controls]' ), sound: q( '[data-a=sound]' ), sndhost: q( '[data-sndhost]' ), music: q( '[data-a=music]' ), vol: q( '[data-vol]' ), msnote: q( '[data-msnote]' ), nOrig: q( '[data-n=orig]' ), nFork: q( '[data-n=fork]' ), home: q( '[data-a=home]' ), verr: q( '[data-verr]' ), mark: q( '[data-mark]' ), bodies: q( '[data-bodies]' ), lbl: q( '[data-listlbl]' ), fold: q( '[data-a=fold]' ), modename: q( '[data-modename]' ) };
 
 		this.chart = new GalaxyChart( {
 			el: q( '[data-chart]' ), galaxy, home,
@@ -158,6 +158,7 @@ export class UI {
 		let listOpen = true;
 		try { listOpen = localStorage.getItem( 'ru.list' ) !== '0'; } catch { /* default open */ }
 		this.setListOpen( listOpen );
+		this._renderMode();
 		// the project list stops above the hotkey legend, whatever its length in this view ( or none, with K )
 		this._keysRO = new ResizeObserver( () => this.el.style.setProperty( '--keys-h', this.$.hotkeys.offsetHeight + 'px' ) );
 		this._keysRO.observe( this.$.hotkeys );
@@ -439,6 +440,7 @@ ${ branches.length ? `<div class="moons"><span class="lbl">Branches, shown as mo
 		this._map = on;
 		this.el.dataset.map = on ? 'on' : 'off';
 		this._renderKeys();
+		this._renderMode();
 
 	}
 
@@ -549,6 +551,14 @@ ${ branches.length ? `<div class="moons"><span class="lbl">Branches, shown as mo
 
 	}
 
+	// the current mode beside the mark: the map, the free camera, on foot in the cabin, or the ship's camera
+	_renderMode() {
+
+		const v = this.view;
+		this.$.modename.textContent = this._map ? 'Map' : v === 'explore' ? 'Explore' : this._walking && v === 'cockpit' ? 'Walking' : v === 'cockpit' ? 'Cockpit' : 'Chase';
+
+	}
+
 	// the view switcher: the pressed one mirrors the App's camera mode
 	setView( mode ) {
 
@@ -556,6 +566,7 @@ ${ branches.length ? `<div class="moons"><span class="lbl">Branches, shown as mo
 		this.el.dataset.camera = mode; // the cockpit legend gets a backing panel over the lit cabin
 		if ( mode === 'explore' ) this._releaseAll();
 		this._renderKeys();
+		this._renderMode();
 		for ( const b of this.el.querySelectorAll( '[data-view]' ) ) b.setAttribute( 'aria-pressed', b.dataset.view === mode ? 'true' : 'false' );
 
 	}
@@ -568,6 +579,7 @@ ${ branches.length ? `<div class="moons"><span class="lbl">Branches, shown as mo
 		this._walking = on;
 		this.el.dataset.walk = on ? 'on' : 'off';
 		this._renderKeys();
+		this._renderMode();
 
 	}
 
