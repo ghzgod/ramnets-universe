@@ -211,6 +211,23 @@ async function runChecks() {
 	ui.setView( 'cockpit' );
 	const rk = rowsOf();
 	check( 'legend: cockpit rows ( the mouse looks around )', rk.length <= 12 && has( rk, 'Drag', 'Look around' ) && has( rk, 'F', 'Stand up and walk' ) && ! has( rk, 'Mouse', 'Steer' ) && has( rk, 'L', 'Labels' ), JSON.stringify( rk ) );
+	{
+
+		// nav rows: every hold key is listed; the map offers node editing only where a path exists ( not in the free camera )
+		ui.setNav( true );
+		ui.setView( 'chase' );
+		const rh = rowsOf();
+		ui.setMapView( true );
+		const rmc = rowsOf();
+		ui.setView( 'explore' );
+		const rme = rowsOf();
+		ui.setMapView( false );
+		ui.setNav( false );
+		ui.setView( 'cockpit' );
+		check( 'legend: all eight hold keys are listed ( T Y U I O [ ] P )', has( rh, 'T Y U I O [ ] P', 'Attitude holds' ), JSON.stringify( rh.find( ( r ) => /Attitude/.test( r[ 1 ] ) ) ) );
+		check( 'legend: the map lists node editing in flight but not in the explore view', has( rmc, 'Click', 'Path: add a node' ) && has( rmc, 'Del', 'Delete the node' ) && ! rme.some( ( r ) => /node/.test( r[ 1 ] ) ) && has( rme, 'M', 'Back to flight' ), JSON.stringify( rme ) );
+
+	}
 	ui.setWalking( true );
 	const rw = rowsOf();
 	check( 'legend: walking says E: Interact and no longer offers a click', has( rw, 'E', 'Interact' ) && ! rw.some( ( r ) => /Click|dot/.test( r[ 0 ].join( ' ' ) + r[ 1 ] ) ) && has( rw, 'F', 'Sit down' ), JSON.stringify( rw ) );

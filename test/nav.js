@@ -6,6 +6,12 @@ import { pointToOut } from '../src/flight/charts.js';
 import { predict, STRIDE } from '../src/nav/predict.js';
 import { Predictor } from '../src/nav/Predictor.js';
 import { soiRadius, frameRadius, bodyMass, orbitOmega, SOI_FLOOR_RADII, MASS_LO, MASS_HI } from '../src/nav/bodies.js';
+import { PlanetField } from '../src/nav/field.js';
+import { shipMotion, makeMotion } from '../src/nav/frame.js';
+import { warpAllowed } from '../src/nav/warp.js';
+import { Hold } from '../src/nav/hold.js';
+import { Nav } from '../src/nav/Nav.js';
+import { Quaternion } from '../src/engine/math/index.js';
 import { runScenario } from './fixtures/flightScenario.js';
 
 const checks = []; window.__checks = checks;
@@ -165,6 +171,71 @@ const simAt = ( r ) => { const f = new ShipFlight(); const s = f.s, q = K.circul
 	p.dispose();
 	const per = busy / frames;
 	check( 'prediction costs the main thread under 0.3 ms a frame', !! p.worker && results >= 8 && per < 0.3, `${ p.worker ? 'worker' : 'main thread fallback' }, ${ frames } frames, mean ${ fmt( per, 3 ) } ms, worst ${ fmt( worst, 3 ) } ms; ${ results } predictions, worker ${ fmt( workerMs / Math.max( 1, results ), 3 ) } ms mean, ${ fmt( maxWorkerMs, 3 ) } ms max` );
+
+}
+
+// ---------------------------------------------------------------------------------- 8. regressions from the review
+{
+
+	// F1: outside every frame with a planet in pull range, the motion's rel is the position about the hole, not about the planet
+	const r = 40, mass = 1e-4, rad = 0.6, soi = soiRadius( r, mass ), fr = frameRadius( soi, rad );
+	const body = { index: 0, name: 'P', r, phase: 0, tilt: 0, omega: orbitOmega( r, A ), mass, radius: rad, soi, frame: fr };
+	const field = new PlanetField( { spin: A, bodies: [ body ] } );
+	const f = simAt( r + 1.6 * fr );
+	const m = shipMotion( f.s, field, 0, makeMotion() );
+	const o = pointToOut( f.s.t, f.s.P, K.shipParams ), pos = K.fromKS( o.P );
+	const dRel = Math.hypot( m.rel[ 0 ] - pos[ 0 ], m.rel[ 1 ] - pos[ 1 ], m.rel[ 2 ] - pos[ 2 ] );
+	check( 'F1 outside every frame the motion rel is about the hole, with a planet in pull range', m.frame === - 1 && field.near === 0 && dRel < 1e-9 && Math.hypot( ...field.rel ) < Math.hypot( ...pos ), `frame ${ m.frame }, nearest body ${ field.near }, |rel - position| ${ dRel.toExponential( 1 ) }, planet-relative distance ${ fmt( Math.hypot( ...field.rel ), 4 ) } vs ${ fmt( Math.hypot( ...pos ), 4 ) } from the hole` );
+
+}
+
+{
+
+	// F2: a maneuver burn is held to GAMMA_MAX, not the cruise cap: above 0.2 c it still raises the speed; an ordinary burn is skipped there
+	const r0 = 14;
+	const a = simAt( r0 ), b = simAt( r0 ), c = simAt( r0 );
+	const o0 = pointToOut( a.s.t, a.s.P, K.shipParams ).P;
+	c.advanceProper( 0.05 );
+	const o1 = pointToOut( c.s.t, c.s.P, K.shipParams ).P, w = K.fromKS( o1.map( ( x, i ) => x - o0[ i ] ) ), wl = Math.hypot( ...w ), fwd = w.map( ( x ) => x / wl );
+	const ctl = { forward: fwd, throttle: 1, afterburner: false };
+	const coast = simAt( r0 );
+	for ( const q of [ a, b, coast ] ) q.thrust = 0.05;
+	a.advanceProper( 1, ctl );
+	b.maneuver = true;
+	b.advanceProper( 1, ctl );
+	coast.advanceProper( 1 );
+	const shift = ( q ) => Math.hypot( q.s.p[ 0 ] - coast.s.p[ 0 ], q.s.p[ 1 ] - coast.s.p[ 1 ], q.s.p[ 2 ] - coast.s.p[ 2 ] );
+	check( 'F2 a maneuver burn is not dropped by the cruise cap, and is one frame only', shift( a ) === 0 && shift( b ) > 1e-3 && b.maneuver === false, `cruise burn shift ${ shift( a ) }, maneuver burn shift ${ shift( b ).toExponential( 2 ) }, flag cleared ${ b.maneuver === false }` );
+
+}
+
+{
+
+	// F3: once the node time has passed, a burn under way stays in the request ( an impulse now ) and the prediction keeps it
+	const f = simAt( 15 );
+	f.advanceProper( 50 );
+	const node = { tau: 30, dv: [ 0.01, 0, 0 ], total0: 0.02 };
+	const fake = { flight: { s: { P: f.s.P.slice(), p: f.s.p.slice(), pt: f.s.pt, t: f.s.t, tau: f.s.tau }, timeOffset: 0, timeRate: f.timeRate }, node, model: EMPTY };
+	const req = Nav.prototype._request.call( fake );
+	const res = predict( { id: 1, ...req, revs: 1 } );
+	const old = predict( { id: 1, ...req, node, revs: 1 } );
+	const idle = Nav.prototype._request.call( { ...fake, node: { tau: 30, dv: [ 0.01, 0, 0 ] } } ); // no burn begun, the window ( 30 +- 12.5 M ) is over
+	check( 'F3 a burn under way past its node time stays in the prediction', req.node && req.node.tau > f.s.tau && !! res.node && res.nodeAt >= 0 && ! old.node && idle.node.tau === 30, `node.tau ${ req.node && fmt( req.node.tau - f.s.tau, 2 ) } M ahead of now, node in the result ${ !! res.node }, the unclamped request drops it ${ ! old.node }` );
+
+	const hold = new Hold();
+	hold.set( 'maneuver' );
+	hold.error = 0.01;
+	hold.assist( false, { x: 0, y: 0 }, new Quaternion() );
+	check( 'F3 a hold with no direction to point at leaves no stale alignment angle', hold.error === Math.PI, `error ${ hold.error }` );
+
+}
+
+{
+
+	// F4: the warp drops out ahead of the strong field
+	const base = { warp: 1000, r: 30, rHorizon: 1.9, tau: 0, burnStart: Infinity, timeRate: 1 };
+	const near = warpAllowed( { ...base, events: [ { kind: 'inner', tau: 20 } ] } ), far = warpAllowed( { ...base, events: [ { kind: 'inner', tau: 1e6 } ] } );
+	check( 'F4 the warp drops to 1x ahead of the inner event', near === 1 && far === 1000, `inner in 20 M: x${ near }, inner far off: x${ far }` );
 
 }
 

@@ -8,7 +8,7 @@
 //   slot + 128   the segment that starts at this node is not drawn ( the end of a run )
 //
 //   const lines = new LinePass( { capacity, exposure } );
-//   lines.begin(); lines.run( [ [ x, y, z ], ... ], slot, [ r, g, b ], alpha, width ); ... lines.end();   // CPU side, into lines.data
+//   lines.begin(); lines.node( x, y, z, slot, [ r, g, b ], alpha, width ); ... lines.cut(); ...   // CPU side, into lines.data ( screen(): a screen-space run )
 //   lines.upload();                       // when the nodes changed
 //   lines.view( { viewProj, width, height, dpr, offsets, fade: [ start, len, min ], alpha } );   // per frame
 //   lines.draw( renderPassEncoder );
@@ -136,21 +136,6 @@ export class LinePass {
 
 		this.n = 0;
 		this._open = - 1;
-
-	}
-
-	// one run of points ( arrays [ x, y, z ] or flat xyz triples via pointAt ) with one colour, alpha and width
-	run( pts, slot, rgb, alpha, width ) {
-
-		if ( pts.length < 2 ) return;
-		for ( let i = 0; i < pts.length; i ++ ) {
-
-			const p = pts[ i ];
-			this.node( p[ 0 ], p[ 1 ], p[ 2 ], slot, rgb, alpha, width );
-
-		}
-
-		this.cut();
 
 	}
 

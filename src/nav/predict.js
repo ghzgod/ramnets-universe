@@ -15,12 +15,12 @@
 // closest | impact | inner. dist is the distance in M from the frame centre ( Boyer-Lindquist r about the hole ).
 import * as K from '../physics/kerrCPU.js';
 import { ShipFlight, substepSize } from '../flight/ShipFlight.js';
-import { burnM } from './maneuver.js';
 import { pointToOut } from '../flight/charts.js';
 import { PlanetField } from './field.js';
 import { shipMotion, makeMotion, orbitBasis, unit3 } from './frame.js';
 
 export const STRIDE = 7;
+const SLICE_STEPS = 150; // integration steps between the points where a prediction can be paused
 export const MAX_STEPS = 4000;
 export const MAX_REVS = 3;
 export const R_ESCAPE = 300; // M: past this the path ends ( a hyperbolic escape )
@@ -164,8 +164,9 @@ class Walk {
 
 	}
 
-	// integrate until a stop; returns why: 'node' | 'revs' | 'steps' | 'escape' | 'impact'
-	run( branch, steps, revs, tauStop ) {
+	// integrate until a stop; returns why: 'node' | 'revs' | 'steps' | 'escape' | 'impact'. A generator: it yields every SLICE_STEPS steps so a
+	// caller without a worker can spread the work over frames ( predictIter )
+	*run( branch, steps, revs, tauStop ) {
 
 		const { sim, field, out } = this;
 		const s = sim.s;
@@ -228,6 +229,7 @@ class Walk {
 			if ( n >= steps ) return 'steps';
 			if ( r > R_ESCAPE && slot === 0 ) return 'escape';
 
+			if ( n % SLICE_STEPS === SLICE_STEPS - 1 ) yield;
 			prev = sample();
 			const h = Math.min( substepSize( s.P, tauStop - s.tau, true ), field.cap );
 			sim.substep( s, h, 0, null );
@@ -262,14 +264,13 @@ function burn( sim, node ) {
 	const [ dp, dn, dr ] = node.dv;
 	const v = [ 0, 1, 2 ].map( ( i ) => dp * b.pro[ i ] + dn * b.nrm[ i ] + dr * b.rad[ i ] );
 	const mag = Math.hypot( v[ 0 ], v[ 1 ], v[ 2 ] );
-	const wPre = m.dir.map( ( c ) => c * m.speed );
 	if ( mag > 0 ) sim._kick( sim.s, mag, unit3( v ), Infinity );
-	const m2 = shipMotion( sim.s, sim.field, sim.timeOffset, makeMotion() );
-	return { T: m.T, tau: sim.s.tau, slot: m.frame + 1, rel: m.rel.slice(), pos: m.pos.slice(), basis: { pro: b.pro, nrm: b.nrm, rad: b.rad }, dvVec: v, dv: mag, burnM: burnM( [ mag, 0, 0 ] ), wPre, wPost: m2.dir.map( ( c ) => c * m2.speed ) };
+	return { tau: sim.s.tau, slot: m.frame + 1, rel: m.rel.slice(), basis: { pro: b.pro, nrm: b.nrm, rad: b.rad }, dvVec: v, dv: mag };
 
 }
 
-export function predict( req ) {
+// The prediction as a generator: pauses every SLICE_STEPS steps, returns the result. predict() runs it through.
+export function* predictIter( req ) {
 
 	const sim = simulator( req );
 	const out = { pts: [], events: [], closest: null };
@@ -277,15 +278,15 @@ export function predict( req ) {
 	const steps = req.steps || MAX_STEPS, revs = req.revs || MAX_REVS;
 	const tau0 = sim.s.tau;
 	const node = req.node && req.node.tau > tau0 ? req.node : null;
-	let nodeAt = - 1, nodeInfo = null, end;
+	let nodeAt = - 1, nodeInfo = null;
 	const T0 = pointToOut( sim.s.t, sim.s.P, sp ).t + req.timeOffset;
 
-	end = walk.run( 0, steps, revs, node ? node.tau : Infinity );
+	let end = yield* walk.run( 0, steps, revs, node ? node.tau : Infinity );
 	if ( node && end === 'node' ) {
 
 		nodeInfo = burn( sim, node );
 		nodeAt = out.pts.length / STRIDE;
-		end = walk.run( 1, steps, revs, Infinity );
+		end = yield* walk.run( 1, steps, revs, Infinity );
 
 	}
 
@@ -293,5 +294,14 @@ export function predict( req ) {
 	out.events.sort( ( a, b ) => a.tau - b.tau );
 	const points = new Float32Array( out.pts );
 	return { id: req.id, count: points.length / STRIDE, points, nodeAt, events: out.events, node: nodeInfo, end, T0, tau0 };
+
+}
+
+export function predict( req ) {
+
+	const it = predictIter( req );
+	let r;
+	while ( ! ( r = it.next() ).done );
+	return r.value;
 
 }

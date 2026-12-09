@@ -5,7 +5,7 @@ const _qx = new Quaternion(), _qy = new Quaternion(), _qz = new Quaternion();
 const _f = new Vector3();
 
 const ACCEL = 0.5; // world units / s^2 at full throttle
-const MAX_RATE = 1.4; // rad / s
+export const MAX_RATE = 1.4; // rad / s
 const SENS = 0.0022; // rad per pixel of mouse
 const ROLL_RATE = 1.1;
 const KEY_RATE = 0.6 * MAX_RATE; // rad / s: arrow keys pitch and yaw

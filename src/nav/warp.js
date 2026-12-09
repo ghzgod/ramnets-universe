@@ -4,7 +4,7 @@ export { RAILS_ABOVE } from '../flight/ShipFlight.js';
 
 const FRAME = 1 / 30; // s: the longest frame the lead allows for
 const LEAD_M = 6; // M of proper time of margin on top of the frames
-const STOPS = new Set( [ 'soi-in', 'soi-out', 'impact' ] );
+const STOPS = new Set( [ 'soi-in', 'soi-out', 'impact', 'inner' ] );
 
 export function stepWarp( w, dir ) {
 
@@ -13,7 +13,7 @@ export function stepWarp( w, dir ) {
 
 }
 
-// The warp the situation allows: `warp` itself, or 1 when the hole is close ( r under 3 horizon radii ), an SOI change or an impact is
+// The warp the situation allows: `warp` itself, or 1 when the hole is close ( r under 3 horizon radii ), an SOI change, an impact or the strong field ( 'inner' ) is
 // within the next few frames, or a node's burn is about to start. events: the prediction's, with tau ( proper time, M ); burnStart: the
 // node's burn start as a tau, or Infinity.
 export function warpAllowed( { warp, r, rHorizon, events, tau, burnStart, timeRate } ) {
