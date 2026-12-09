@@ -173,8 +173,9 @@ async function run() {
 		q( '[data-seg=fork]' ).click();
 		const nFork = ui.el.querySelectorAll( '.row' ).length;
 		q( '[data-seg=orig]' ).click();
-		check( 'list: 30 bodies listed', nOrig + nFork === 30 && q( '[data-count]' ).textContent.trim() === '30', `${ nOrig } originals + ${ nFork } forks, count ${ q( '[data-count]' ).textContent }` );
-		check( 'list: 30 bodies in the world', app.world.bodies.filter( ( b ) => b.repo ).length === 30, `${ app.world.bodies.length } bodies` );
+		const nHome = app.home.repos.length; // the snapshot plus any repo the live GitHub list adds
+		check( `list: all ${ nHome } repos listed`, nHome >= 30 && nOrig + nFork === nHome && q( '[data-count]' ).textContent.trim() === String( nHome ), `${ nOrig } originals + ${ nFork } forks, count ${ q( '[data-count]' ).textContent }` );
+		check( `list: ${ nHome } bodies in the world`, app.world.bodies.filter( ( b ) => b.repo ).length === nHome, `${ app.world.bodies.length } bodies` );
 
 		await tagPassUnit();
 
@@ -382,7 +383,7 @@ async function run() {
 			const pitchOmega = app.shipControl.omega.x;
 			keyEv( 'keyup', 'ArrowUp' );
 			await frames( 5 );
-			check( `ship: arrow keys pitch and yaw in the ${ view } view`, yawOmega < - 0.3 && pitchOmega > 0.3 && q0.angleTo( app.ship.quaternion ) > 0.1, `yaw rate ${ yawOmega.toFixed( 3 ) }, pitch rate ${ pitchOmega.toFixed( 3 ) }, turned ${ q0.angleTo( app.ship.quaternion ).toFixed( 3 ) } rad` );
+			check( `ship: arrow keys pitch and yaw in the ${ view } view ( Up pushes the nose down )`, yawOmega < - 0.3 && pitchOmega < - 0.3 && q0.angleTo( app.ship.quaternion ) > 0.1, `yaw rate ${ yawOmega.toFixed( 3 ) }, pitch rate ${ pitchOmega.toFixed( 3 ) }, turned ${ q0.angleTo( app.ship.quaternion ).toFixed( 3 ) } rad` );
 
 		}
 
@@ -405,7 +406,7 @@ async function run() {
 		document.body.appendChild( frame );
 		const got = await until( () => frame.contentWindow && frame.contentWindow.__probe, 30000 );
 		const pr = got ? frame.contentWindow.__probe : null;
-		check( 'nogpu: the fallback lists 30 links and creates no GPUDevice', pr && pr.links === 30 && pr.devices === 0 && pr.adapters === 0 && pr.canvases === 0, pr ? `${ pr.links } links, ${ pr.devices } devices, ${ pr.adapters } adapter requests, ${ pr.canvases } canvases` : 'no result' );
+		check( 'nogpu: the fallback lists every repo and creates no GPUDevice', pr && pr.links === app.home.repos.length && pr.devices === 0 && pr.adapters === 0 && pr.canvases === 0, pr ? `${ pr.links } links, ${ pr.devices } devices, ${ pr.adapters } adapter requests, ${ pr.canvases } canvases` : 'no result' );
 		frame.remove();
 
 		// the whole run

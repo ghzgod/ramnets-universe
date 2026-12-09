@@ -16,11 +16,11 @@ import * as K from '../src/physics/kerrCPU.js';
 import { pointToOut, jacobianToOut, mulMV, dot4, uFromState, stateFromU, zamoGamma } from '../src/flight/charts.js';
 import { exploreTetrad, viewTetrad, buildTetrad } from '../src/flight/tetrad.js';
 import { zamoU } from '../src/flight/charts.js';
-import { ShipFlight, BETA_CRUISE, GAMMA_MAX } from '../src/flight/ShipFlight.js';
+import { ShipFlight, BETA_CRUISE, BETA_AFTERBURNER, GAMMA_MAX } from '../src/flight/ShipFlight.js';
 import { stretchS, tidalGPerM, tideReadouts, TAIL_Z, NOSE_Z, HULL_LEN, TAU_LOST } from '../src/flight/tide.js';
 import { EXIT_Z, HULL } from '../src/ship/ShipGeometry.js';
 
-const checks = [];
+const checks = []; window.__checks = checks; // partial progress for a runner that times out
 const check = ( name, pass, detail ) => checks.push( { name, pass: !! pass, detail } );
 const fmt = ( v, d = 5 ) => Number( v ).toPrecision( d );
 
@@ -119,6 +119,13 @@ function checkOrbit() {
 	const dev = Math.max( Math.abs( rmin - r0 ), Math.abs( rmax - r0 ) ) / r0;
 	check( 'coasting circular orbit r = 10', dev < 0.01 && worstU < 1e-9, `10 orbits (${ fmt( total, 5 ) } M proper): r in [${ fmt( rmin, 6 ) }, ${ fmt( rmax, 6 ) }] (${ ( 100 * dev ).toExponential( 1 ) } %), max |g(u,u) + 1| ${ worstU.toExponential( 1 ) }` );
 
+	// the default start is a real orbit: a ship left alone there keeps its radius ( it used to start at rest and fall in )
+	const g = new ShipFlight();
+	const gr0 = g.radiusM;
+	let gmin = 1e9, gmax = 0;
+	for ( let t = 0; t < 4000; t += 2 ) { g.advanceProper( 2 ); const r = K.radius( g.s.P, sp ); gmin = Math.min( gmin, r ); gmax = Math.max( gmax, r ); }
+	check( 'start: a ship left alone at the start pose stays in orbit', g.state === 'flying' && gmin > 0.98 * gr0 && gmax < 1.02 * gr0, `start r ${ fmt( gr0, 5 ) }, 4000 M proper: r in [${ fmt( gmin, 5 ) }, ${ fmt( gmax, 5 ) }], ${ g.state }` );
+
 }
 
 // ---------------------------------------------------------------------------------- 3. radial drop
@@ -126,7 +133,7 @@ function checkOrbit() {
 function checkDrop() {
 
 	const f = new ShipFlight();
-	f.reset( [ 0, 0, 20 ] );
+	f.setPose( { world: [ 0, 0, 20 ], observer: 'static' } ); // dropped from rest ( the default start is an orbit )
 	const seen = [ f.state ];
 	const times = {};
 	let frames = 0, rOk = true;
@@ -161,7 +168,7 @@ function checkDrop() {
 function checkTide() {
 
 	const f = new ShipFlight();
-	f.reset( [ 0, 0, 20 ] );
+	f.setPose( { world: [ 0, 0, 20 ], observer: 'static' } ); // dropped from rest ( the default start is an orbit )
 	const rH = f.rHorizon;
 	let outside = 0, outsideBad = 0;
 	let frames = 0, firstStretch = null, prevState = f.state, prevNose = 0, noseMono = true, fadeOk = true, lostAt = NaN, startedFrom = '';
@@ -251,7 +258,7 @@ function checkTide() {
 function checkBelowHorizon() {
 
 	const f = new ShipFlight();
-	f.reset( [ 0, 0, 20 ] );
+	f.setPose( { world: [ 0, 0, 20 ], observer: 'static' } ); // dropped from rest ( the default start is an orbit )
 	// fall to just inside the horizon in small steps ( the pilot controls are off from here on )
 	while ( K.radius( f.s.P, sp ) > 1.3 ) f.advanceProper( 0.02 );
 	const rs = K.radius( f.s.P, sp );
@@ -379,7 +386,7 @@ function checkThrustEscape() {
 
 	}
 
-	check( 'speed cap: a 60 s afterburner burn stays finite with the ZAMO gamma <= 20', finite && gmax <= 20 + 1e-9 && gmax > 5, `finite ${ finite }, max gamma ${ fmt( gmax, 6 ) }, final r ${ fmt( l.radiusM, 5 ) }, speed ${ fmt( l.speedC, 6 ) } c` );
+	check( 'speed cap: a 60 s afterburner burn stays finite and holds 0.5 c', finite && gmax <= 1 / Math.sqrt( 1 - BETA_AFTERBURNER ** 2 ) + 1e-3 && gmax > 1.1, `finite ${ finite }, max gamma ${ fmt( gmax, 6 ) }, final r ${ fmt( l.radiusM, 5 ) }, speed ${ fmt( l.speedC, 6 ) } c` );
 
 }
 
@@ -530,9 +537,8 @@ function checkForwardView() {
 	const z = buildTetrad( P, zamoU( P, K.cpuParams ), seeds, K.cpuParams );
 	const boosted = ( b ) => { const g = 1 / Math.sqrt( 1 - b * b ); return z.e0.map( ( x, i ) => g * ( x - b * z.e3[ i ] ) ); }; // moving along - e3 ( forward )
 	const d = ( a, c ) => Math.max( ...a.e0.map( ( x, i ) => Math.abs( x - c.e0[ i ] ) ) );
-	const full = buildTetrad( P, boosted( 0.9 ), seeds, K.cpuParams );
 	const slow = viewTetrad( P, boosted( 0.2 ), seeds, K.cpuParams ), fast = viewTetrad( P, boosted( 0.9 ), seeds, K.cpuParams );
-	check( 'view: at 0.2 c the picture is the ZAMO\'s, at 0.9 c the full relativistic boost', d( slow, z ) < 1e-9 && d( fast, full ) < 1e-6, `0.2 c: offset from the ZAMO frame ${ d( slow, z ).toExponential( 1 ) }; 0.9 c: offset from the craft's own frame ${ d( fast, full ).toExponential( 1 ) }` );
+	check( 'view: at 0.2 c and at 0.9 c the picture is the local ZAMO\'s ( a burn never reads as backing away )', d( slow, z ) < 1e-9 && d( fast, z ) < 1e-9, `0.2 c: ${ d( slow, z ).toExponential( 1 ) }; 0.9 c: ${ d( fast, z ).toExponential( 1 ) }` );
 
 }
 

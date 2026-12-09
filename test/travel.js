@@ -51,11 +51,12 @@ async function run() {
 		await until( () => window.__app && window.__app.engine.frame > 20, 90000 );
 		await until( () => window.__app.revealed, 20000 );
 		const app = window.__app;
-		const ui = app.ui, ck = app.cockpit, sc = ck.screens;
+		const ui = app.ui;
 		const G = window.__gpu;
 		app.adaptive = false;
-		// the app boots in explore: this suite starts from the cockpit
+		// the app boots in explore: this suite starts from the cockpit ( built on entering it )
 		app.setMode( 'cockpit' );
+		const ck = app.cockpit, sc = ck.screens;
 		await wait( 300 );
 
 		// the cockpit HUD: only the reticle ( and a course cue ), no shade

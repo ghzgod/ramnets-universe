@@ -1,6 +1,6 @@
-// Ship sound: a synthesized hull rumble, ambient bed, creaks and a cinematic engine thrust, plus music. Music
-// plays hosted CC BY files through an HTMLAudioElement ( no bytes fetched until it plays ); the SoundCloud widget
-// stays as extra choices. The audio graph is built lazily on the first user gesture (start()).
+// Ship sound: creaks under tidal stress and a cinematic engine thrust, plus music ( no constant rumble or drone ).
+// The default track is the Interstellar main theme through the SoundCloud widget; hosted CC BY files play through
+// an HTMLAudioElement ( no bytes fetched until one plays ) and are the fallback when SoundCloud cannot play. The audio graph is built lazily on the first user gesture (start()).
 
 function musicUrl( file ) {
 
@@ -8,18 +8,18 @@ function musicUrl( file ) {
 
 }
 
-// Ordered: hosted files first ( the default is the first ), then SoundCloud. Credits: CREDITS.md.
+// Ordered: hosted files first ( the fallback order ), then SoundCloud. The default is TRACKS.main. Credits: CREDITS.md.
 export const TRACKS = {
 	immersed: { label: 'Immersed', url: musicUrl( 'immersed.mp3' ), kind: 'file' },
 	mirage: { label: 'Mirage', url: musicUrl( 'mirage.mp3' ), kind: 'file' },
 	eternal_hope: { label: 'Eternal Hope', url: musicUrl( 'eternal_hope.mp3' ), kind: 'file' },
-	sc_main: { label: 'Lo-fi main theme', url: 'https://soundcloud.com/chillastronaut/interstellar-main-theme-lofi-version', kind: 'soundcloud' },
-	sc_alt1: { label: 'Lo-fi Interstellar', url: 'https://soundcloud.com/keirmcglashen/lofi-interstellar', kind: 'soundcloud' },
+	sc_main: { label: 'Interstellar main theme', url: 'https://soundcloud.com/ziad-a-mahmoud/interstellar-main-theme-extra-extended-soundtrack-by-hans-zimmer', kind: 'soundcloud' },
+	sc_alt1: { label: 'Lo-fi main theme', url: 'https://soundcloud.com/subestro/interstellar', kind: 'soundcloud' },
 	sc_alt2: { label: 'Stay', url: 'https://soundcloud.com/joonglemusic/interstellarstay', kind: 'soundcloud' }
 };
 
 // Aliases for older callers ( TRACKS.main is the default track ); hidden from enumeration.
-for ( const [ alias, key ] of [ [ 'main', 'immersed' ], [ 'alt1', 'sc_alt1' ], [ 'alt2', 'sc_alt2' ] ] ) {
+for ( const [ alias, key ] of [ [ 'main', 'sc_main' ], [ 'alt1', 'sc_alt1' ], [ 'alt2', 'sc_alt2' ] ] ) {
 
 	Object.defineProperty( TRACKS, alias, { value: TRACKS[ key ], enumerable: false } );
 
@@ -147,7 +147,6 @@ export class SpaceAudio {
 		this._timers = [];
 		this._nodes = [];
 		this._creakTimer = null;
-		this._driftTimer = null;
 
 		this._iframe = null;
 		this._widget = null;
@@ -155,6 +154,8 @@ export class SpaceAudio {
 		this._musicPlaying = false;
 		this._musicWanted = false;
 		this._musicVolume = 0.5;
+		this._duck = 1; // 0..1 multiplier on the music while Mars speaks
+		this._duckTimer = null;
 		this._track = TRACKS.main;
 		this._trackUrl = TRACKS.main.url;
 		this._iframeUrl = null;
@@ -243,51 +244,10 @@ export class SpaceAudio {
 		this.master.connect( ctx.destination );
 		this._comp = comp;
 
-		// (a) hull rumble: brown noise through a lowpass, plus a sub sine with slow drift.
-		const brown = ctx.createBufferSource();
-		brown.buffer = noiseBuffer( ctx, 6, true );
-		brown.loop = true;
-		this._rumbleLp = ctx.createBiquadFilter();
-		this._rumbleLp.type = 'lowpass';
-		this._rumbleLp.frequency.value = 80;
-		this._rumbleLp.Q.value = 0.7;
-		this._rumbleGain = ctx.createGain();
-		this._rumbleGain.gain.value = 0.5;
-		brown.connect( this._rumbleLp ).connect( this._rumbleGain ).connect( comp );
-
-		this._sub = ctx.createOscillator();
-		this._sub.type = 'sine';
-		this._sub.frequency.value = 36;
-		this._subGain = ctx.createGain();
-		this._subGain.gain.value = 0.22;
-		this._sub.connect( this._subGain ).connect( comp );
-
-		// (b) ambient bed: two detuned low triangles through a slowly sweeping lowpass.
-		this._bedGain = ctx.createGain();
-		this._bedGain.gain.value = 0.05;
-		this._bedLp = ctx.createBiquadFilter();
-		this._bedLp.type = 'lowpass';
-		this._bedLp.frequency.value = 300;
-		this._bedLp.Q.value = 2;
-		this._bedA = ctx.createOscillator();
-		this._bedB = ctx.createOscillator();
-		this._bedA.type = this._bedB.type = 'triangle';
-		this._bedA.frequency.value = 55;
-		this._bedB.frequency.value = 55.7;
-		this._bedA.connect( this._bedLp );
-		this._bedB.connect( this._bedLp );
-		this._bedLp.connect( this._bedGain ).connect( comp );
-
-		const lfo = ctx.createOscillator();
-		lfo.frequency.value = 0.045;
-		const lfoGain = ctx.createGain();
-		lfoGain.gain.value = 140;
-		lfo.connect( lfoGain ).connect( this._bedLp.frequency );
-
-		// (c) creaks reuse one white noise buffer.
+		// (a) creaks reuse one white noise buffer.
 		this._white = noiseBuffer( ctx, 2, false );
 
-		// (d) thrust: a cinematic engine. Body ( brown noise, low-passed, saturated ), sub ( two detuned sines ),
+		// (b) thrust: a cinematic engine. Body ( brown noise, low-passed, saturated ), sub ( two detuned sines ),
 		// a roar band that flutters like turbulence, and above 0.8 an afterburner hiss with crackle. One bus.
 		const bus = ctx.createGain();
 		bus.connect( comp );
@@ -304,6 +264,9 @@ export class SpaceAudio {
 		sat.oversample = '2x';
 		sat.connect( bus );
 
+		const brown = ctx.createBufferSource();
+		brown.buffer = noiseBuffer( ctx, 6, true );
+		brown.loop = true;
 		this._bodyLp = ctx.createBiquadFilter();
 		this._bodyLp.type = 'lowpass';
 		this._bodyLp.frequency.value = 60;
@@ -376,29 +339,11 @@ export class SpaceAudio {
 		crackle.connect( crackBp ).connect( this._crackGain ).connect( bus );
 		this._crackle = crackle;
 
-		this._nodes = [ brown, this._sub, this._bedA, this._bedB, lfo, subA, subB, pink, lfoSrc, crackle ];
+		this._nodes = [ brown, subA, subB, pink, lfoSrc, crackle ];
 		for ( const n of this._nodes ) n.start( t, n === lfoSrc ? 0.37 : 0 );
 
-		this._scheduleDrift();
 		this._scheduleCreak();
 		this._apply( true );
-
-	}
-
-	_scheduleDrift() {
-
-		const tick = () => {
-
-			if ( ! this.ctx || this._disposed ) return;
-			const s = this._state;
-			const base = s.inside ? 36 - 8 : 36;
-			const f = base + ( Math.random() * 4 - 1 );
-			this._sub.frequency.setTargetAtTime( f, this.ctx.currentTime, 2.5 );
-			this._driftTimer = setTimeout( tick, 3000 + Math.random() * 4000 );
-
-		};
-
-		this._driftTimer = setTimeout( tick, 2000 );
 
 	}
 
@@ -463,16 +408,8 @@ export class SpaceAudio {
 
 		if ( ! this.ctx ) return;
 		if ( force ) this._applied = {};
-		const { proximity: p, thrust, stress, inside } = this._state;
-		const duck = this._musicPlaying ? 0.7 : 1;
-		const inn = inside ? 1 : 0;
+		const { thrust } = this._state;
 
-		this._set( 'rg', this._rumbleGain.gain, ( 0.35 + 0.65 * p ) * duck * ( 1 - 0.3 * inn ), 0.4 );
-		this._set( 'rf', this._rumbleLp.frequency, ( 80 - 38 * p ) * ( 1 - 0.25 * inn ), 0.5 );
-		this._set( 'sg', this._subGain.gain, ( 0.18 + 0.2 * p + 0.15 * stress ) * ( 1 + 0.4 * inn ), 0.5 );
-		this._set( 'bg', this._bedGain.gain, 0.05 * ( 1 - inn ) * duck, inside ? 4 : 1.5 );
-		this._set( 'bd', this._bedA.detune, - 700 * inn, 6 );
-		this._set( 'bd2', this._bedB.detune, - 700 * inn, 6 );
 
 		// engine: swell in over about 0.35 s ( tc 0.12 ), tail out over about 0.8 s ( tc 0.27 ), no ramps that can click
 		const rising = thrust >= this._thrPrev;
@@ -721,7 +658,7 @@ export class SpaceAudio {
 
 	_syncMusicVolume() {
 
-		const v = this._muted ? 0 : this._musicVolume;
+		const v = this._muted ? 0 : this._musicVolume * this._duck;
 		if ( this._el ) this._el.volume = v;
 		if ( this._widget && this._widgetReady ) this._widget.setVolume( Math.round( v * 100 ) );
 
@@ -741,7 +678,7 @@ export class SpaceAudio {
 
 		}
 
-		// Optimistic state so duck and UI follow the click; the element and widget events correct it.
+		// Optimistic state so the UI follows the click; the element and widget events correct it.
 		this._musicPlaying = true;
 		this._apply( false );
 
@@ -754,6 +691,29 @@ export class SpaceAudio {
 		if ( this._widget && this._widgetReady ) this._widget.pause();
 		this._musicPlaying = false;
 		this._apply( false );
+
+	}
+
+	// music ducks to f ( 0..1 ) over ms, and back with duckMusic( 1 ); the slider and the mute keep working underneath
+	duckMusic( f, ms = 250 ) {
+
+		const to = Math.min( 1, Math.max( 0, Number( f ) ) );
+		clearInterval( this._duckTimer );
+		const from = this._duck, t0 = Date.now();
+		this._duckTimer = setInterval( () => {
+
+			const k = Math.min( 1, ( Date.now() - t0 ) / Math.max( 1, ms ) );
+			this._duck = from + ( to - from ) * k;
+			this._syncMusicVolume();
+			if ( k >= 1 ) clearInterval( this._duckTimer );
+
+		}, 30 );
+
+	}
+
+	get musicDuck() {
+
+		return this._duck;
 
 	}
 
@@ -778,7 +738,7 @@ export class SpaceAudio {
 
 		this._disposed = true;
 		clearTimeout( this._creakTimer );
-		clearTimeout( this._driftTimer );
+		clearInterval( this._duckTimer );
 
 		for ( const n of this._nodes ) {
 

@@ -6,6 +6,7 @@ import { createScreens } from './screens/index.js';
 import { MARS, DEG, cockpitView } from './layout.js';
 import { screenMaterial, letterMaterial } from './CockpitMaterials.js';
 import { COCKPIT_EYE } from '../ship/ShipGeometry.js';
+import * as SHIP_GEO from '../ship/ShipGeometry.js';
 import { buildMarsSlab, buildMarsCue } from './CockpitBuild.js';
 
 const SCREEN_KEYS = [ 'worlds', 'nav', 'flight', 'galaxy', 'clocks', 'mars' ];
@@ -19,6 +20,20 @@ const FILL = 0.85; // the zoomed screen fills this share of the view height
 
 const _v = new Vector3();
 const _e = new Euler( 0, 0, 0, 'YXZ' );
+
+// walking the cabin ( F ): metres per second, and the mouse's turn under pointer lock
+const WALK_SPEED = 1.4, RUN_SPEED = 2.6, WALK_LOOK = 0.0022, WALK_PITCH = 80 * DEG;
+
+// the walkable floor: the ship's CABIN_WALK ( boxes of allowed feet positions, ship-local metres; min.y is the floor ),
+// else a small standing area beside the pilot seat
+function walkSpec() {
+
+	const c = SHIP_GEO.CABIN_WALK;
+	if ( c && c.areas && c.areas.length ) return c;
+	const e = COCKPIT_EYE, floor = e.y - 1.2;
+	return { eye: 1.65, seat: [ e.x, floor, e.z + 0.5 ], areas: [ { min: [ e.x - 0.5, floor, e.z + 0.2 ], max: [ e.x + 0.5, floor + 2, e.z + 1.6 ] } ] };
+
+}
 const _m = new Matrix4();
 const _q = new Quaternion();
 const _dir = new Vector3();
@@ -56,6 +71,7 @@ export class Cockpit {
 
 	constructor( { ship, camera } ) {
 
+		ship.ensureInterior();
 		this.ship = ship;
 		this.camera = camera;
 		this.screens = createScreens();
@@ -66,6 +82,10 @@ export class Cockpit {
 		this.yawT = 0; this.pitchT = 0; this.yaw = 0; this.pitch = 0;
 		this.eye = COCKPIT_EYE.clone(); // camera position, ship space metres ( the seat, or the zoom pose )
 		this.headQuat = new Quaternion(); // camera orientation relative to the ship
+		this.walking = false; // on foot in the cabin ( F ): the eye follows feet + eye height, the mouse turns the head
+		this.feet = new Vector3();
+		this.walkYaw = 0; this.walkPitch = 0;
+		this._walk = null;
 		this.seatQuat = new Quaternion();
 
 		// zoom: toward a screen along its normal, 1.2 s cubic ease
@@ -203,6 +223,8 @@ export class Cockpit {
 
 			this.zoomName = null; this.zoomDir = 0; this.zoomK = 0; this.down = null;
 			this._hover( null, 0, 0 );
+			this.walking = false; // leaving the cockpit view puts the pilot back in the seat
+			this.yaw = this.yawT = 0; this.pitch = this.pitchT = 0;
 
 		} else {
 
@@ -255,6 +277,14 @@ export class Cockpit {
 
 	_updateHead( dt ) {
 
+		if ( this.walking ) {
+
+			this.headQuat.setFromEuler( _e.set( this.walkPitch, this.walkYaw, 0 ) );
+			this.eye.set( this.feet.x, this.feet.y + this._walk.eye, this.feet.z );
+			return;
+
+		}
+
 		const k = dt > 0 ? 1 - Math.exp( - dt * 12 ) : 1;
 		this.yaw += ( this.yawT - this.yaw ) * k;
 		this.pitch += ( this.pitchT - this.pitch ) * k;
@@ -268,6 +298,50 @@ export class Cockpit {
 			this.eye.lerp( this.zoomPos, z );
 
 		}
+
+	}
+
+	// stand up from the seat and walk the cabin, or sit back down facing forward
+	setWalking( on ) {
+
+		on = !! on && this.active;
+		if ( on === this.walking ) return;
+		this.walking = on;
+		this.down = null;
+		this.zoomName = null; this.zoomDir = 0; this.zoomK = 0;
+		if ( on ) {
+
+			const w = this._walk = walkSpec();
+			this.feet.set( w.seat[ 0 ], w.seat[ 1 ], w.seat[ 2 ] );
+			this.walkYaw = this.yaw;
+			this.walkPitch = 0;
+
+		} else { this.yaw = this.yawT = 0; this.pitch = this.pitchT = 0; }
+
+		this._updateHead( 0 );
+
+	}
+
+	// one frame on foot: fwd / strafe in -1..1 ( W S / D A ), run ( Shift ), look in mouse pixels ( pointer lock )
+	walkStep( dt, fwd, strafe, run, lookX, lookY ) {
+
+		if ( ! this.walking ) return;
+		this.walkYaw -= lookX * WALK_LOOK;
+		this.walkPitch = Math.min( WALK_PITCH, Math.max( - WALK_PITCH, this.walkPitch - lookY * WALK_LOOK ) );
+		const v = ( run ? RUN_SPEED : WALK_SPEED ) * dt, sy = Math.sin( this.walkYaw ), cy = Math.cos( this.walkYaw );
+		const dx = ( - sy * fwd + cy * strafe ) * v, dz = ( - cy * fwd - sy * strafe ) * v;
+		const f = this.feet;
+		// slide along the walls: the whole step if it stays on the floor, else the part along one axis
+		for ( const [ mx, mz ] of [ [ dx, dz ], [ dx, 0 ], [ 0, dz ] ] ) if ( ( mx || mz ) && this._floorAt( f.x + mx, f.z + mz ) ) { f.x += mx; f.z += mz; break; }
+		const a = this._floorAt( f.x, f.z );
+		if ( a ) f.y += ( a.min[ 1 ] - f.y ) * Math.min( 1, dt * 10 ); // steps and ramps ease the eye up or down
+
+	}
+
+	_floorAt( x, z ) {
+
+		for ( const a of this._walk.areas ) if ( x >= a.min[ 0 ] && x <= a.max[ 0 ] && z >= a.min[ 2 ] && z <= a.max[ 2 ] ) return a;
+		return null;
 
 	}
 
@@ -390,7 +464,7 @@ export class Cockpit {
 		if ( d ) {
 
 			d.moved = Math.max( d.moved, Math.hypot( x - d.x, y - d.y ) );
-			if ( ! this.zoomName && d.moved >= 3 ) {
+			if ( ! this.zoomName && ! this.walking && d.moved >= 3 ) {
 
 				// grab the view: dragging right turns the head left, like a panorama
 				this.yawT = Math.min( YAW_LIM, Math.max( - YAW_LIM, this.yawT - ( x - d.px ) * DRAG_RAD_PER_PX ) );
@@ -433,6 +507,7 @@ export class Cockpit {
 
 		}
 
+		if ( hit.name === 'mars' && this.onMarsClick ) this.onMarsClick(); // a tap on Mars: he says something
 		if ( this.zoomName !== hit.name || this.zoomDir < 0 ) this.zoomTo( hit.name );
 		return { action: null, consumed: true };
 

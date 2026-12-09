@@ -1,9 +1,10 @@
 import { Group, Mesh, Vector3, Quaternion, Matrix4, Color } from '../engine/index.js';
 import { LAYERS } from '../engine/render/SceneRenderer.js';
-import { dashMaterial, frameMaterial, quiltMaterial, marsMaterial, lampMaterial as cockpitLampMaterial, glassMaterial as cockpitGlassMaterial } from '../cockpit/CockpitMaterials.js';
-import { buildShipGeometry, RCS_THRUSTERS, NOZZLES, PLUME_SCALE, EXIT_Z, THROAT_Z } from './ShipGeometry.js';
+import { dashMaterial, marsMaterial, lampMaterial as cockpitLampMaterial, glassMaterial as cockpitGlassMaterial } from '../cockpit/CockpitMaterials.js';
+import { buildExteriorGeometry, buildInteriorGeometry, RCS_THRUSTERS, NOZZLES, PLUME_SCALE, EXIT_Z, THROAT_Z, COCKPIT_EYE, HULL_OFFSET } from './ShipGeometry.js';
+import { bakeShipTextures } from './ShipTextures.js';
 import {
-	hullMaterial, tileMaterial, carbonMaterial, radiatorMaterial, glassMaterial, metalMaterial, nozzleMaterial, lampMaterial, plumeMaterial, exhaustMaterial, throatMaterial,
+	hullMaterial, tileMaterial, carbonMaterial, edgeMaterial, cabinMaterial, cabinLightMaterial, glassMaterial, metalMaterial, nozzleMaterial, lampMaterial, plumeMaterial, exhaustMaterial, throatMaterial,
 	installSpaceLighting,
 } from './ShipMaterials.js';
 
@@ -23,6 +24,7 @@ export class Ship {
 
 	constructor( { blackbody } ) {
 
+		this.blackbody = blackbody;
 		installSpaceLighting();
 		this.group = new Group();
 		this.group.name = 'ship';
@@ -32,24 +34,50 @@ export class Ship {
 		this.velocity = new Vector3(); // world units / s
 		this.throttle = 0; // 0 .. 1
 		this.time = 0;
+		this.cockpitEye = COCKPIT_EYE; // ship space, metres ( the group origin is the pilot's eye )
 
-		const geo = this.geometry = buildShipGeometry();
-		this.cockpitEye = geo.cockpitEye; // ship space, metres
+		// the exterior hangs off a child group offset so the hull's own frame sits behind the eye
+		this.hull = new Group();
+		this.hull.name = 'ship hull';
+		this.hull.position.copy( HULL_OFFSET );
+		this.group.add( this.hull );
+
+		this.parts = {};
+		this.plumes = [];
+		this.throats = [];
+		this.puffs = [];
+		this.exteriorBuilt = false;
+		this.interiorBuilt = false;
+		this.stats = { exteriorMs: 0, interiorMs: 0, textureBytes: 0 };
+		this.view = 'external';
+		this.group.quaternion.set( 0, 0, 0, 1 );
+
+	}
+
+	// the whole exterior ( textures, materials, meshes, plumes ), built the first time the ship is drawn
+	ensureExterior() {
+
+		if ( this.exteriorBuilt ) return;
+		this.exteriorBuilt = true;
+		const t0 = performance.now();
+		const blackbody = this.blackbody;
+		const tex = this.textures = bakeShipTextures();
+		this.stats.textureBytes = tex.bytes;
+		const geo = this.geometry = buildExteriorGeometry();
 		const mat = this.materials = {
-			hull: hullMaterial(), tiles: tileMaterial(), carbon: carbonMaterial(), radiators: radiatorMaterial(), glass: glassMaterial(),
+			hull: hullMaterial( tex ), tiles: tileMaterial( tex ), carbon: carbonMaterial(), edge: edgeMaterial(), glass: glassMaterial(),
 			metal: metalMaterial(), nozzle: nozzleMaterial(),
 			port: lampMaterial( 'port light', new Color().setRGB( 0, 0, 0 ) ),
 			starboard: lampMaterial( 'starboard light', new Color().setRGB( 0, 0, 0 ) ),
 			strobe: lampMaterial( 'strobe', new Color().setRGB( 0, 0, 0 ) ),
 		};
 
-		this.parts = {};
 		const solid = ( key, geometry, material ) => {
 
 			const m = new Mesh( geometry, material );
 			m.castShadow = key !== 'lights';
 			m.name = 'ship ' + key;
-			this.group.add( m );
+			this.hull.add( m );
 			this.parts[ key ] = m;
 			return m;
 
@@ -59,24 +87,9 @@ export class Ship {
 		solid( 'glass', geo.glass, mat.glass );
 		solid( 'tiles', geo.tiles, mat.tiles );
 		solid( 'carbon', geo.carbon, mat.carbon );
-		solid( 'radiators', geo.radiators, mat.radiators );
+		solid( 'edge', geo.edge, mat.edge );
 		solid( 'metal', geo.metal, mat.metal );
 		solid( 'nozzle', geo.nozzle, mat.nozzle );
-
-		// cockpit interior: merged per material, drawn only from the pilot's seat (userData.interior). The engine's
-		// shadow cascades are sized for the craft, so none of it casts or receives shadow maps.
-		const ck = geo.cockpit;
-		this.cockpitQuads = ck.quads; // screen quads and Mars, ship space
-		const cmat = this.cockpitMaterials = {
-			frame: frameMaterial(), wall: quiltMaterial(), dash: dashMaterial(), mars: marsMaterial(), lamps: cockpitLampMaterial(), glass: cockpitGlassMaterial(),
-		};
-		for ( const k of [ 'wall', 'frame', 'dash', 'mars', 'lamps', 'glass' ] ) {
-
-			const m = this.addInterior( 'cockpit_' + k, new Mesh( ck[ k ], cmat[ k ] ) );
-			if ( k === 'glass' ) m.layers.set( LAYERS.TRANSPARENT );
-
-		}
-
 		solid( 'lights', geo.lights.port, mat.port );
 		solid( 'lights2', geo.lights.starboard, mat.starboard ).castShadow = false;
 		solid( 'lights3', geo.lights.strobe, mat.strobe ).castShadow = false;
@@ -89,8 +102,6 @@ export class Ship {
 			{ mat: exhaustMaterial( 'exhaust core', { ef: 7.4, sharp: 1.0, diamonds: 1.2 } ), width: 0.36, lenF: 1.0, seed: 7.7, power: 0.14 },
 		];
 		this.throatMat = throatMaterial();
-		this.plumes = [];
-		this.throats = [];
 		for ( const n of NOZZLES ) {
 
 			const th = new Mesh( geo.throat, this.throatMat );
@@ -98,7 +109,7 @@ export class Ship {
 			th.scale.setScalar( n.throatR );
 			th.layers.set( LAYERS.TRANSPARENT );
 			th.frustumCulled = false;
-			this.group.add( th );
+			this.hull.add( th );
 			this.throats.push( th );
 
 			for ( const L of this.plumeLayers ) {
@@ -109,8 +120,8 @@ export class Ship {
 				m.frustumCulled = false;
 				m.visible = false;
 				m.userData.layer = L;
-				m.userData.k = PLUME_SCALE( n ); // widths are authored for the 0.95 m bell
-				this.group.add( m );
+				m.userData.k = PLUME_SCALE( n ); // widths are authored for a 0.95 m bell
+				this.hull.add( m );
 				this.plumes.push( m );
 
 			}
@@ -127,13 +138,39 @@ export class Ship {
 			m.layers.set( LAYERS.TRANSPARENT );
 			m.frustumCulled = false;
 			m.visible = false;
-			this.group.add( m );
+			this.hull.add( m );
 			return { mesh: m, level: 0, thruster: t };
 
 		} );
 
-		this.view = 'external';
-		this.group.quaternion.set( 0, 0, 0, 1 );
+		this.setView( this.view );
+		this.stats.exteriorMs = performance.now() - t0;
+
+	}
+
+	// the cockpit shell, dash, Mars and the walkable cabin ( eye frame ), built on the first cockpit entry
+	ensureInterior() {
+
+		if ( this.interiorBuilt ) return;
+		this.interiorBuilt = true;
+		const t0 = performance.now();
+		const ck = buildInteriorGeometry();
+		this.cockpitQuads = ck.quads; // screen quads and Mars, ship space
+		const cmat = this.cockpitMaterials = {
+			frame: cabinMaterial( 'panel' ), wall: cabinMaterial( 'quilt' ), dash: dashMaterial(), mars: marsMaterial(), lamps: cockpitLampMaterial(), glass: cockpitGlassMaterial(),
+		};
+		for ( const k of [ 'wall', 'frame', 'dash', 'mars', 'lamps', 'glass' ] ) {
+
+			const m = this.addInterior( 'cockpit_' + k, new Mesh( ck[ k ], cmat[ k ] ) );
+			if ( k === 'glass' ) m.layers.set( LAYERS.TRANSPARENT );
+
+		}
+
+		this.addInterior( 'cockpit_seat', new Mesh( ck.seat, cabinMaterial( 'seat' ) ) );
+		for ( const k of [ 'frame', 'wall', 'lamps' ] ) this.addInterior( 'cabin_' + k, new Mesh( ck.cabin[ k ], cmat[ k ] ) );
+		this.addInterior( 'cabin_lights', new Mesh( ck.cabin.lights, cabinLightMaterial() ) );
+		this.addInterior( 'cabin_glass', new Mesh( ck.cabin.glass, cmat.glass ) ).layers.set( LAYERS.TRANSPARENT );
+		this.stats.interiorMs = performance.now() - t0;
 
 	}
 
@@ -156,6 +193,7 @@ export class Ship {
 
 		this.view = view;
 		const inside = view === 'cockpit';
+		if ( inside ) this.ensureInterior();
 		for ( const k in this.parts ) this.parts[ k ].visible = inside === !! this.parts[ k ].userData.interior;
 		for ( const m of this.plumes ) m.userData.hidden = inside;
 		for ( const m of this.throats ) m.userData.hidden = inside;
@@ -174,6 +212,7 @@ export class Ship {
 	update( dt, { throttle = this.throttle, rcs = null } = {} ) {
 
 		this.time += dt;
+		if ( ! this.exteriorBuilt ) { this.throttle = Math.min( 1, Math.max( 0, throttle ) ); return; }
 		this.throttle = Math.min( 1, Math.max( 0, throttle ) );
 		const th = this.throttle;
 		const t = this.time;

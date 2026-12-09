@@ -11,14 +11,18 @@ Live: https://ghzgod.github.io/ramnets-universe/
 | W A S D | Fly (explore view). In the ship, W is throttle forward, S is throttle back, A and D roll |
 | Q / E, Space | Down and up in the explore view |
 | Shift | Fast in the explore view, afterburner in the ship |
-| Mouse drag | Look around. In the ship views the mouse steers; in the cockpit it moves your head |
+| Mouse drag | Look around. In the chase view the mouse steers; in the cockpit, drag to turn your head |
+| Arrow keys | Steer the ship. Up pushes the nose down and Down pulls it up, like a flight stick; Left and Right turn |
 | Mouse wheel | Scrolls the screen you are pointing at in the cockpit |
+| Click Mars in the cockpit | Click Mars in the cockpit to hear him. The first time loads his voice (about 90 MB, once); lines stay text if it cannot load |
 | 1, 2, 3 | Cockpit, chase and explore views |
 | C | Cycle explore, chase, cockpit |
 | 0 | Return home (when you are in another system) |
 | G | Open or close the galaxy chart |
 | F or Enter | Fly to the selected repository |
-| Up / Down | Step through the repository list |
+| F in the cockpit | Stand up and walk the cabin (W A S D, mouse to look, Shift to run, click what the centre dot is on); F again to sit down |
+| R | Reset: after a confirmation, the ship returns to its starting orbit and the view to its opening pose |
+| Up / Down | Step through the repository list (explore view) |
 | Esc | Clear the selection, or leave the galaxy chart |
 | H | Hide or show the interface |
 | Space | On the "past the event horizon" screen, return to the start orbit |

@@ -11,6 +11,7 @@ import { WINDOW, WIND_R, dirOf, dashZ0, dashFaceZ, dashNormal, onDash, screenQua
 //   lamps  amber indicator lamps                                 (emissive)
 // Vertex colour channels carry parameters: frame / dash use r as a variant id, lamps use r brightness, g phase, b blink.
 
+const DASH_DROP = 0.33; // metres the console is lowered from the mockup layout ( its top was at eye level )
 const V = ( x, y, z ) => new Vector3( x, y, z );
 const UP = V( 0, 1, 0 );
 
@@ -292,7 +293,7 @@ function frameRect( soup, q, border, height, col, pad = 0.0 ) {
 
 function buildDash( quads ) {
 
-	const dash = new Soup();
+	const dash = new Soup(), seat = new Soup();
 	const TRIM = [ 1, 0, 0 ], BODY = [ 0, 0, 0 ], KNOB = [ 2, 0, 0 ];
 
 	// the pilot's seat, as a first-person eye just sees it at the lower left: a padded armrest with a seam and stitch
@@ -302,15 +303,15 @@ function buildDash( quads ) {
 
 		const SEAT = [ 4, 0, 0 ], PANEL = [ 5, 0, 0 ], METAL = [ 6, 0, 0 ];
 		const at = ( cx, cy, cz ) => new Matrix4().makeTranslation( cx, cy, cz );
-		const pad = ( cx, cy, cz, hx, hy, hz, r, col = SEAT ) => dash.addGeometry( new RoundedBoxGeometry( hx * 2, hy * 2, hz * 2, 4, r ), col, at( cx, cy, cz ) );
-		const plank = ( cx, cy, cz, hx, hy, hz, col ) => dash.box( V( cx, cy, cz ), V( 1, 0, 0 ), UP, V( 0, 0, 1 ), hx, hy, hz, col );
+		const pad = ( cx, cy, cz, hx, hy, hz, r, col = SEAT ) => seat.addGeometry( new RoundedBoxGeometry( hx * 2, hy * 2, hz * 2, 4, r ), col, at( cx, cy, cz ) );
+		const plank = ( cx, cy, cz, hx, hy, hz, col ) => seat.box( V( cx, cy, cz ), V( 1, 0, 0 ), UP, V( 0, 0, 1 ), hx, hy, hz, col );
 		const AX = - 0.4, AZ = - 0.36;
 
 		// armrest: the pad overhangs a dark side panel that carries the mounting plate and three bolts
 		pad( AX, - 0.405, AZ, 0.062, 0.03, 0.27, 0.024 );
 		pad( AX, - 0.462, AZ, 0.046, 0.034, 0.25, 0.01, PANEL );
 		plank( AX + 0.0465, - 0.466, AZ, 0.0015, 0.02, 0.17, METAL );
-		for ( const dz of [ - 0.13, 0, 0.13 ] ) dash.addGeometry( new SphereGeometry( 0.0052, 8, 5 ).scale( 0.5, 1, 1 ), METAL, at( AX + 0.049, - 0.466, AZ + dz ) );
+		for ( const dz of [ - 0.13, 0, 0.13 ] ) seat.addGeometry( new SphereGeometry( 0.0052, 8, 5 ).scale( 0.5, 1, 1 ), METAL, at( AX + 0.049, - 0.466, AZ + dz ) );
 
 		// the seam down the middle of the pad and two cross stitch lines
 		for ( const dx of [ - 0.036, 0.036 ] ) plank( AX + dx, - 0.3748, AZ, 0.0022, 0.0012, 0.255, PANEL );
@@ -319,28 +320,18 @@ function buildDash( quads ) {
 		// throttle lever: base plate and boss on the pad, a tilted stalk, a worn cap
 		const bz = AZ - 0.06, tilt = - 0.3, d = V( 0, Math.cos( tilt ), Math.sin( tilt ) );
 		plank( AX, - 0.3732, bz, 0.034, 0.0022, 0.055, METAL );
-		dash.addGeometry( new CylinderGeometry( 0.016, 0.019, 0.016, 16, 1 ), METAL, at( AX, - 0.3645, bz ) );
+		seat.addGeometry( new CylinderGeometry( 0.016, 0.019, 0.016, 16, 1 ), METAL, at( AX, - 0.3645, bz ) );
 		const base = V( AX, - 0.3565, bz );
 		const along = ( t ) => base.clone().addScaledVector( d, t );
 		const rx = ( c ) => new Matrix4().makeRotationX( tilt ).setPosition( c );
-		dash.addGeometry( new CylinderGeometry( 0.0085, 0.0095, 0.07, 12, 1 ), METAL, rx( along( 0.035 ) ) );
-		dash.addGeometry( new CylinderGeometry( 0.0185, 0.0155, 0.04, 20, 1 ), METAL, rx( along( 0.09 ) ) );
-		dash.addGeometry( new SphereGeometry( 0.0185, 16, 8 ).scale( 1, 0.45, 1 ), METAL, rx( along( 0.11 ) ) );
+		seat.addGeometry( new CylinderGeometry( 0.0085, 0.0095, 0.07, 12, 1 ), METAL, rx( along( 0.035 ) ) );
+		seat.addGeometry( new CylinderGeometry( 0.0185, 0.0155, 0.04, 20, 1 ), METAL, rx( along( 0.09 ) ) );
+		seat.addGeometry( new SphereGeometry( 0.0185, 16, 8 ).scale( 1, 0.45, 1 ), METAL, rx( along( 0.11 ) ) );
 
 		// side bolster behind the arm, with vertical seams on its inboard face
 		pad( - 0.47, - 0.45, - 0.2, 0.05, 0.2, 0.24, 0.04 );
 		for ( const z of [ - 0.32, - 0.2, - 0.08 ] ) plank( - 0.4204, - 0.45, z, 0.0012, 0.19, 0.0022, PANEL );
 		pad( - 0.3, - 0.64, - 0.1, 0.24, 0.05, 0.45, 0.04 ); // cushion
-
-	}
-
-	// floor
-	const fc = V( 0, - 1.66, 0 ), segs = 48;
-	for ( let i = 0; i < segs; i ++ ) {
-
-		const a0 = i / segs * Math.PI * 2, a1 = ( i + 1 ) / segs * Math.PI * 2;
-		const p0 = V( Math.cos( a0 ) * 3.6, - 1.66, Math.sin( a0 ) * 3.6 ), p1 = V( Math.cos( a1 ) * 3.6, - 1.66, Math.sin( a1 ) * 3.6 );
-		dash.tri( fc, p1, p0, UP, UP, UP, [ 0.5, 0.5 ], [ 0.5, 0.5 ], [ 0.5, 0.5 ], [ 3, 0, 0 ], UP );
 
 	}
 
@@ -351,7 +342,7 @@ function buildDash( quads ) {
 	dashLoft( dash, xr + 0.0, 0.52, BODY );
 	// the stack: front on the dash plane, top at the mockup's top edge, deep behind
 	const sb = onDash( 669, 740 ), sbr = onDash( 923, 740 );
-	const depth = 0.55;
+	const depth = 0.3;
 	const front = [ s0, s1, sbr, sb ];
 	const back = front.map( ( p ) => V( p.x, p.y, p.z - depth ) );
 	// the front follows the dash surface exactly ( strips along x ), so the screens sit on it
@@ -406,6 +397,7 @@ function buildDash( quads ) {
 
 	}
 
+	dash.seat = seat;
 	return dash;
 
 }
@@ -482,10 +474,13 @@ export function buildMarsCue( b ) {
 
 }
 
-export function buildCockpitGeometry() {
+// canopy: { frame, wall, glass } geometries ( eye frame ) that replace the built-in windshield shell
+export function buildCockpitGeometry( canopy = null ) {
 
 	const quads = screenQuads();
-	const shell = buildShell();
+	// the console sits DASH_DROP lower than the mockup: its top stays well below the eye, so it frames the bottom of the window
+	for ( const k in quads ) if ( k !== 'mars' ) quads[ k ].center.y -= DASH_DROP;
+	const shell = canopy ? { frame: { toGeometry: () => canopy.frame }, wall: { toGeometry: () => canopy.wall }, glass: { toGeometry: () => canopy.glass } } : buildShell();
 	const dash = buildDash( quads );
 	const lamps = buildLamps();
 	const mars = buildMars();
@@ -494,8 +489,9 @@ export function buildCockpitGeometry() {
 		frame: shell.frame.toGeometry(),
 		wall: shell.wall.toGeometry(),
 		glass: shell.glass.toGeometry(),
-		dash: dash.toGeometry(),
-		lamps: lamps.toGeometry(),
+		dash: dash.toGeometry().translate( 0, - DASH_DROP, 0 ),
+		seat: dash.seat.toGeometry(),
+		lamps: lamps.toGeometry().translate( 0, - DASH_DROP, 0 ),
 		mars: mars.toGeometry(),
 	};
 

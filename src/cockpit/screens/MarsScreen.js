@@ -57,6 +57,7 @@ export class MarsScreen extends Screen {
 	say( str, tone = 'info' ) {
 
 		this.push( str, tone );
+		if ( this.onSay ) this.onSay( str, tone ); // the voice, when the cockpit has one
 
 	}
 

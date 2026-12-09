@@ -92,6 +92,7 @@
 
 /* hotkey legend: bottom left, stacked above the dock. Hidden while the sound panel is open, on the phone, and with the interface ( it lives in the fade layer ). */
 .ru-ui .hotkeys { position: absolute; left: 32px; bottom: 68px; display: grid; grid-template-columns: max-content max-content; column-gap: 12px; row-gap: 3px; align-items: center; font: 400 13px/1 var(--body); color: var(--ink2); white-space: nowrap; pointer-events: none; z-index: 2; }
+.ru-ui[data-camera="cockpit"]:not([data-touch="on"]) .hotkeys { padding: 10px 12px; margin: 0 0 -10px -12px; background: rgba(10, 11, 12, .55); border: 1px solid var(--hair); border-radius: var(--r); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); } /* the lit cabin wall sits behind the legend */
 .ru-ui .hotkeys .k { display: flex; gap: 4px; justify-self: end; }
 .ru-ui .hotkeys kbd { font: 400 11px/1 var(--num); color: var(--ink); border: 1px solid var(--hair); border-radius: 4px; padding: 4px 6px; min-width: 22px; text-align: center; background: var(--panel); }
 .ru-ui[data-keys="off"] .hotkeys, .ru-ui[data-mode="lost"] .hotkeys, .ru-ui[data-mode="galaxy"] .hotkeys { display: none; }
@@ -143,6 +144,16 @@
 .ru-ui .lostc .clock { font: 300 44px/52px var(--num); margin-top: 22px; letter-spacing: .02em; }
 .ru-ui .lostc .sub { font: 400 13px/18px var(--body); color: var(--ink3); margin-top: 6px; }
 .ru-ui .lostc .btn { margin: 28px auto 0; display: inline-flex; }
+.ru-ui .confirm { left: 50%; top: 50%; transform: translate(-50%, -50%); width: 400px; max-width: calc(100% - 32px); padding: 22px 22px 20px; z-index: 5; }
+.ru-ui .confirm[hidden] { display: none; }
+.ru-ui .reticle { display: none; position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: rgba(255, 255, 255, .85); box-shadow: 0 0 0 1px rgba(0, 0, 0, .5); pointer-events: none; }
+.ru-ui[data-walk="on"] .reticle { display: block; }
+.ru-ui .confirm h3 { font: 600 18px/24px var(--body); }
+.ru-ui .confirm p { font: 400 14px/20px var(--body); color: var(--ink2); margin-top: 8px; }
+.ru-ui .confirm .acts { display: flex; gap: 10px; margin-top: 20px; }
+.ru-ui .confirm .btn kbd { font: 400 11px var(--num); color: var(--ink3); margin-left: 4px; }
+.ru-ui .confirm .btn.pri kbd { color: rgba(20, 17, 10, .6); }
+.ru-ui .confirm .btn:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
 
 /* the dock: the one control that stays when the interface is hidden */
 .ru-ui .dock { position: absolute; left: 32px; bottom: 30px; display: flex; gap: 8px; z-index: 4; pointer-events: none; }

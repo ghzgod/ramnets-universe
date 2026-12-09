@@ -16,12 +16,13 @@ import * as K from '../physics/kerrCPU.js';
 import { pointToOut, pointToIn, jacobianToOut, invert4, mulMV, dot4, uFromState, stateFromU, zamoU, zamoGamma } from './charts.js';
 import { buildTetrad, boostTetrad, viewTetrad } from './tetrad.js';
 import { tideReadouts, tideFade, TAU_LOST } from './tide.js';
+import { zamoOrbitalSpeed } from '../physics/orbits.js';
 
 const sp = K.shipParams, op = K.cpuParams;
 
 export const TIME_RATE = 10; // M per wall second, the same constant as App.js
 export const THRUST = 0.05; // c per M at full throttle
-export const AFTERBURNER = 20; // multiplier: 1.0 c/M, the hover threshold at 1.1 r_photon ( ZAMO rest, a = 0.9 ) is about 0.65 c/M
+export const AFTERBURNER = 15; // multiplier: 0.75 c/M, above the hover threshold at 1.1 r_photon ( ZAMO rest, a = 0.9 ), about 0.65 c/M
 export const START_WORLD = [ 0, 4, 40 ];
 const CROSS_R = 1.02; // x r+: crossing starts, the outgoing chart is singular below
 const WARN_HORIZON = 1.15;
@@ -32,9 +33,12 @@ const MAX_SUBSTEPS = 4000;
 export const GAMMA_MAX = 20; // a thrust kick that would take the ZAMO Lorentz factor past this is not applied
 // the main engine ( W, S ) holds a cruise speed of 0.2 c relative to the local ZAMO: above it, a kick that would speed the craft up is
 // skipped. Faster, the aberration squeezes the view ahead into a shrinking cone and flying forward reads as backing away. The
-// afterburner ( Shift ) goes to GAMMA_MAX. Gravity is not capped: a fall still gathers speed.
+// afterburner ( Shift ) holds 0.5 c: it climbs out of a deep well by pushing against gravity, not by racing to a huge Lorentz factor
+// ( past about 0.5 c the aberrated, Doppler-shifted view swings too fast to read ). Gravity is not capped: a fall still gathers speed.
 export const BETA_CRUISE = 0.2;
 const GAMMA_CRUISE = 1 / Math.sqrt( 1 - BETA_CRUISE * BETA_CRUISE );
+export const BETA_AFTERBURNER = 0.5;
+const GAMMA_AFTERBURNER = 1 / Math.sqrt( 1 - BETA_AFTERBURNER * BETA_AFTERBURNER );
 const FORECAST_NEAR = 15; // M: the escape forecast exists only this close to the hole
 const FORECAST_EVERY = 250; // ms between forecast recomputes
 const FORECAST_TAU = 300; // M of proper time before a burn that has not failed counts as escaped
@@ -80,13 +84,16 @@ export class ShipFlight {
 
 	}
 
+	// the start: a prograde orbit at the start radius, so a ship left alone circles the hole instead of falling in. The ZAMO there is
+	// boosted to the circular orbital speed along the azimuthal direction ( world +x at the default start ); the nose still faces the hole.
 	reset( startWorld = this.startWorld ) {
 
-		// the world position is an OUTGOING-chart position ( where the app draws the ship ): convert it to the ingoing chart
-		const Pin = pointToIn( 0, K.toKS( startWorld ), sp );
-		this.s = K.staticState( Pin.P, sp ); // at rest relative to a static observer
-		this.s.t = Pin.t;
-		this._begin();
+		const P = K.toKS( startWorld );
+		const rho = Math.hypot( P[ 0 ], P[ 1 ] );
+		const r = K.radius( P, op );
+		this.setPose( { world: startWorld, beta: zamoOrbitalSpeed( r, op.spin ), dir: K.fromKS( [ - P[ 1 ] / rho, P[ 0 ] / rho, 0 ] ), observer: 'zamo' } );
+		this.forward = [ 0, 0, - 1 ];
+		this._outputs();
 
 	}
 
@@ -151,7 +158,7 @@ export class ShipFlight {
 			const th = Math.max( - 1, Math.min( 1, controls.throttle ) );
 			A = this.thrust * Math.abs( th ) * ( controls.afterburner ? this.afterburner : 1 );
 			fwd = norm3( controls.forward ).map( ( x ) => x * Math.sign( th ) );
-			if ( ! controls.afterburner ) cap = GAMMA_CRUISE;
+			cap = controls.afterburner ? GAMMA_AFTERBURNER : GAMMA_CRUISE;
 
 		}
 
@@ -241,7 +248,7 @@ export class ShipFlight {
 			else {
 
 				const h = Math.min( 0.25, Math.max( 0.01, 0.12 * K.stepSize( j.c.P, 1, sp ) ) );
-				this._substep( j.c, h, this.thrust * ( j.ab ? this.afterburner : 1 ), j.out, j.ab ? GAMMA_MAX : GAMMA_CRUISE );
+				this._substep( j.c, h, this.thrust * ( j.ab ? this.afterburner : 1 ), j.out, j.ab ? GAMMA_AFTERBURNER : GAMMA_CRUISE );
 				j.tau += h;
 				const rn = finiteState( j.c ) ? K.radius( j.c.P, sp ) : NaN;
 				if ( ! ( rn >= j.rFail ) ) verdict = false;

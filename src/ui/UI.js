@@ -11,7 +11,7 @@ export { formatDate, formatClock };
 function trackButtons( kind ) {
 
 	return Object.entries( TRACKS ).filter( ( [ , t ] ) => t.kind === kind ).map( ( [ key, t ] ) =>
-		`<button type="button" data-track="${ esc( key ) }" aria-pressed="${ key === 'immersed' ? 'true' : 'false' }">${ esc( t.label ) }</button>` ).join( '' );
+		`<button type="button" data-track="${ esc( key ) }" aria-pressed="${ key === 'sc_main' ? 'true' : 'false' }">${ esc( t.label ) }</button>` ).join( '' );
 
 }
 
@@ -37,7 +37,7 @@ export class UI {
 		this.spin = 0.94;
 		this._last = {};
 		this.musicOn = true; // the lo-fi theme starts on the first key or pointer press
-		this.track = 'immersed';
+		this.track = 'sc_main';
 		this.view = 'explore';
 		this.login = 'Ramnet-Lab';
 		this._lostTimer = 0;
@@ -92,6 +92,11 @@ export class UI {
   <div class="sub" style="margin-top:12px" data-lostcount>Returning in 5 s</div></div></div>
  <div class="chart" data-chart></div>
 </div>
+ <div class="reticle" aria-hidden="true"></div>
+ <!-- outside the fade layer: R works with the interface hidden -->
+ <div class="panel confirm" data-confirm role="dialog" aria-modal="true" aria-labelledby="ru-cf-t" hidden>
+  <h3 id="ru-cf-t">Reset to the start?</h3><p>The ship goes back to its starting orbit and the view to its opening pose.</p>
+  <div class="acts"><button type="button" class="btn pri" data-a="resetok">Reset<kbd>Enter</kbd></button><button type="button" class="btn" data-a="resetno">Cancel<kbd>Esc</kbd></button></div></div>
  <aside class="panel snd" data-snd id="ru-snd" aria-label="Sound">
   <div class="srow"><span class="lbl">Sound</span><button type="button" class="tog" data-a="soundmute" aria-pressed="true">On</button></div>
   <div class="srow"><span class="lbl">Music</span><button type="button" class="tog" data-a="music" aria-pressed="true">On</button></div>
@@ -244,13 +249,16 @@ export class UI {
 
 		}
 
-		const rows = ( v === 'explore' ? [
+		const rows = ( this._walking && v === 'cockpit' ? [
+			[ [ 'WASD' ], 'Walk' ], [ [ 'Shift' ], 'Run' ], [ [ 'Mouse' ], 'Look' ], [ [ 'Click' ], 'Use the screen at the dot' ], [ [ 'F' ], 'Sit down' ],
+			[ [ 'Esc' ], 'Free the mouse' ], [ [ 'G' ], 'Galaxy chart' ], [ [ 'R' ], 'Reset' ], [ [ 'H' ], hk ], [ [ 'K' ], 'Hide keys' ],
+		] : v === 'explore' ? [
 			[ [ 'WASD' ], 'Move' ], [ [ 'Q', 'E' ], 'Down and up' ], [ [ 'Drag' ], 'Look' ], [ [ 'F' ], 'Fly to selected' ],
-			[ [ 'L' ], 'Labels', 'labels' ], [ [ 'C' ], 'Board the ship' ], [ [ 'G' ], 'Galaxy chart' ], [ [ 'H' ], hk ], [ [ 'K' ], 'Hide keys' ],
+			[ [ 'L' ], 'Labels', 'labels' ], [ [ 'C' ], 'Board the ship' ], [ [ 'G' ], 'Galaxy chart' ], [ [ 'R' ], 'Reset' ], [ [ 'H' ], hk ], [ [ 'K' ], 'Hide keys' ],
 		] : [
 			[ [ 'W' ], 'Thrust' ], [ [ 'S' ], 'Reverse thrust' ], [ [ 'Shift' ], 'Afterburner' ],
-			v === 'chase' ? [ [ 'Arrows', 'Mouse' ], 'Steer' ] : [ [ 'Arrows' ], 'Steer' ], v === 'cockpit' ? [ [ 'Mouse' ], 'Look around' ] : null,
-			[ [ 'A', 'D' ], 'Roll' ], [ [ 'L' ], 'Labels', 'labels' ], v === 'cockpit' ? null : [ [ '1', '2', '3' ], 'Views' ], [ [ 'G' ], 'Galaxy chart' ], [ [ 'H' ], hk ], [ [ 'K' ], 'Hide keys' ],
+			v === 'chase' ? [ [ 'Arrows', 'Mouse' ], 'Steer' ] : [ [ 'Arrows' ], 'Steer' ], v === 'cockpit' ? [ [ 'Drag' ], 'Look around' ] : null, v === 'cockpit' ? [ [ 'F' ], 'Stand up and walk' ] : null,
+			[ [ 'A', 'D' ], 'Roll' ], [ [ 'L' ], 'Labels', 'labels' ], v === 'cockpit' ? null : [ [ '1', '2', '3' ], 'Views' ], [ [ 'G' ], 'Galaxy chart' ], [ [ 'R' ], 'Reset' ], [ [ 'H' ], hk ], [ [ 'K' ], 'Hide keys' ],
 		] ).filter( Boolean );
 		const el = this.$.hotkeys;
 		el.replaceChildren();
@@ -406,6 +414,36 @@ ${ branches.length ? `<div class="moons"><span class="lbl">Branches, shown as mo
 
 	}
 
+	// R: a confirmation before the ship and the view go back to the start ( Enter or the button resets, Esc or Cancel keeps flying )
+	openReset() {
+
+		const d = this.el.querySelector( '[data-confirm]' );
+		if ( ! d.hidden ) return;
+		this._resetFocus = document.activeElement;
+		if ( document.pointerLockElement ) document.exitPointerLock(); // the chase view's locked mouse: free the cursor for the buttons
+		d.hidden = false;
+		d.querySelector( '[data-a=resetok]' ).focus( { preventScroll: true } );
+
+	}
+
+	get resetOpen() {
+
+		return ! this.el.querySelector( '[data-confirm]' ).hidden;
+
+	}
+
+	closeReset( ok ) {
+
+		const d = this.el.querySelector( '[data-confirm]' );
+		if ( d.hidden ) return;
+		d.hidden = true;
+		const f = this._resetFocus;
+		this._resetFocus = null;
+		if ( f && f.focus && f !== document.body ) f.focus( { preventScroll: true } ); else document.activeElement?.blur?.();
+		if ( ok && this.cb.onReset ) this.cb.onReset();
+
+	}
+
 	_return() {
 
 		clearInterval( this._lostTimer );
@@ -468,9 +506,21 @@ ${ branches.length ? `<div class="moons"><span class="lbl">Branches, shown as mo
 	setView( mode ) {
 
 		this.view = mode;
+		this.el.dataset.camera = mode; // the cockpit legend gets a backing panel over the lit cabin
 		if ( mode === 'explore' ) this._releaseAll();
 		this._renderKeys();
 		for ( const b of this.el.querySelectorAll( '[data-view]' ) ) b.setAttribute( 'aria-pressed', b.dataset.view === mode ? 'true' : 'false' );
+
+	}
+
+	// on foot in the cabin ( F in the cockpit ): walking keys in the legend and the centre dot that clicks aim with
+	setWalking( on ) {
+
+		on = !! on;
+		if ( on === !! this._walking ) return;
+		this._walking = on;
+		this.el.dataset.walk = on ? 'on' : 'off';
+		this._renderKeys();
 
 	}
 
@@ -640,6 +690,8 @@ ${ branches.length ? `<div class="moons"><span class="lbl">Branches, shown as mo
 			case 'theme': this.setTheme( this.theme === 'light' ? 'dark' : 'light' ); break;
 			case 'fly': if ( this.selected && this.cb.onFly ) this.cb.onFly( this.selected ); break;
 			case 'return': this._return(); break;
+			case 'resetok': this.closeReset( true ); break;
+			case 'resetno': this.closeReset( false ); break;
 			case 'home': if ( this.cb.onHome ) this.cb.onHome(); break;
 
 		}
@@ -659,6 +711,22 @@ ${ branches.length ? `<div class="moons"><span class="lbl">Branches, shown as mo
 
 		if ( k === 'Escape' && this.$.snd.classList.contains( 'open' ) ) { this.setSoundPanel( false ); return; }
 
+		if ( this.resetOpen ) {
+
+			// the dialog owns the keyboard while it is open: Enter resets, Esc cancels, Tab moves between its two buttons
+			if ( k === 'Enter' ) { e.preventDefault(); this.closeReset( ! ( onButton && t.dataset.a === 'resetno' ) ); } else if ( k === 'Escape' ) { e.preventDefault(); this.closeReset( false ); } else if ( k === 'Tab' ) {
+
+				e.preventDefault();
+				const b = [ ...this.el.querySelectorAll( '[data-confirm] .btn' ) ];
+				b[ ( b.indexOf( document.activeElement ) + 1 ) % b.length ].focus();
+
+			}
+
+			e.stopImmediatePropagation();
+			return;
+
+		}
+
 		if ( this.mode === 'lost' ) {
 
 			if ( k === ' ' && ! onButton ) { e.preventDefault(); this._return(); }
@@ -666,6 +734,7 @@ ${ branches.length ? `<div class="moons"><span class="lbl">Branches, shown as mo
 
 		}
 
+		if ( ( k === 'r' || k === 'R' ) && ! e.repeat && ( this.mode === 'explore' || this.mode === 'ship' ) ) { this.openReset(); return; }
 		if ( ( k === 'k' || k === 'K' ) && ! e.repeat ) { this.setKeys( this.el.dataset.keys !== 'on' ); return; }
 		if ( k === 'h' || k === 'H' ) { if ( ! e.repeat ) { this._selReHide = false; this.setHidden( ! this._hidden ); } return; }
 

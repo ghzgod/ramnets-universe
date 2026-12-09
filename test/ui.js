@@ -144,7 +144,7 @@ async function runChecks() {
 	const tr = [ ...ui.el.querySelectorAll( '[data-track]' ) ];
 	const preTrack = tr.map( ( b ) => b.getAttribute( 'aria-pressed' ) ).join();
 	tr[ 2 ].click();
-	check( 'Track picker: six labelled options ( hosted first, SoundCloud under its heading ), one pressed, onTrack', tr.map( ( b ) => b.textContent ).join( '|' ) === 'Immersed|Mirage|Eternal Hope|Lo-fi main theme|Lo-fi Interstellar|Stay' && tr.map( ( b ) => b.getAttribute( 'aria-pressed' ) ).join() === 'false,false,true,false,false,false' && preTrack === 'true,false,false,false,false,false' && ui.$.msnote.hidden && tr.every( ( b ) => b.type === 'button' ) && ui.el.querySelector( '.snd .subhead' )?.textContent === 'SoundCloud' && events.at( - 1 )[ 0 ] === 'track' && events.at( - 1 )[ 1 ] === 'eternal_hope', JSON.stringify( events.at( - 1 ) ) );
+	check( 'Track picker: six labelled options ( hosted first, SoundCloud under its heading ), one pressed, onTrack', tr.map( ( b ) => b.textContent ).join( '|' ) === 'Immersed|Mirage|Eternal Hope|Interstellar main theme|Lo-fi main theme|Stay' && tr.map( ( b ) => b.getAttribute( 'aria-pressed' ) ).join() === 'false,false,true,false,false,false' && preTrack === 'false,false,false,true,false,false' && ui.$.msnote.hidden && tr.every( ( b ) => b.type === 'button' ) && ui.el.querySelector( '.snd .subhead' )?.textContent === 'SoundCloud' && events.at( - 1 )[ 0 ] === 'track' && events.at( - 1 )[ 1 ] === 'eternal_hope', JSON.stringify( events.at( - 1 ) ) );
 	tr[ 0 ].click();
 	const vv = $( '[data-vol]' );
 	vv.value = '0.25'; vv.dispatchEvent( new Event( 'input' ) );
@@ -204,13 +204,13 @@ async function runChecks() {
 	const has = ( rows, keys, label ) => rows.some( ( r ) => r[ 0 ].join( ' ' ) === keys && r[ 1 ] === label );
 	ui.setView( 'explore' );
 	const rx = rowsOf();
-	check( 'legend: explore rows', rx.length === 9 && has( rx, 'K', 'Hide keys' ) && has( rx, 'WASD', 'Move' ) && has( rx, 'Q E', 'Down and up' ) && has( rx, 'Drag', 'Look' ) && has( rx, 'F', 'Fly to selected' ) && has( rx, 'L', 'Labels' ) && has( rx, 'C', 'Board the ship' ) && has( rx, 'G', 'Galaxy chart' ) && has( rx, 'H', 'Hide interface' ), JSON.stringify( rx ) );
+	check( 'legend: explore rows', rx.length === 10 && has( rx, 'R', 'Reset' ) && has( rx, 'K', 'Hide keys' ) && has( rx, 'WASD', 'Move' ) && has( rx, 'Q E', 'Down and up' ) && has( rx, 'Drag', 'Look' ) && has( rx, 'F', 'Fly to selected' ) && has( rx, 'L', 'Labels' ) && has( rx, 'C', 'Board the ship' ) && has( rx, 'G', 'Galaxy chart' ) && has( rx, 'H', 'Hide interface' ), JSON.stringify( rx ) );
 	ui.setView( 'chase' );
 	const rc = rowsOf();
-	check( 'legend: chase rows ( steer with the mouse )', rc.length <= 10 && has( rc, 'W', 'Thrust' ) && has( rc, 'S', 'Reverse thrust' ) && has( rc, 'Shift', 'Afterburner' ) && has( rc, 'Arrows Mouse', 'Steer' ) && rc.length === 10 && has( rc, 'K', 'Hide keys' ) && has( rc, 'A D', 'Roll' ) && has( rc, '1 2 3', 'Views' ), JSON.stringify( rc ) );
+	check( 'legend: chase rows ( steer with the mouse )', rc.length <= 11 && has( rc, 'W', 'Thrust' ) && has( rc, 'S', 'Reverse thrust' ) && has( rc, 'Shift', 'Afterburner' ) && has( rc, 'Arrows Mouse', 'Steer' ) && rc.length === 11 && has( rc, 'R', 'Reset' ) && has( rc, 'K', 'Hide keys' ) && has( rc, 'A D', 'Roll' ) && has( rc, '1 2 3', 'Views' ), JSON.stringify( rc ) );
 	ui.setView( 'cockpit' );
 	const rk = rowsOf();
-	check( 'legend: cockpit rows ( the mouse looks around )', rk.length <= 10 && has( rk, 'Mouse', 'Look around' ) && ! has( rk, 'Mouse', 'Steer' ) && has( rk, 'L', 'Labels' ), JSON.stringify( rk ) );
+	check( 'legend: cockpit rows ( the mouse looks around )', rk.length <= 12 && has( rk, 'Drag', 'Look around' ) && has( rk, 'F', 'Stand up and walk' ) && ! has( rk, 'Mouse', 'Steer' ) && has( rk, 'L', 'Labels' ), JSON.stringify( rk ) );
 	ui.setMode( 'ship' );
 	const vis = ( el ) => el.getClientRects().length > 0 && getComputedStyle( el ).visibility !== 'hidden';
 	const shown = vis( hk );

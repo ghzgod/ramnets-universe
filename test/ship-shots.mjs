@@ -6,7 +6,9 @@ import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 
 const root = resolve( dirname( fileURLToPath( import.meta.url ) ), '..' );
-const W = 1280, H = 720;
+// env: VW / VH viewport (default 1280 x 720), OUT = file prefix (default /tmp/ramnets_ship_), PERF=1 for GPU ms
+const W = +( process.env.VW || 1280 ), H = +( process.env.VH || 720 );
+const PREFIX = process.env.OUT || '/tmp/ramnets_ship_';
 // mode, ship = [ x, y, z, yawDeg, pitchDeg, rollDeg ], cam = [ x, y, z ] looking at the craft (explore), throttle, rcs, vel
 const S = [ 0, 4, 40 ];
 const at = ( dx, dy, dz ) => [ S[ 0 ] + dx, S[ 1 ] + dy, S[ 2 ] + dz ];
@@ -56,7 +58,7 @@ try {
 			await page.waitForFunction( () => __app.ui.mode === 'lost', null, { timeout: 90000 } );
 			await page.evaluate( () => document.querySelector( '[data-a=return]' ).click() );
 			await page.waitForTimeout( 2000 );
-			const out = `/tmp/ramnets_ship_${ name }.png`;
+			const out = `${ PREFIX }${ name }.png`;
 			await page.screenshot( { path: out } );
 			console.log( 'saved', out, await page.evaluate( () => JSON.stringify( { mode: __app.ui.mode, state: __app.flight.state } ) ) );
 			continue;
@@ -97,6 +99,46 @@ try {
 		await page.waitForTimeout( 1800 );
 		if ( process.env.PERF ) {
 
+			// The ship's GPU cost by amplification: the ship renderer ( shadow cascades, opaque, plumes ) runs `reps` times in each frame and the
+			// median interval between frame completions ( onSubmittedWorkDone ) is fitted against reps. The slope is the cost of one ship
+			// render in ms, far above the noise of a shared GPU ( timestamp queries on this machine read 7 ms for an empty pass set ).
+			const amp = await page.evaluate( async () => {
+
+				const { GPU } = await import( '/src/engine/gpu/GPU.js' );
+				const r = __app.shipRenderer, orig = r.render.bind( r );
+				let reps = 1, done = [];
+				r.render = ( cam, w, h ) => {
+
+					for ( let i = 0; i < reps; i ++ ) orig( cam, w, h );
+					GPU.onSubmit( null, () => GPU.queue.onSubmittedWorkDone().then( () => done.push( performance.now() ) ) );
+
+				};
+
+				const med = ( a ) => a.slice().sort( ( x, y ) => x - y )[ a.length >> 1 ];
+				const out = {};
+				const pts = [];
+				for ( const k of [ 1, 8, 16, 24 ] ) {
+
+					reps = k; done = [];
+					while ( done.length < 70 ) await new Promise( ( res ) => setTimeout( res, 100 ) );
+					const d = []; for ( let i = 11; i < done.length; i ++ ) d.push( done[ i ] - done[ i - 1 ] );
+					out[ 'ms_x' + k ] = +med( d ).toFixed( 2 );
+					pts.push( [ k, med( d ) ] );
+
+				}
+
+				r.render = orig;
+				// least squares slope over the GPU-bound points ( those above the 16.7 ms frame period ), else over all
+				const use = pts.filter( ( p ) => p[ 1 ] > 18 ).length >= 2 ? pts.filter( ( p ) => p[ 1 ] > 18 ) : pts;
+				const n = use.length, sx = use.reduce( ( a, p ) => a + p[ 0 ], 0 ), sy = use.reduce( ( a, p ) => a + p[ 1 ], 0 );
+				const sxx = use.reduce( ( a, p ) => a + p[ 0 ] * p[ 0 ], 0 ), sxy = use.reduce( ( a, p ) => a + p[ 0 ] * p[ 1 ], 0 );
+				out.shipMsPerRender = +( ( n * sxy - sx * sy ) / ( n * sxx - sx * sx ) ).toFixed( 3 );
+				return out;
+
+			} );
+			console.log( 'perf-amp', name, JSON.stringify( amp ) );
+
+
 			// GPU ms of the whole frame (smoothed): the ship pass as is, without shadows, without plumes, without the ship.
 			// Use the *_away views for the ship's own cost (no hole in view, cheap trace).
 			const gpu = async ( setup ) => { await page.evaluate( setup ); await page.waitForTimeout( 3500 ); return page.evaluate( () => +__app.gpuMs.toFixed( 2 ) ); };
@@ -113,7 +155,7 @@ try {
 
 		}
 
-		const out = `/tmp/ramnets_ship_${ name }.png`;
+		const out = `${ PREFIX }${ name }.png`;
 		await page.screenshot( { path: out } );
 		console.log( 'saved', out, await page.evaluate( () => JSON.stringify( { frame: __app.engine.frame, scale: __app.renderScale, pos: __app.ship.position.toArray().map( ( x ) => +x.toFixed( 3 ) ) } ) ) );
 

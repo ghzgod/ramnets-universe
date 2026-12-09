@@ -27,7 +27,7 @@ async function run() {
 	check( 'constructs without a context', ! audio.ctx && ! audio.started );
 	const kinds = Object.values( TRACKS ).map( ( t ) => t.kind ).join( ',' );
 	check( 'TRACKS ordered: 3 hosted files then 3 SoundCloud', kinds === 'file,file,file,soundcloud,soundcloud,soundcloud' && Object.values( TRACKS ).every( ( t ) => t.label && t.url ), kinds );
-	check( 'default track is the first hosted one', TRACKS.main === Object.values( TRACKS )[ 0 ] && TRACKS.main.kind === 'file' );
+	check( 'default track is the Interstellar main theme on SoundCloud', TRACKS.main === TRACKS.sc_main && TRACKS.main.kind === 'soundcloud' && /interstellar/i.test( TRACKS.main.label ) && audio._track === TRACKS.main, TRACKS.main.label );
 
 	await new Promise( ( r ) => document.getElementById( 'go' ).addEventListener( 'click', r, { once: true } ) );
 	await audio.start();
@@ -71,6 +71,7 @@ async function run() {
 	audio.setMuted( false );
 	audio.setVolume( 0.5 );
 
+	audio.setTrack( TRACKS.immersed ); // the hosted-file checks below start from a hosted track
 	const host = document.getElementById( 'music-host' );
 	const f = audio.mountMusic( host );
 	check( 'mountMusic creates an iframe', f && f.tagName === 'IFRAME' && host.contains( f ) );
@@ -147,8 +148,10 @@ async function run() {
 	audio._fireError( 'y' );
 	check( 'music error fires once', errors === 1, errors );
 	audio.pauseMusic();
-	await wait( 500 );
-	check( 'ambience survives a music error', ( await peak( audio ) ) > 0.0001 );
+	audio.update( { proximity: 0, thrust: 0.6, stress: 0, inside: false } );
+	await wait( 800 );
+	check( 'engine sound survives a music error', ( await peak( audio ) ) > 0.0001 );
+	audio.update( { proximity: 0, thrust: 0, stress: 0, inside: false } );
 
 	audio.dispose();
 	check( 'dispose removes the iframe, the element and closes', ! host.querySelector( 'iframe' ) && ! audio.started && ! audio._el );
@@ -317,19 +320,23 @@ async function thrustTests() {
 	for ( const t of [ 0.5, 2.5, 4.5 ] ) worst = Math.max( worst, maxJump( x, t - 0.05, t + 0.15 ) );
 	check( 'no click at the thrust steps', worst < 0.08, 'worst ' + worst.toFixed( 4 ) );
 
-	const quiet = db( rms( x, 5.5, 6 ) / rms( amb, 5.5, 6 ) ), quiet0 = db( rms( x, 0.05, 0.45 ) / rms( amb, 0.05, 0.45 ) );
-	check( 'silence-ish at thrust 0 (tail gone 1 s after release)', Math.abs( quiet ) < 1.5 && Math.abs( quiet0 ) < 1.5, 'tail ' + quiet.toFixed( 2 ) + ' dB, lead ' + quiet0.toFixed( 2 ) + ' dB over ambience' );
+	const ambR = rms( amb, 0, LEN );
+	check( 'no constant rumble or drone: the idle output is silent', ambR < 1e-4, 'rms ' + ambR.toExponential( 2 ) );
+	const quiet = rms( x, 5.5, 6 ), quiet0 = rms( x, 0.05, 0.45 );
+	const fullR = rms( x, 4.3, 4.5 );
+	check( 'silent at thrust 0 (tail under 3 % of full thrust 1 s after release)', quiet < 0.03 * fullR && quiet0 < 1e-4, 'tail rms ' + quiet.toExponential( 2 ) + ' vs full ' + fullR.toFixed( 3 ) + ', lead rms ' + quiet0.toExponential( 2 ) );
 
 	const bands = [ [ 20, 100 ], [ 100, 300 ], [ 300, 700 ], [ 700, 3000 ] ];
 	const pA = bandPowers( x, 1.2, 2.4, bands ), pB = bandPowers( x, 3.2, 4.4, bands ), pAmb = bandPowers( amb, 1.2, 2.4, bands );
 	const hiShare = ( p ) => p[ 3 ] / ( p[ 0 ] + p[ 1 ] + p[ 2 ] + p[ 3 ] );
 	check( 'afterburner shifts energy up (700 Hz to 3 kHz share rises)', hiShare( pB ) > hiShare( pA ) * 3 && db( pB[ 3 ] / pA[ 3 ] ) > 10, 'share ' + ( hiShare( pA ) * 100 ).toFixed( 2 ) + '% -> ' + ( hiShare( pB ) * 100 ).toFixed( 2 ) + '%, 700-3k +' + db( pB[ 3 ] / pA[ 3 ] ).toFixed( 1 ) + ' dB' );
-	check( 'energy at 100-300 Hz for laptop and phone speakers', db( pA[ 1 ] / pAmb[ 1 ] ) > 6, '+' + db( pA[ 1 ] / pAmb[ 1 ] ).toFixed( 1 ) + ' dB over ambience at 0.55' );
+	const midShare = pA[ 1 ] / ( pA[ 0 ] + pA[ 1 ] + pA[ 2 ] + pA[ 3 ] );
+	check( 'energy at 100-300 Hz for laptop and phone speakers ( at least 3 % of the power )', midShare > 0.03, ( midShare * 100 ).toFixed( 1 ) + ' % of the 20 Hz to 3 kHz power at 0.55' );
 	check( 'thrust 1 louder than 0.55', rms( x, 3.2, 4.4 ) > rms( x, 1.2, 2.4 ), rms( x, 1.2, 2.4 ).toFixed( 3 ) + ' -> ' + rms( x, 3.2, 4.4 ).toFixed( 3 ) );
 
 	// ignition swell: no full level in the first 0.1 s, near it after 0.5 s; tail decays within about 0.8 s
-	const r0 = rms( x, 0.5, 0.6 ), r1 = rms( x, 1.0, 1.2 ), ra = rms( amb, 0.5, 0.6 );
-	check( 'ignition swells in', r0 < r1 && r0 < ra * 3, 'first 0.1 s ' + r0.toFixed( 3 ) + ', 0.5 s on ' + r1.toFixed( 3 ) );
+	const r0 = rms( x, 0.5, 0.6 ), r1 = rms( x, 1.0, 1.2 );
+	check( 'ignition swells in', r0 < r1 * 0.6, 'first 0.1 s ' + r0.toFixed( 3 ) + ', 0.5 s on ' + r1.toFixed( 3 ) );
 	const tail = rms( x, 5.3, 5.5 ), full = rms( x, 4.3, 4.5 );
 	check( 'release tail about 0.8 s', tail < full * 0.5 && rms( x, 4.5, 4.55 ) > tail, 'full ' + full.toFixed( 3 ) + ', 0.8 s after ' + tail.toFixed( 3 ) );
 	window.__metrics = { peak, jump, worst, quiet, bands: { pA, pB, pAmb }, rmsOld: rms( o, 3.2, 4.4 ), rmsNew: rms( x, 3.2, 4.4 ), rmsAmb: rms( amb, 3.2, 4.4 ) };

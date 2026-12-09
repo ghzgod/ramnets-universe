@@ -1,6 +1,7 @@
 import { Vector3, Quaternion, Matrix4 } from '../engine/index.js';
 import { SHIP_SCALE } from './Ship.js';
 import { cockpitView } from '../cockpit/layout.js';
+import { CENTER_OFFSET } from './ShipGeometry.js';
 
 const _m = new Matrix4();
 const _up = new Vector3();
@@ -8,6 +9,7 @@ const _look = new Vector3();
 const _fwd = new Vector3();
 const _want = new Vector3();
 const _eye = new Vector3();
+const _ctr = new Vector3();
 
 // Chase offset behind and above the nose-to-tail axis, in world units (the craft is 0.061 long, so the
 // camera sits 1.4 lengths back); the camera looks 0.075 ahead of the craft and LOOK_UP above its axis, which
@@ -82,10 +84,12 @@ export class ShipCamera {
 
 		}
 
-		cam.position.copy( ship.position ).add( this.rel );
+		// the hull's own centre ( the group origin is the pilot's eye, a few metres ahead of it )
+		_ctr.copy( CENTER_OFFSET ).multiplyScalar( SHIP_SCALE ).applyQuaternion( ship.quaternion ).add( ship.position );
+		cam.position.copy( _ctr ).add( this.rel );
 		_fwd.set( 0, 0, - 1 ).applyQuaternion( this.quat );
 		_up.set( 0, 1, 0 ).applyQuaternion( this.quat );
-		_look.copy( ship.position ).addScaledVector( _fwd, LOOK_AHEAD ).addScaledVector( _up, LOOK_UP );
+		_look.copy( _ctr ).addScaledVector( _fwd, LOOK_AHEAD ).addScaledVector( _up, LOOK_UP );
 		_m.lookAt( cam.position, _look, _up );
 		cam.quaternion.setFromRotationMatrix( _m );
 

@@ -54,7 +54,7 @@ export class ShipControl {
 			tgt.x = MathUtils.clamp( tgt.x, - MAX_RATE, MAX_RATE );
 			tgt.y = MathUtils.clamp( tgt.y, - MAX_RATE, MAX_RATE );
 			// arrow keys steer in every ship view ( the cockpit too, where the mouse only turns the head ), through the same omega smoothing
-			tgt.x = MathUtils.clamp( tgt.x + ( ( inp.down( 'ArrowUp' ) ? 1 : 0 ) - ( inp.down( 'ArrowDown' ) ? 1 : 0 ) ) * KEY_RATE, - MAX_RATE, MAX_RATE );
+			tgt.x = MathUtils.clamp( tgt.x + ( ( inp.down( 'ArrowDown' ) ? 1 : 0 ) - ( inp.down( 'ArrowUp' ) ? 1 : 0 ) ) * KEY_RATE, - MAX_RATE, MAX_RATE ); // flight-stick convention: Up pushes the nose down
 			tgt.y = MathUtils.clamp( tgt.y + ( ( inp.down( 'ArrowLeft' ) ? 1 : 0 ) - ( inp.down( 'ArrowRight' ) ? 1 : 0 ) ) * KEY_RATE, - MAX_RATE, MAX_RATE );
 
 		}

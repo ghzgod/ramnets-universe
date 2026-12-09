@@ -110,22 +110,12 @@ export function boostTetrad( t, beta ) {
 
 }
 
-// The picture a moving craft shows. Below about 0.3 c the motion's own aberration and Doppler are left out ( the view is the local
-// ZAMO's, lensing and the disk's shifts stay ): from a ship that has just lit its engine, aberration pulls the scene ahead into a
-// narrowing cone faster than the approach makes it grow, and flying forward reads as backing away. The effect fades in by 0.6 c, so
-// the afterburner and a deep fall still show the full relativistic view. u0: the craft's 4-velocity at P; seeds as for buildTetrad.
+// The picture a moving craft shows: the local ZAMO's view at the craft ( lensing, the disk's shifts and gravitational redshift stay ),
+// without the craft's own aberration. That aberration pulls the scene ahead into a narrowing cone faster than the approach makes it
+// grow, so a burn toward a planet reads as backing away from it; leaving it out keeps forward looking forward at every speed.
+// u0 is kept in the signature for callers; seeds as for buildTetrad.
 export function viewTetrad( P, u0, seedsWorld, par = cpuParams ) {
 
-	const z = buildTetrad( P, zamoU( P, par ), seedsWorld, par );
-	const g = metric( P, par );
-	const u = unit4( g, u0 );
-	const gam = - dot4( g, u, z.e0 );
-	const bl = [ z.e1, z.e2, z.e3 ].map( ( e ) => dot4( g, u, e ) / gam ); // velocity in the ZAMO's legs
-	const b = Math.hypot( ...bl );
-	const s = Math.min( 1, Math.max( 0, ( b - 0.3 ) / 0.3 ) );
-	const k = s * s * ( 3 - 2 * s );
-	if ( k <= 0 ) return z;
-	const beta = [ 0, 1, 2 ].map( ( i ) => k * ( bl[ 0 ] * seedsWorld[ 0 ][ i ] + bl[ 1 ] * seedsWorld[ 1 ][ i ] + bl[ 2 ] * seedsWorld[ 2 ][ i ] ) );
-	return boostTetrad( z, beta );
+	return buildTetrad( P, zamoU( P, par ), seedsWorld, par );
 
 }

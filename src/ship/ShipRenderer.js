@@ -1,9 +1,9 @@
 import { Texture } from '../engine/gpu/Texture.js';
-import { G } from '../engine/render/Frame.js';
+import { G, FrameUniforms, createViewUniforms, setFrameCamera } from '../engine/render/Frame.js';
 import { LAYERS } from '../engine/render/SceneRenderer.js';
 import { SunShadows } from '../engine/render/Shadows.js';
 import { ShadowUniforms } from '../engine/render/wgsl/lighting.js';
-import { Scene, Vector3 } from '../engine/index.js';
+import { Scene, Vector3, Matrix4, PerspectiveCamera } from '../engine/index.js';
 import { blackbodyRGB } from '../render/Blackbody.js';
 
 const FORMATS = [ 'rgba16float', 'rgba16float', 'rgba8unorm' ];
@@ -64,27 +64,70 @@ export class ShipRenderer {
 		} );
 		this.shadows.layerMask = 1 << LAYERS.OPAQUE;
 		this.enabled = true;
-
+		// Camera-relative drawing: the craft sits at ~40 world units while the cockpit detail is millimetres at 1 / 300, so
+		// the f32 view-projection of world positions rounds a different way every frame. The pass draws with a private camera
+		// at the origin and the craft shifted by minus the camera position ( exact in f64 on the CPU ).
+		this.rel = new PerspectiveCamera();
+		this.view = createViewUniforms( 'ship view' );
+		this._prevRelVP = null;
+		this._camPos = new Vector3();
+		this._keep = new Vector3();
 	}
 
 	render( camera, width, height ) {
 
 		if ( ! this.enabled ) return;
-		const { mr, scene } = this;
+		const { mr, scene, ship } = this;
+		ship.ensureExterior();
 		this.mask.resize( width, height );
+
+		// the private camera: the app camera's rotation, lens and depth range, placed at the origin
+		const rel = this.rel;
+		camera.updateMatrixWorld();
+		this._camPos.setFromMatrixPosition( camera.matrixWorld );
+		rel.quaternion.copy( camera.quaternion );
+		rel.position.set( 0, 0, 0 );
+		rel.near = camera.near;
+		rel.far = camera.far;
+		rel.reversedDepth = camera.reversedDepth;
+		rel.projectionMatrix.copy( camera.projectionMatrix );
+		rel.projectionMatrixInverse.copy( camera.projectionMatrixInverse );
+		rel.updateMatrixWorld( true );
+
+		// the craft, camera-relative, for both the shadow and the colour passes
+		const pos = ship.group.position;
+		this._keep.copy( pos );
+		pos.sub( this._camPos );
 		this.scene.updateMatrixWorld();
 
-		const idx = this.shadows.update( camera, G.sunDir.value );
+		const jit = FrameUniforms.fields.jitter.value;
+		const jx = jit ? jit.x * width / 2 : 0, jy = jit ? jit.y * height / 2 : 0;
+		setFrameCamera( rel, width, height, { jitterX: jx, jitterY: jy, prevViewProj: this._prevRelVP, prevCameraPos: this._zero ??= new Vector3(), block: this.view } );
+
+		// cascades are fitted in camera-relative space: refit them all whenever the craft moved or the view turned
+		this._lastRel ??= new Vector3(); this._lastQ ??= rel.quaternion.clone();
+		if ( this._lastRel.distanceToSquared( pos ) > 4e-8 || this._lastQ.angleTo( rel.quaternion ) > 2e-3 ) {
+
+			for ( const c of this.shadows.cascades ) c.dirty = true;
+			this._lastRel.copy( pos ); this._lastQ.copy( rel.quaternion );
+
+		}
+
+		const idx = this.shadows.update( rel, G.sunDir.value );
 		ShadowUniforms.fields.enabled.value = 1; // the engine switches shadows off for a sun below the horizon; here "down" is meaningless
 		this.shadows.render( scene, mr, idx );
 
 		const common = {
-			camera, kind: 'main', colorViews: [ this.color.view(), this.velocity.view(), this.mask.view() ], colorFormats: FORMATS,
+			camera: rel, frameBlock: this.view, kind: 'main', colorViews: [ this.color.view(), this.velocity.view(), this.mask.view() ], colorFormats: FORMATS,
 			depthView: this.depth.view( { dimension: '2d', mipLevelCount: 1 } ), depthFormat: 'depth32float',
 			clearColors: [ null, null, null ], clearDepth: null,
 		};
 		mr.render( scene, { ...common, label: 'ship opaque', layerMask: 1 << LAYERS.OPAQUE } );
 		mr.render( scene, { ...common, label: 'ship plumes', late: true, layerMask: 1 << LAYERS.TRANSPARENT } );
+
+		pos.copy( this._keep );
+		this.scene.updateMatrixWorld();
+		this._prevRelVP = ( this._prevRelVP ?? new Matrix4() ).multiplyMatrices( rel.projectionMatrix, rel.matrixWorldInverse );
 
 	}
 
