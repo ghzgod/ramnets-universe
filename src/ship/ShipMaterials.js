@@ -5,7 +5,8 @@ import { surfaceModule, SceneLighting } from '../engine/render/wgsl/lighting.js'
 import { Color } from '../engine/math/index.js';
 import { TAIL_Z, NOSE_Z } from '../flight/tide.js';
 import { TOP_MAP, TILE_METRES, GRAD } from './ShipTextures.js';
-import { CABIN_LIGHTS, SEAT } from './ShipGeometry.js';
+import { CABIN_LIGHTS } from './cabin.js';
+import { SEAT_X, SEAT_Y, SEAT_Z } from './seat.js';
 
 // Materials of the survey craft: every look is a surface snippet reading the ship-space position
 // (`vL`, metres, passed down by the vertex snippet) so patterns stay glued to the hull.
@@ -150,6 +151,9 @@ export function setTideUniforms( t ) {
 
 }
 
+// is the hull being stretched or slid right now ( the eye-frame furniture is not deformed, so it is hidden then )
+export const tideActive = () => tidePrev.k > 0 || tidePrev.l0 !== 1 || tidePrev.slide !== 0;
+
 const rgb = ( r, g, b ) => new Color().setRGB( r, g, b );
 
 // Upper surfaces: matte ceramic white from the baked plan-view map ( panel lines, seams, rivets, grime, scorch aft, ambient
@@ -269,42 +273,46 @@ export function edgeMaterial() {
 const fl = ( x ) => x.toFixed( 4 );
 const cabinLightWgsl = CABIN_LIGHTS.map( ( L ) => {
 
-	const a = L.a.map( ( v, i ) => v - [ SEAT.x, SEAT.y, SEAT.z ][ i ] ), b = L.b.map( ( v, i ) => v - [ SEAT.x, SEAT.y, SEAT.z ][ i ] );
+	const a = L.a, b = L.b;
 	return `{
 		let a = vec3f( ${ a.map( fl ).join( ', ' ) } ); let b = vec3f( ${ b.map( fl ).join( ', ' ) } );
 		let ab = b - a; let t = clamp( dot( p - a, ab ) / max( dot( ab, ab ), 1e-4 ), 0.0, 1.0 );
 		let d = a + ab * t - p; let l2 = dot( d, d ); let Ld = d * inverseSqrt( l2 + 1e-4 );
 		let lam = 0.3 + 0.7 * max( dot( n, Ld ), 0.0 );
-		acc += vec3f( ${ L.col.map( fl ).join( ', ' ) } ) * ${ fl( L.k * 0.8 ) } * lam / ( 1.0 + l2 * ${ L.glow ? '0.35' : '0.22' } );
+		acc += vec3f( ${ L.col.map( fl ).join( ', ' ) } ) * ${ fl( L.k * 0.8 ) } * lam / ( 1.0 + l2 * ${ L.glow ? '0.8' : '1.6' } );
 	}`;
 
 } ).join( '\n' );
 
-export function cabinMaterial( kind ) {
+// kind: panel | quilt | seat. eye: the mesh is in the pilot's eye frame ( the dash seat ), not the hull frame
+export function cabinMaterial( kind, eye = false ) {
 
-	const quilt = kind === 'quilt', seat = kind === 'seat';
-	return new Material( {
+	const quilt = kind === 'quilt', seat = kind === 'seat', frame = kind === 'frame';
+	const mk = eye ? ( o ) => new Material( o ) : tideMaterial;
+	return mk( {
 		name: 'ship cabin ' + kind, modules: [ shipModule ], varyings: VARY, vertex: VERT, lit: false, receiveShadows: false, vertexColors: seat,
 		surface: /* wgsl */`
-	let p = in.vs.vL;
+	let p = in.vs.vL${ eye ? ` + vec3f( ${ fl( SEAT_X ) }, ${ fl( SEAT_Y ) }, ${ fl( SEAT_Z ) } )` : '' };
 	let n = normalize( in.vs.vLN );
 	var acc = vec3f( 0.0 );
 	${ cabinLightWgsl }
-	let fill = vec3f( 1.0, 0.98, 1.0 ) + vec3f( 0.08, 0.13, 0.2 ) * ( 0.5 + 0.5 * n.y );
+	let fill = vec3f( 0.33, 0.325, 0.33 ) + vec3f( 0.03, 0.045, 0.07 ) * ( 0.5 + 0.5 * n.y );
 	let q = shPlane( p, n );
 	let fine = mx_noise_float3( p * 40.0 );
 	${ seat ? `
 	let variant = in.color.r;
 	var alb = mix( vec3f( 0.13, 0.125, 0.12 ), vec3f( 0.07, 0.07, 0.075 ), step( 4.5, variant ) );
 	alb = mix( alb, vec3f( 0.5, 0.48, 0.45 ), step( 5.5, variant ) ) * ( 0.94 + 0.06 * fine );
+	` : frame ? `
+	var alb = vec3f( 0.06, 0.062, 0.066 ) * ( 0.94 + 0.06 * fine );
 	` : quilt ? `
 	let c = q / 0.36;
 	let da = abs( fract( c.x + c.y ) - 0.5 );
 	let db = abs( fract( c.x - c.y ) - 0.5 );
 	let st = 1.0 - smoothstep( 0.012, 0.03, min( da, db ) );
 	let puff = sat( 1.0 - 2.0 * length( vec2f( da, db ) - 0.25 ) );
-	var alb = vec3f( 0.44, 0.39, 0.3 ) * ( 0.72 + 0.28 * puff ) * ( 0.97 + 0.03 * fine );
-	alb = mix( alb, vec3f( 0.55, 0.5, 0.4 ), st * 0.7 );
+	var alb = vec3f( 0.07, 0.075, 0.085 ) * ( 0.8 + 0.2 * puff ) * ( 0.97 + 0.03 * fine );
+	alb = mix( alb, vec3f( 0.045, 0.05, 0.058 ), st * 0.7 );
 	` : `
 	let g = shGrid( q, vec2f( 0.9, 0.6 ), 0.006 );
 	var alb = vec3f( 0.36, 0.365, 0.375 ) * ( 0.93 + 0.07 * fine );
@@ -319,14 +327,32 @@ export function cabinMaterial( kind ) {
 
 }
 
-// the glowing ceiling and wall strips
-export function cabinLightMaterial() {
+// pod lids: frosted pale glass, a soft cool glow brightest at the lid centre and fading to its edges ( hull frame, pods at x +-1.38, z 1.75 )
+export function lidMaterial() {
 
-	return new Material( {
-		name: 'ship cabin lights', modules: [ shipModule ], varyings: VARY, vertex: VERT, lit: false, receiveShadows: false,
+	return tideMaterial( {
+		name: 'ship cabin lid', modules: [ shipModule ], varyings: VARY, vertex: VERT, lit: false, receiveShadows: false,
+		surface: /* wgsl */`
+	let p = in.vs.vL;
+	let u = ( p.x - sign( p.x ) * 1.38 ) / 0.3;
+	let v = ( p.z - 1.75 ) / 0.83;
+	let glow = 1.0 - smoothstep( 0.0, 1.1, length( vec2f( u, v ) ) );
+	let base = vec3f( 0.6, 0.66, 0.72 ) * ( 0.97 + 0.03 * mx_noise_float3( p * 30.0 ) );
+	s.albedo = vec3f( 0.0 );
+	s.emissive = base * 0.45 + vec3f( 0.35, 0.55, 0.9 ) * glow * 1.6;
+`,
+	} );
+
+}
+
+// the glowing ceiling strips, footwell and pod lids, and the amber lamps: unlit, one colour each
+export function cabinLightMaterial( name, col ) {
+
+	return tideMaterial( {
+		name: 'ship cabin ' + name, modules: [ shipModule ], varyings: VARY, vertex: VERT, lit: false, receiveShadows: false,
 		surface: /* wgsl */`
 	s.albedo = vec3f( 0.0 );
-	s.emissive = vec3f( 1.0, 0.8, 0.55 ) * 3.0;
+	s.emissive = vec3f( ${ col.map( fl ).join( ', ' ) } );
 `,
 	} );
 
@@ -403,19 +429,19 @@ export function paneMaterial() {
 }
 
 
-// Dark coated glass: a tinted reflective coat over a black interior.
+// One pane per window, double sided: from outside dark coated glass with a faint cool reflection, from inside almost clear.
 export function glassMaterial() {
 
 	return tideMaterial( {
-		name: 'ship glass', roughness: 0.04, metalness: 0.5,
+		name: 'ship glass', modules: [ shipModule ], varyings: VARY, vertex: VERT,
+		lit: false, transparent: true, blending: 'normal', side: 'double', depthWrite: false, receiveShadows: false,
 		surface: /* wgsl */`
-	s.albedo = vec3f( 0.05, 0.085, 0.115 );
-	s.metalness = 0.5;
-	s.roughness = 0.04;
-	s.clearcoat = 1.0;
-	s.clearcoatRoughness = 0.03;
-	let fr = pow( 1.0 - sat( dot( in.N, in.V ) ), 3.0 );
-	s.emissive = vec3f( 0.0035, 0.007, 0.011 ) * ( 1.0 - fr );
+	let fr = pow( 1.0 - abs( dot( normalize( in.N ), normalize( in.V ) ) ), 3.0 );
+	let key = sat( dot( frame.sunColor, vec3f( 0.3, 0.59, 0.11 ) ) / 3.0 );
+	let outside = vec3f( 0.012, 0.024, 0.04 ) + vec3f( 0.16, 0.26, 0.42 ) * fr * ( 0.25 + 0.75 * key ) + shRim( in.N, in.V, frame.sunDir, key ) * 2.0;
+	s.albedo = vec3f( 0.0 );
+	s.emissive = select( vec3f( 0.0 ), outside, in.front );
+	s.alpha = select( 0.04, 0.62, in.front );
 `,
 	} );
 
@@ -437,23 +463,20 @@ export function metalMaterial() {
 
 }
 
-// Engine bells: tempered nickel alloy, blue and gold toward the lip, glowing with `heat` (0..1).
+// The engine ducts: dark alloy walls that glow orange toward the throat, scaled by `heat` ( 0..1 ).
 export function nozzleMaterial() {
 
 	return tideMaterial( {
-		name: 'ship nozzle', modules: [ shipModule ], varyings: VARY, vertex: VERT, roughness: 0.35, metalness: 1,
+		name: 'ship duct', modules: [ shipModule ], varyings: VARY, vertex: VERT, roughness: 0.4, metalness: 1,
 		uniforms: { heat: [ 'f32', 0 ] },
 		surface: /* wgsl */`
 	let p = in.vs.vL;
-	let t = sat( ( p.z - 8.35 ) / 1.05 );
-	let n = mx_fractal_noise_float3( p * 5.0, 2, 2.0, 0.5 );
-	let temper = mix( vec3f( 0.11, 0.115, 0.125 ), vec3f( 0.1, 0.12, 0.18 ), smoothstep( 0.6, 1.0, t ) );
-	s.albedo = temper * ( 0.92 + 0.12 * n );
-	s.metalness = 0.92;
-	s.roughness = 0.38 + 0.08 * n + 0.1 * t;
-	// thin hot rim right at the throat
-	let rim = exp( - ( p.z - 8.58 ) * ( p.z - 8.58 ) / 0.012 );
-	s.emissive = vec3f( 1.0, 0.45, 0.16 ) * ( 0.25 + 0.75 * mat.heat ) * 0.5 * rim * ( 0.7 + 0.5 * n );
+	let n = mx_fractal_noise_float3( p * 6.0, 2, 2.0, 0.5 );
+	s.albedo = vec3f( 0.11, 0.115, 0.125 ) * ( 0.92 + 0.12 * n );
+	s.metalness = 0.9;
+	s.roughness = 0.42 + 0.08 * n;
+	let deep = sat( ( ${ ( 7.4 ).toFixed( 3 ) } - p.z ) / 0.6 );
+	s.emissive = vec3f( 1.0, 0.45, 0.16 ) * ( 0.12 + 0.88 * mat.heat ) * 0.7 * deep * deep * ( 0.8 + 0.4 * n );
 `,
 	} );
 
@@ -530,7 +553,7 @@ export function throatMaterial() {
 		uniforms: { power: [ 'f32', 1 ] },
 		surface: /* wgsl */`
 	let p = in.vs.vL;
-	let r = length( p.xy );
+	let r = max( abs( p.x ), abs( p.y ) );
 	let core = exp( - r * r * 5.0 );
 	let fl = 0.9 + 0.2 * mx_noise_float3( vec3f( p.xy * 3.0, frame.time * 45.0 ) );
 	s.albedo = vec3f( 0.0 );

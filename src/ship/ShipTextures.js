@@ -4,7 +4,7 @@ import { generateMipmaps } from '../engine/gpu/Mipmaps.js';
 import { RING_P, HULL_WIDE } from './ShipGeometry.js';
 
 // plan-view window of the top map ( x, z metres ) and the metres one repeat of the tile map covers ( 8 x 8 tiles of 0.3 m )
-export const TOP_MAP = { x0: - 3.2 * HULL_WIDE, x1: 3.2 * HULL_WIDE, z0: - 9.2, z1: 9.6 };
+export const TOP_MAP = { x0: - 3.2 * HULL_WIDE, x1: 3.2 * HULL_WIDE, z0: - 9.2, z1: 7.8 };
 export const TILE_METRES = 2.4;
 
 // The hull's baked PBR maps, drawn once on the GPU by fullscreen fragment passes the first time the ship is drawn
@@ -41,7 +41,8 @@ const TOP = /* wgsl */`
 ${ ringWgsl }
 // deck half width ( the white deck edge ) by z
 fn deckW( z: f32 ) -> f32 {
-	return ${ HULL_WIDE.toFixed( 4 ) } * select( select( mix( 2.6, 2.35, ( z - 3.0 ) / 3.0 ), mix( 3.0, 2.6, z / 3.0 ), z < 3.0 ), 3.0, z < 0.0 );
+	// the rim half width ( 3.1 at the nose to 1.9 at the stern ) less the rim and the top chamfer
+	return 3.1 - 1.2 * ( clamp( z, -9.0, 7.4 ) + 9.0 ) / 16.4 - 0.73;
 }
 struct Pan { line: f32, id: vec2f, heavy: f32, rivet: f32 }
 fn panelGrid( p: vec2f ) -> Pan {
@@ -61,14 +62,9 @@ fn panelGrid( p: vec2f ) -> Pan {
 	let lx = 1.0 - smoothstep( w - aa, w + aa, dx );
 	o.line = max( lz, lx );
 	o.id = vec2f( floor( cx + 0.5 ), row );
-	// the one transverse seam, a wider step, at z = 1.0, plus the outline of a hatch panel on the aft deck
-	let hz = abs( p.y - 1.0 );
-	var heavy = 1.0 - smoothstep( 0.012, 0.02, hz );
-	let hx = abs( abs( p.x ) - 1.45 );
-	let inHatch = step( 2.6, p.y ) * step( p.y, 5.4 );
-	heavy = max( heavy, ( 1.0 - smoothstep( 0.008, 0.014, hx ) ) * inHatch * step( abs( p.x ), 1.6 ) );
-	heavy = max( heavy, ( 1.0 - smoothstep( 0.008, 0.014, abs( p.y - 2.6 ) ) ) * step( abs( p.x ), 1.5 ) );
-	heavy = max( heavy, ( 1.0 - smoothstep( 0.008, 0.014, abs( p.y - 5.4 ) ) ) * step( abs( p.x ), 1.5 ) );
+	// a centre seam from the nose to the dome, and one transverse seam at z = -5.2
+	var heavy = ( 1.0 - smoothstep( 0.008, 0.014, abs( p.x ) ) ) * step( p.y, -4.6 );
+	heavy = max( heavy, ( 1.0 - smoothstep( 0.012, 0.02, abs( p.y + 5.2 ) ) ) * step( abs( p.x ), deckW( p.y ) ) );
 	o.heavy = heavy * step( 0.0, hump );
 	// rivets every 0.12 m along the lines
 	let rv = length( vec2f( dx, dz ) - vec2f( 0.0 ) );

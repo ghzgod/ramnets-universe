@@ -78,7 +78,7 @@ export class ShipRenderer {
 
 		if ( ! this.enabled ) return;
 		const { mr, scene, ship } = this;
-		ship.ensureExterior();
+		ship.build();
 		this.mask.resize( width, height );
 
 		// the private camera: the app camera's rotation, lens and depth range, placed at the origin

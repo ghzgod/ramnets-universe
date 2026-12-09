@@ -1,3 +1,4 @@
+import './marsPlace.js'; // first: it sets the Mars numbers the cockpit materials bake into their shaders
 import { Mesh, Vector3, Quaternion, Euler, Matrix4, BufferGeometry, Float32BufferAttribute } from '../engine/index.js';
 import { Texture } from '../engine/gpu/Texture.js';
 import { GPU } from '../engine/gpu/GPU.js';
@@ -71,7 +72,7 @@ export class Cockpit {
 
 	constructor( { ship, camera } ) {
 
-		ship.ensureInterior();
+		ship.build();
 		this.ship = ship;
 		this.camera = camera;
 		this.screens = createScreens();
@@ -280,7 +281,8 @@ export class Cockpit {
 		if ( this.walking ) {
 
 			this.headQuat.setFromEuler( _e.set( this.walkPitch, this.walkYaw, 0 ) );
-			this.eye.set( this.feet.x, this.feet.y + this._walk.eye, this.feet.z );
+			const w = this._walk, head = w.ceilingAt ? w.ceilingAt( this.feet.x, this.feet.z ) - this.feet.y - 0.22 : w.eye;
+			this.eye.set( this.feet.x, this.feet.y + Math.max( 0.9, Math.min( w.eye, head ) ), this.feet.z );
 			return;
 
 		}
