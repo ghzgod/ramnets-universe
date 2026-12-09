@@ -74,13 +74,16 @@ def toggle(mb, p, n, mat_lever='i_alloy', lit=False):
 
 def guarded(mb, p, n):
     r, u = basis_of(n)
-    obox(mb, P.add(p, P.mul(n, 0.003)), r, u, n, 0.014, 0.019, 0.003, 'i_alloy')  # base
-    mb.cyl(P.add(p, P.mul(n, 0.003)), P.add(p, P.mul(n, 0.02)), 0.0035, 'i_alloy', 8)
-    mb.cyl(P.add(p, P.mul(n, 0.02)), P.add(p, P.mul(n, 0.027)), 0.0045, 'i_lamp_amber', 8)
-    # the hinged guard, a flat cover raised on two posts
-    obox(mb, P.add(P.add(p, P.mul(n, 0.034)), P.mul(u, 0.002)), r, u, n, 0.013, 0.017, 0.0022, 'i_handhold')
+    cyl_at(mb, p, n, 0.0085, 0.006, 'i_alloy', 12)  # bushing
+    mb.cyl(P.add(p, P.mul(n, 0.005)), P.add(p, P.mul(n, 0.022)), 0.0033, 'i_alloy', 8, r1=0.0042)
+    # metal U guard: two posts and a crossbar, striped only on a critical few
+    mat = 'i_stripe' if RNG.random() < 0.2 else 'i_alloy'
     for sx in (-1, 1):
-        obox(mb, P.add(P.add(p, P.mul(n, 0.018)), P.mul(r, sx * 0.0125)), r, u, n, 0.0018, 0.015, 0.016, 'i_handhold')
+        q = P.add(p, P.mul(r, sx * 0.0125))
+        mb.cyl(q, P.add(q, P.mul(n, 0.03)), 0.0022, 'i_alloy', 8)
+    a = P.add(P.add(p, P.mul(r, -0.0125)), P.mul(n, 0.03))
+    b = P.add(P.add(p, P.mul(r, 0.0125)), P.mul(n, 0.03))
+    mb.cyl(a, b, 0.0028, mat, 8)
 
 
 def knob(mb, p, n, r_=0.012):
@@ -93,8 +96,8 @@ def knob(mb, p, n, r_=0.012):
 
 def button(mb, p, n, mat='i_lamp_cool'):
     r, u = basis_of(n)
-    obox(mb, P.add(p, P.mul(n, 0.003)), r, u, n, 0.0105, 0.0075, 0.003, 'i_bezel')
-    obox(mb, P.add(p, P.mul(n, 0.0065)), r, u, n, 0.0085, 0.0055, 0.0012, mat)
+    cyl_at(mb, p, n, 0.0095, 0.004, 'i_alloy', 16)  # round breaker collar
+    cyl_at(mb, p, n, 0.0072, 0.008, mat, 16, off=0.002)
 
 
 def plate(mb, c, r, u, n, w, h, mat='i_switch_plate', t=0.004):
@@ -114,12 +117,12 @@ def switch_bank(mb, c, r, u, n, cols, rows, pitch=0.032, kinds='t'):
             p = P.add(P.add(c, P.mul(r, (i - (cols - 1) / 2) * pitch)), P.mul(u, (j - (rows - 1) / 2) * pitch))
             p = P.add(p, P.mul(n, 0.004))
             k = RNG.random()
-            if kinds == 'g' and k < 0.5:
+            if kinds == 'g' and k < 0.3:
                 guarded(mb, p, n)
             elif k < 0.75:
-                toggle(mb, p, n, lit=RNG.random() < 0.4)
+                toggle(mb, p, n, lit=RNG.random() < 0.1)
             else:
-                button(mb, p, n, 'i_lamp_cool' if RNG.random() < 0.6 else 'i_lamp_amber')
+                button(mb, p, n, 'i_lamp_cool' if RNG.random() < 0.08 else 'i_rubber')
 
 
 # ------------------------------------------------------------------ helpers on the cabin planform
@@ -181,7 +184,7 @@ def build(root):
             continue
         n_in = P.mul(pl['n'], -1)
         panes = [p for p in P.PANES if p['kind'] == pl['tag'] and p['idx'] == pl['i']]
-        holes = [grow(pane_at(p, P.WALL), p['n'], 0.03)[::-1] for p in panes]
+        holes = [grow(pane_at(p, P.WALL), p['n'], 0.09)[::-1] for p in panes]
         mat = 'i_ceiling' if pl['tag'] == 'crown' else 'i_bezel'
         sh.tess(poly, holes, mat, n_in) if holes else sh.poly(poly, mat, n=n_in)
     for p in P.PANES:
@@ -373,7 +376,7 @@ def build(root):
         for k in range(3):
             z = -1.1 + k * 0.62
             cab.box((sgn * (xw - 0.15), 0.12, z + 0.26), 0.15, 0.13, 0.28, 'i_locker')
-            fx.box((sgn * (xw - 0.3), 0.05, z + 0.26), 0.004, 0.012, 0.1, 'i_lamp_amber')
+            fx.box((sgn * (xw - 0.3), 0.05, z + 0.26), 0.004, 0.012, 0.1, 'i_lamp_cool')
             cab.box((sgn * (xw - 0.3), 0.12, z + 0.26), 0.003, 0.02, 0.05, 'i_alloy')  # latch
         podx = sgn * 1.38
         cab.box((podx, -0.4, 1.75), 0.3, 0.35, 0.83, 'i_wall_panel')
@@ -387,7 +390,7 @@ def build(root):
             cab.poly([(a[0], P.FLOOR_Y, a[1]), (b[0], P.FLOOR_Y, b[1]), (b[0], 0.1, b[1]), (a[0], 0.1, a[1])], 'i_locker', away=(sgn * (plan_x(3.4) - 0.15), -0.3, 3.4))
         cab.poly([(x, 0.1, z) for x, z in poly], 'i_locker', n=UP)
         for i in range(4):
-            fx.box((sgn * (plan_x(z0 + 0.3 + i * 0.4) - 0.295), 0.0, z0 + 0.3 + i * 0.4), 0.004, 0.012, 0.07, 'i_lamp_amber')
+            fx.box((sgn * (plan_x(z0 + 0.3 + i * 0.4) - 0.295), 0.0, z0 + 0.3 + i * 0.4), 0.004, 0.012, 0.07, 'i_lamp_cool')
             cab.box((sgn * (plan_x(z0 + 0.3 + i * 0.4) - 0.305), -0.32, z0 + 0.3 + i * 0.4), 0.006, 0.18, 0.03, 'i_alloy')
         # handrails along the mid-cabin walls and standoffs
         for k in range(2):
@@ -464,18 +467,45 @@ def seat(st, ck, sx, z0, pilot=False):
     ribbon(st, (sx, 0.07, z0 + 0.0), buckle, 0.05, 0.005, 'i_webbing')
     st.box(buckle, 0.036, 0.011, 0.036, 'i_alloy')
     st.cyl(P.add(buckle, (0, 0.011, 0)), P.add(buckle, (0, 0.02, 0)), 0.024, 'i_alloy', 16)
-    st.box(P.add(buckle, (0, 0.02, 0)), 0.006, 0.005, 0.02, 'i_lamp_amber')
+    st.box(P.add(buckle, (0, 0.02, 0)), 0.006, 0.005, 0.02, 'i_alloy')
+
+
+GI_ALB = dict(i_quilt_a=0.5, i_quilt_b=0.46, i_wall_panel=0.4, i_wall_panel_b=0.3, i_ceiling=0.5, i_bezel=0.2, i_alloy=0.5, i_rubber=0.03,
+              i_seat_fabric=0.15, i_webbing=0.2, i_grate=0.12, i_floor_plate=0.07, i_stripe=0.3, i_switch_plate=0.2, i_handhold=0.42,
+              i_hatch=0.2, i_locker=0.33, i_carbon=0.03, i_leather=0.08, i_screen=0.01, i_cable=0.03)
+GI_EMIT = dict(i_lamp_cool=((0.8, 0.9, 1.0), 12.0), i_lamp_warm=((1.0, 0.82, 0.6), 90.0), i_lamp_amber=((1.0, 0.5, 0.1), 6.0))
+
+
+def _gi_mat(name, rgb, emit=None):
+    m = bpy.data.materials.new('gi_' + name)
+    m.use_nodes = True
+    b = m.node_tree.nodes['Principled BSDF']
+    b.inputs['Base Color'].default_value = (*rgb, 1)
+    b.inputs['Roughness'].default_value = 1.0
+    if emit:
+        b.inputs['Emission Color'].default_value = (*emit[0], 1)
+        b.inputs['Emission Strength'].default_value = emit[1]
+    return m
 
 
 def bake_ao(objs):
-    """Per-vertex ambient occlusion by a Cycles bake on the Metal GPU, into a colour attribute the exporter writes as COLOR_0."""
+    """Interior global illumination: a Cycles bake (Metal GPU) of direct plus bounced light from the cabin lamps and the window
+    light, per vertex, into the colour attribute the exporter writes as COLOR_0. Values are irradiance / 4 (the engine multiplies by 4)."""
     scn = bpy.context.scene
     scn.render.engine = 'CYCLES'
-    scn.world = bpy.data.worlds.new('ao')
-    scn.world.light_settings.distance = float(os.environ.get('SHIP_AO_DIST', '0.7'))
-    for o in bpy.data.objects:
-        if o.name in ('glass',) or o.name.startswith('light_'):
-            o.hide_render = True
+    w = bpy.data.worlds.new('gi')
+    w.use_nodes = True
+    bg = w.node_tree.nodes['Background']
+    bg.inputs['Color'].default_value = (0.02, 0.025, 0.04, 1)
+    bg.inputs['Strength'].default_value = 1.0
+    scn.world = w
+    # window light: the disk and sky enter through the open window panes
+    sun = bpy.data.lights.new('gi_sun', 'SUN')
+    sun.energy = float(os.environ.get('SHIP_GI_SUN', '0.6'))
+    sun.angle = 0.1
+    so = bpy.data.objects.new('gi_sun', sun)
+    bpy.context.collection.objects.link(so)
+    so.rotation_euler = (math.radians(55), 0, math.radians(35))
     cy = bpy.context.preferences.addons['cycles'].preferences
     try:
         cy.compute_device_type = 'METAL'
@@ -484,9 +514,33 @@ def bake_ao(objs):
             d.use = d.type != 'CPU'
         scn.cycles.device = 'GPU'
     except Exception as e:  # noqa
-        print('SHIP AO: GPU unavailable', e)
-    scn.cycles.samples = int(os.environ.get('SHIP_AO_SAMPLES', '48'))
-    scn.cycles.bake_type = 'AO'
+        print('SHIP GI: GPU unavailable', e)
+    scn.cycles.samples = int(os.environ.get('SHIP_GI_SAMPLES', '192'))
+    scn.cycles.max_bounces = 5
+    scn.cycles.use_denoising = False
+    bk = scn.render.bake
+    bk.use_pass_direct, bk.use_pass_indirect, bk.use_pass_color = True, True, False
+    # swap in lighting materials, remembering the originals
+    saved = {}
+    ext_mat = _gi_mat('hull', (0.35, 0.35, 0.35))
+    cache = {}
+    for o in bpy.data.objects:
+        if o.type != 'MESH':
+            continue
+        saved[o.name] = list(o.data.materials)
+        if o in objs:
+            for i, m in enumerate(saved[o.name]):
+                key = m.name
+                if key not in cache:
+                    cache[key] = _gi_mat(key, (GI_ALB.get(key, 0.3),) * 3, GI_EMIT.get(key))
+                o.data.materials[i] = cache[key]
+        elif o.name in ('glass',):
+            o.hide_render = True
+        elif o.name.startswith('light_'):
+            o.hide_render = True
+        else:
+            for i in range(len(o.data.materials)):
+                o.data.materials[i] = ext_mat
     for o in objs:
         o.data.color_attributes.new('AO', 'FLOAT_COLOR', 'POINT')
         o.data.color_attributes.active_color = o.data.color_attributes['AO']
@@ -494,4 +548,14 @@ def bake_ao(objs):
         bpy.ops.object.select_all(action='DESELECT')
         o.select_set(True)
         bpy.context.view_layer.objects.active = o
-        bpy.ops.object.bake(type='AO', target='VERTEX_COLORS')
+        bpy.ops.object.bake(type='DIFFUSE', target='VERTEX_COLORS')
+        att = o.data.color_attributes['AO']
+        k = 0.25
+        for d in att.data:
+            c = d.color
+            d.color = (min(c[0] * k, 1.0), min(c[1] * k, 1.0), min(c[2] * k, 1.0), 1.0)
+    for o in bpy.data.objects:
+        if o.type == 'MESH' and o.name in saved:
+            for i, m in enumerate(saved[o.name]):
+                o.data.materials[i] = m
+    bpy.data.objects.remove(so)

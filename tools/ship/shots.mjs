@@ -55,6 +55,7 @@ try {
 					cam.quaternion.setFromRotationMatrix( m );
 					if ( c.fov ) cam.fov = c.fov;
 					cam.near = c.near ?? cam.near;
+					if ( c.exposure ) a.post.params.exposure.value = c.exposure;
 					cam.updateProjectionMatrix();
 					cam.updateMatrixWorld( true );
 

@@ -103,13 +103,39 @@ def build(outdir, seed=3):
         c.rough[:] = rough + 0.08 * br
         return c
 
+    def pad(rgb, velcro):
+        # flat padded wall panel: slight pillow, stitched border, corner fasteners, optional velcro patch
+        c = cell(rgb, 0.7)
+        d = A.sd_round_box(x - 256, y - 256, 236, 236, 18)
+        inside = 1 - sm(-2, 3, d)
+        pil = np.clip(-d / 90.0, 0, 1)
+        fab = N(1.2, 1.2, 2)
+        c.height = 3.0 * pil * inside + 0.5 * fab - 3.0 * (1 - inside)
+        c.base = c.base * (0.94 + 0.08 * pil[..., None]) * (1 + 0.025 * fab[..., None])
+        gap = 1 - sm(0, 4, np.abs(d - 4))
+        c.base *= 1 - 0.35 * gap[..., None]
+        c.ao = 1 - 0.5 * gap
+        dl = np.abs(d + 14)
+        st = (1 - sm(0.6, 1.8, dl)) * (((x + y) // 7) % 2)
+        c.height += 1.0 * st
+        c.base *= 1 - 0.25 * st[..., None]
+        A.fasteners(c, x, y, [(48, 48), (464, 48), (48, 464), (464, 464)], 7.0)
+        if velcro:
+            vr = 1 - sm(0, 2, A.sd_round_box(x - 270, y - 250, 60, 34, 4))
+            hook = 0.5 + 0.5 * np.sin(x * 2 * np.pi / 4) * np.sin(y * 2 * np.pi / 4)
+            c.base = c.base * (1 - vr[..., None]) + np.array([0.18, 0.18, 0.19], np.float32) * (0.8 + 0.3 * hook[..., None]) * vr[..., None]
+            c.height += 1.8 * vr + 0.8 * hook * vr
+            c.rough = c.rough * (1 - vr) + 0.95 * vr
+        c.nstrength = 0.7
+        return c
+
     C = {}
-    C['quilt_a'] = quilt((0.12, 0.125, 0.14), (0.035, 0.035, 0.042))
-    C['quilt_b'] = quilt((0.20, 0.18, 0.15), (0.08, 0.07, 0.06))
-    C['wall_panel'] = panel((0.42, 0.425, 0.43), 0.55, 0.08)
-    C['wall_panel_b'] = panel((0.2, 0.21, 0.22), 0.5, 0.1)
+    C['quilt_a'] = pad((0.52, 0.525, 0.53), False)
+    C['quilt_b'] = pad((0.47, 0.465, 0.45), True)
+    C['wall_panel'] = panel((0.4, 0.405, 0.41), 0.55, 0.06)
+    C['wall_panel_b'] = panel((0.3, 0.305, 0.31), 0.5, 0.06)
     C['grate'] = grate()
-    C['seat_fabric'] = weave((0.16, 0.165, 0.18), 0.75, 0.2, 5)
+    C['seat_fabric'] = weave((0.34, 0.345, 0.36), 0.75, 0.2, 5)
     web = weave((0.22, 0.23, 0.19), 0.8, 0.3, 4)
     web.height += 1.2 * np.sin((x + 2 * y) * 2 * np.pi / 8)
     C['webbing'] = web
@@ -118,24 +144,27 @@ def build(outdir, seed=3):
     rub.height = 0.8 * N(2, 2, 2)
     C['rubber'] = rub
     # switch plate: dark anodised with engraved outlines and tick marks, no lettering
-    sp = cell((0.05, 0.052, 0.058), 0.45, 0.7)
+    sp = cell((0.1, 0.103, 0.108), 0.5, 0.5)
     mk = A.seam_lines(x, y, S, S, [40, 470], [40, 470], 2.0) * 0.0
     for gx in range(1, 9):
         mk = np.maximum(mk, (np.abs(x - gx * 56) < 1.2) * (np.abs(y - 20) < 7) * 1.0)
     for gy in (120, 240, 360):
         mk = np.maximum(mk, (np.abs(y - gy) < 1.0) * (np.abs(x - 256) < 200) * 1.0)
-    sp.base = sp.base * (1 - mk[..., None]) + np.array([0.5, 0.5, 0.5], np.float32) * mk[..., None] * 0.5
-    sp.height = -1.2 * mk + 0.5 * N(2, 2)
+    sp.base = sp.base * (1 - mk[..., None]) + np.array([0.6, 0.6, 0.6], np.float32) * mk[..., None] * 0.5
+    pl = A.seam_lines(x, y, S, S, [2, 255, S - 2], [2, 255, S - 2], 2.0)
+    sp.base *= 1 - 0.5 * pl[..., None]
+    sp.height = -1.2 * mk - 2.0 * pl + 0.5 * N(2, 2)
+    A.fasteners(sp, x, y, [(26, 26), (486, 26), (26, 486), (486, 486)], 8.0)
     C['switch_plate'] = sp
-    bz = cell((0.028, 0.03, 0.032), 0.7)
+    bz = cell((0.3, 0.305, 0.31), 0.6, 0.3)
     bz.height = 1.0 * N(1.5, 1.5, 2)
     C['bezel'] = bz
     cb = cell((0.022, 0.022, 0.024), 0.55)
     cb.height = 2.5 * np.sin(x * 2 * np.pi / 16) + 0.5 * N(2, 2)
     C['cable'] = cb
-    hh = cell((0.55, 0.2, 0.045), 0.32)
+    hh = cell((0.42, 0.42, 0.43), 0.4)
     hh.height = 0.3 * N(3, 3)
-    hh.metal[:] = 0.15
+    hh.metal[:] = 0.3
     C['handhold'] = hh
     lp = cell((0.9, 0.9, 0.88), 0.3)
     lp.emi = np.ones((S, S, 3), np.float32) * (0.85 + 0.15 * N(40, 40, 2))[..., None]
