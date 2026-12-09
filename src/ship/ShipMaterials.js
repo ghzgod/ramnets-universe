@@ -233,14 +233,15 @@ const SAMPLE = ( S ) => `
 const EXT = {
 	tile: { mode: 'tile', fill: 0.45 },
 	blanket: { mode: 'panel', fill: 0.6 },
-	carbon: { mode: 'part', cells: [ 'carbon_a', 'carbon_b' ], fill: 0.5 },
+	carbon: { mode: 'part', cells: [ 'carbon_a' ], fill: 0.5 },
 	alloy: { mode: 'part', cells: [ 'alloy' ], fill: 0.1 },
 	duct: { mode: 'part', cells: [ 'duct' ], fill: 0.05, heat: true },
-	composite: { mode: 'part', cells: [ 'composite' ], fill: 0.2 },
+	pod: { mode: 'part', cells: [ 'pod' ], fill: 0.2 },
 	gasket: { mode: 'part', cells: [ 'gasket' ], fill: 0.05 },
 	soot: { mode: 'part', cells: [ 'soot' ], fill: 0 },
-	throat: { mode: 'part', cells: [ 'throat' ], fill: 0 },
-	paint_grey: { mode: 'part', cells: [ 'paint_grey' ], fill: 0.3 },
+	heat: { mode: 'part', cells: [ 'heat' ], fill: 0 },
+	blued: { mode: 'part', cells: [ 'blued' ], fill: 0 },
+	batten: { mode: 'part', cells: [ 'batten' ], fill: 0.3 },
 	anodised: { mode: 'part', cells: [ 'anodised' ], fill: 0.45 },
 };
 export const craftExteriorNames = Object.keys( EXT );
@@ -258,7 +259,8 @@ export function craftExteriorMaterial( name, tex ) {
 	${ SAMPLE( `vec2f( ${ AT.size.toFixed( 1 ) } )` ) }
 	let N0 = normalize( in.N );
 	s.normal = crNormal( tn.xyz * 2.0 - 1.0, in.P, N0, uvm );
-	var alb = tb.rgb * tone;
+	var alb = tb.rgb * ${ name === 'duct' ? 'mix( 1.0, tone, 0.6 )' : 'tone' };
+	${ name === 'duct' ? 'let hz = sat( ( in.vs.vL.z - 6.9 ) / 0.6 ); alb *= mix( mix( vec3f( 1.0 ), vec3f( 1.45, 1.0, 0.55 ), sat( hz * 1.7 ) ), vec3f( 0.62, 0.82, 1.5 ), sat( ( hz - 0.55 ) * 2.3 ) );' : '' }
 	${ name === 'tile' ? 'let sk = mx_fractal_noise_float3( vec3f( in.vs.vL.x * 9.0, in.vs.vL.y * 9.0, in.vs.vL.z * 0.5 ), 2, 2.0, 0.5 ); alb *= ( 1.0 - 0.12 * sat( sk * 2.0 + 0.3 ) * sat( ( in.vs.vL.z + 2.0 ) / 8.0 ) ) * ( 1.0 + 0.04 * mx_fractal_noise_float3( in.vs.vL * 0.42, 3, 2.0, 0.5 ) );' : '' }
 	${ name === 'blanket' ? 'let gm = sat( smoothstep( 0.6, 1.5, abs( in.vs.vL.x ) ) * 0.6 + smoothstep( 1.0, 7.0, in.vs.vL.z ) * 0.5 ); alb *= mix( vec3f( 1.0 ), vec3f( 0.9, 0.85, 0.74 ), gm * 0.65 );' : '' }
 	s.albedo = alb;

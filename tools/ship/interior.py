@@ -799,7 +799,7 @@ def build(root):
         obox(cab, back, r_, nin, ax, 0.06, 0.004, ln / 2 + 0.002, 'i_duct')
         for sg in (-1, 1):
             obox(cab, P.add(P.add(back, P.mul(nin, 0.025)), P.mul(r_, sg * 0.056)), r_, nin, ax, 0.004, 0.025, ln / 2 + 0.002, 'i_duct')
-        for ox_, mt in ((-0.0425, 'i_cable'), (-0.0255, 'i_cable_red'), (-0.0085, 'i_rubber'), (0.0085, 'i_cable'), (0.0255, 'i_cable_blue'), (0.0425, 'i_cable')):
+        for ox_, mt in ((-0.0425, 'i_cable_grey'), (-0.0255, 'i_cable_red'), (-0.0085, 'i_cable_grey'), (0.0085, 'i_cable_grey'), (0.0255, 'i_cable_blue'), (0.0425, 'i_cable_grey')):
             q = P.add(back, P.add(P.mul(nin, 0.014), P.mul(r_, ox_)))
             rod(cab, P.add(q, P.mul(ax, -ln / 2 - 0.002)), P.add(q, P.mul(ax, ln / 2 + 0.002)), 0.0078, mt, 8)
     for zt in RIBS:
@@ -985,7 +985,7 @@ def seat(st, ck, sx, z0, pilot=False):
         st.box((sx + 0.038 * math.cos(ang), 0.158, z0 - 0.1 + 0.038 * math.sin(ang)), 0.008, 0.007, 0.008, 'i_alloy')
 
 
-GI_ALB = dict(i_duct=0.3, i_cable_red=0.12, i_cable_blue=0.1, i_quilt_a=0.32, i_quilt_b=0.3, i_wall_panel=0.2, i_wall_panel_b=0.3, i_ceiling=0.5, i_bezel=0.2, i_alloy=0.5, i_rubber=0.03,
+GI_ALB = dict(i_duct=0.3, i_cable_red=0.35, i_cable_blue=0.3, i_cable_grey=0.2, i_quilt_a=0.32, i_quilt_b=0.3, i_wall_panel=0.2, i_wall_panel_b=0.3, i_ceiling=0.5, i_bezel=0.2, i_alloy=0.5, i_rubber=0.03,
               i_seat_fabric=0.15, i_webbing=0.2, i_grate=0.12, i_floor_plate=0.07, i_stripe=0.3, i_switch_plate=0.2, i_handhold=0.42,
               i_hatch=0.2, i_locker=0.33, i_console=0.065, i_beam=0.06, i_bezel_mid=0.25, i_wall_upper=0.425, i_wall_lower=0.15, i_rail=0.2, i_rail_y=0.5, i_lever=0.78,
               i_legend=0.7, i_cap_red=0.2, i_cap_amber=0.4, i_cap_green=0.2, i_carbon=0.03, i_leather=0.08, i_screen=0.01, i_cable=0.03, i_placard=0.6, i_net=0.05)

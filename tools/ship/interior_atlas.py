@@ -6,7 +6,7 @@ CELLS = [('quilt_a', 0.5), ('quilt_b', 0.5), ('wall_panel', 0.5), ('wall_panel_b
          ('alloy', 0.5), ('rubber', 0.5), ('switch_plate', 0.25), ('bezel', 0.3), ('cable', 0.1), ('handhold', 0.2), ('lamp', 0.2),
          ('ceiling', 0.5), ('hatch', 0.5), ('locker', 0.5), ('floor_plate', 0.5), ('stripe', 0.3), ('carbon', 0.5), ('leather', 0.3), ('screen', 0.3), ('placard', 0.08), ('net', 0.2),
          ('console', 0.5), ('beam', 0.5), ('bezel_mid', 0.3), ('wall_upper', 0.5), ('wall_lower', 0.5), ('rail', 0.2), ('rail_y', 0.2), ('lever', 0.1),
-         ('legend', 0.1), ('cap_red', 0.05), ('cap_amber', 0.05), ('cap_green', 0.05), ('duct', 0.3), ('cable_red', 0.1), ('cable_blue', 0.1)]
+         ('legend', 0.1), ('cap_red', 0.05), ('cap_amber', 0.05), ('cap_green', 0.05), ('duct', 0.3), ('cable_red', 0.1), ('cable_blue', 0.1), ('cable_grey', 0.1)]
 
 
 def layout():
@@ -266,7 +266,7 @@ def build(outdir, seed=3):
         rl = cell(rgb, 0.45, mt)
         rl.height = 0.2 * N(3, 3)
         C[nm] = rl
-    for nm, rgb in (('duct', (0.3, 0.302, 0.31)), ('cable_red', (0.3, 0.07, 0.06)), ('cable_blue', (0.07, 0.11, 0.26))):
+    for nm, rgb in (('duct', (0.3, 0.302, 0.31)), ('cable_red', (0.5, 0.14, 0.12)), ('cable_blue', (0.12, 0.2, 0.42)), ('cable_grey', (0.2, 0.2, 0.205))):
         dc = cell(rgb, 0.5, 0.5 if nm == 'duct' else 0.0)
         dc.height = 0.15 * N(3, 3)
         C[nm] = dc
