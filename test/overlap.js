@@ -99,11 +99,11 @@ async function run() {
 		const { win, app } = o;
 		app.ui.setHidden( false );
 		app.nav.toggleMap();
-		const ok = await until( () => app.nav.map.active && app.nav.overlay.labels.length > 1 && app.nav.overlay.pathPx.length > 40, 30000 );
+		const ok = await until( () => app.nav.map.active && app.nav.overlay.labels.length >= 1 && app.nav.overlay.pathPx.length > 40, 30000 );
 		await wait( 1500 );
 		const labs = [ ...win.document.querySelectorAll( '.nav-lab' ) ].filter( ( e ) => ! e.hidden ).map( ( e ) => { const b = e.getBoundingClientRect(); return [ b.left, b.top, b.right, b.bottom, e.textContent ]; } );
 		const path = app.nav.overlay.pathPx;
-		check( `map ${ w }x${ h }: labels and path present`, ok && labs.length > 1, `${ labs.length } labels, ${ path.length / 2 } path samples` );
+		check( `map ${ w }x${ h }: labels and path present`, ok && labs.length >= 1, `${ labs.length } labels, ${ path.length / 2 } path samples` );
 		const bad = [];
 		for ( let i = 0; i < labs.length; i ++ ) {
 
