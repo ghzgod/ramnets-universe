@@ -116,7 +116,7 @@ export function buildCraft( data ) {
 			const key = node.name + '_' + name;
 			m.name = 'ship ' + key;
 			const transparent = name === 'glass';
-			m.castShadow = ! transparent && ! name.startsWith( 'light_' );
+			m.castShadow = ! transparent && ! name.startsWith( 'light_' ) && ! name.startsWith( 'i_' ); // the cabin is baked and lit:false, its shadows never reach the hull
 			if ( transparent ) m.layers.set( LAYERS.TRANSPARENT );
 			out.push( { key, node: node.name, name, mesh: m } );
 

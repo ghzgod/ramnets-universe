@@ -101,6 +101,79 @@ def knob(mb, p, n, r_=0.012):
     obox(mb, P.add(p, P.mul(n, 0.0225)), r, u, n, 0.0014, r_ * 0.7, 0.0008, 'i_lamp_cool')  # pointer line
 
 
+def micro_toggle(mb, p, n):
+    r, u = basis_of(n)
+    tilt = RNG.choice((-0.4, 0.0, 0.4))
+    tip = P.add(P.add(p, P.mul(n, 0.016)), P.mul(u, 0.016 * math.tan(tilt)))
+    mb.cyl(P.add(p, P.mul(n, 0.001)), tip, 0.0017, 'i_alloy', 4, caps=(False, True), r1=0.0034)
+
+
+def breaker(mb, p, n, mat):
+    cyl_at(mb, p, n, 0.0062, 0.0075, mat, 5)
+
+
+def rotary(mb, p, n):
+    r, u = basis_of(n)
+    cyl_at(mb, p, n, 0.0185, 0.0015, 'i_placard', 14)
+    cyl_at(mb, p, n, 0.0095, 0.013, 'i_rubber', 10, off=0.0015)
+    cyl_at(mb, p, n, 0.0072, 0.002, 'i_alloy', 8, off=0.0145)
+    a = RNG.random() * TAU
+    obox(mb, P.add(p, P.add(P.mul(n, 0.0155), P.add(P.mul(r, 0.004 * math.cos(a)), P.mul(u, 0.004 * math.sin(a))))), r, u, n, 0.0012, 0.0045, 0.0007, 'i_placard')
+    for k in range(5):  # scale ticks round the dial
+        t = -2.2 + k * 1.1
+        q = P.add(p, P.add(P.mul(r, 0.0165 * math.sin(t)), P.mul(u, 0.0165 * math.cos(t))))
+        obox(mb, P.add(q, P.mul(n, 0.0017)), r, u, n, 0.0008, 0.0008, 0.0006, 'i_rubber')
+
+
+def bay(mb, c, r, u, n, w, h, kind):
+    """A recessed panel bay: a raised bevelled frame round a dark inset plate, a label strip, screws, then the hardware."""
+    bar, hgt = 0.0065, 0.011
+    for (ox, oy, hx, hy) in ((0, h / 2 - bar / 2, w / 2, bar / 2), (0, -h / 2 + bar / 2, w / 2, bar / 2), (-w / 2 + bar / 2, 0, bar / 2, h / 2 - bar), (w / 2 - bar / 2, 0, bar / 2, h / 2 - bar)):
+        obox(mb, P.add(P.add(P.add(c, P.mul(r, ox)), P.mul(u, oy)), P.mul(n, hgt / 2)), r, u, n, hx, hy, hgt / 2, 'i_bezel')
+    obox(mb, P.add(c, P.mul(n, 0.0015)), r, u, n, w / 2 - bar, h / 2 - bar, 0.0015, 'i_switch_plate')
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            cyl_at(mb, P.add(P.add(c, P.mul(r, sx * (w / 2 - bar / 2))), P.mul(u, sy * (h / 2 - bar / 2))), n, 0.0024, hgt + 0.0012, 'i_alloy', 5)
+    strip = 0.011
+    obox(mb, P.add(P.add(c, P.mul(u, h / 2 - bar - strip / 2 - 0.001)), P.mul(n, 0.0034)), r, u, n, w / 2 - bar - 0.006, strip / 2 - 0.001, 0.0008, 'i_placard')
+    iw, ih = w - 2 * bar - 0.012, h - 2 * bar - strip - 0.008
+    top = h / 2 - bar - strip - 0.004
+    at = lambda x, y, z=0.0: P.add(P.add(P.add(c, P.mul(r, x)), P.mul(u, y)), P.mul(n, 0.003 + z))
+    if kind == 'toggle':
+        pc, pr = 0.0215, 0.0235
+        cols, rows = max(1, int(iw / pc)), max(1, int(ih / pr))
+        for i in range(cols):
+            x = (i - (cols - 1) / 2) * pc
+            for j in range(rows):
+                micro_toggle(mb, at(x, top - (j + 0.5) * pr - (ih - rows * pr) / 2), n)
+            obox(mb, at(x, top - ih + 0.003, 0.0), r, u, n, 0.0085, 0.0018, 0.0007, 'i_placard')
+    elif kind == 'breaker':
+        pc, pr = 0.0155, 0.0155
+        cols, rows = max(1, int(iw / pc)), max(1, int(ih / pr))
+        for i in range(cols):
+            for j in range(rows):
+                q = RNG.random()
+                breaker(mb, at((i - (cols - 1) / 2) * pc, top - (j + 0.5) * pr - (ih - rows * pr) / 2), n, 'i_placard' if q < 0.12 else ('i_stripe' if q < 0.2 else 'i_rubber'))
+    elif kind == 'rotary':
+        cols = max(1, int(iw / 0.052))
+        for i in range(cols):
+            rotary(mb, at((i - (cols - 1) / 2) * 0.052, top - ih / 2), n)
+    elif kind == 'annun':
+        pc, pr = 0.0235, 0.0175
+        cols, rows = max(1, int(iw / pc)), max(1, int(ih / pr))
+        for i in range(cols):
+            for j in range(rows):
+                q = RNG.random()
+                obox(mb, at((i - (cols - 1) / 2) * pc, top - (j + 0.5) * pr - (ih - rows * pr) / 2, 0.0008), r, u, n, 0.0095, 0.006, 0.0008, 'i_lamp_cool' if q < 0.07 else 'i_screen')
+    else:  # guarded
+        pc = 0.036
+        cols = max(1, int(iw / pc))
+        for i in range(cols):
+            x = (i - (cols - 1) / 2) * pc
+            guarded(mb, at(x, top - ih / 2 + 0.004), n)
+            obox(mb, at(x, top - ih + 0.004), r, u, n, 0.012, 0.002, 0.0007, 'i_placard')
+
+
 def button(mb, p, n, mat='i_rubber'):
     k = SC[0]
     cyl_at(mb, p, n, 0.0095 * k, 0.004 * k, 'i_alloy', 10)  # round breaker collar
@@ -182,10 +255,11 @@ def pane_at(p, depth):
 
 def build(root):
     sh = MB('int_shell', bevel=0.004, angle=40, max_edge=0.14)
-    ck = MB('int_cockpit', bevel=0.003, angle=38, max_edge=0.07)
+    ck = MB('int_cockpit', bevel=0.003, angle=38, max_edge=0.07, seg=1)
     st = MB('int_seats', bevel=0.02, angle=30, max_edge=0.14, seg=2)
-    cab = MB('int_cabin', bevel=0.005, angle=40, max_edge=0.2)
+    cab = MB('int_cabin', bevel=0.005, angle=40, max_edge=0.2, seg=1)
     fx = MB('int_fixtures', bevel=0.002, angle=45)
+    pn = MB('int_panels', bevel=0, angle=45, max_edge=0.07)
     wl = {}
 
     # ================================================================== shell
@@ -210,7 +284,11 @@ def build(root):
         for k in range(len(mid)):
             j = (k + 1) % len(mid)
             sh.poly([mid[k], mid[j], i7[j], i7[k]], 'i_rubber', toward=P.add(cen, P.mul(n, -0.03)))
-            sh.poly([i7[k], i7[j], ig[j], ig[k]], 'i_bezel', toward=P.add(cen, P.mul(n, -0.25)))
+            sh.poly([i7[k], i7[j], ig[j], ig[k]], 'i_rubber', toward=P.add(cen, P.mul(n, -0.25)))
+        ra, rb = lift(ig, n, -0.004), lift(grow(ig, n, 0.011), n, -0.004)
+        for k in range(len(ra)):  # thin metal edge round the dark reveal
+            j = (k + 1) % len(ra)
+            sh.poly([ra[k], ra[j], rb[j], rb[k]], 'i_alloy', toward=P.add(cen, P.mul(n, -0.25)))
     # ---- ledge, lower padded walls, floor grating
     for piece in P.diff_convex(P.LEDGE_POLY, P.PLAN):
         sh.poly([(x, P.LEDGE_Y, z) for x, z in piece], 'i_wall_panel', n=UP)
@@ -345,10 +423,52 @@ def build(root):
         p = (dx * t, dy * t, -t)
         n = P.norm((-0.32 * p[0] / 1.69, TILT, 1))
         return E(p), n
-    for (px, py, cols, rows, kind) in ((372, 594, 5, 4, 't'), (1010, 596, 5, 4, 'g'), (590, 706, 4, 2, 't'), (800, 706, 6, 2, 'g')):
-        c, n = on_dash(px, py)
-        r_, u_ = basis_of(n)
-        switch_bank(ck, c, r_, u_, n, cols, rows, 0.032, kind)
+    # ---- padded, stitched glareshield shroud over the dash top: puffed quilted sections, piped seams, a welted front edge
+    def shroud(x0, x1):
+        nsec = max(2, round((x1 - x0) / 0.09))
+        nu, nv = nsec * 3, 6
+        (dz0, y0), (dz1, y1) = prof[0], prof[1]
+
+        def fn(a, b):
+            x = x0 + (x1 - x0) * a
+            f = (a * nsec) % 1.0
+            puff = 0.014 * math.sin(math.pi * f) ** 0.7 * math.sin(math.pi * min(1.0, 0.04 + 0.96 * b)) ** 0.45
+            return E((x, y0 + (y1 - y0) * b + 0.003 + puff, zdash(x) + dz0 + (dz1 - dz0) * b))
+        G = grid_surf(ck, fn, nu, nv, 'i_seat_fabric', EYE)
+        for i in range(0, nu + 1, 6):
+            pipe(ck, [G[i][j] for j in range(nv + 1)], 0.0045, 'i_rubber')
+        pipe(ck, [G[i][nv] for i in range(nu + 1)], 0.0055, 'i_rubber')
+        pipe(ck, [G[i][0] for i in range(nu + 1)], 0.0045, 'i_rubber')
+    shroud(-0.95, xl)
+    shroud(xr, 0.52)
+    # ---- dense panel arrays on the dash faces: recessed bays of toggles, breakers, rotaries, annunciator tiles and guarded switches
+    def fc(x, y):
+        return E((x, y, face(x, y))), P.norm((-0.32 * x / 1.69, TILT, 1))
+    avoid = []  # (x0, y0, x1, y1) in face coordinates
+    for k in ('clocks', 'nav', 'worlds', 'flight', 'galaxy'):
+        q = LAY['quads'][k]
+        avoid.append((q['center'][0] - q['w'] / 2 - 0.01, q['center'][1] + DROP - q['h'] / 2 - 0.012, q['center'][0] + q['w'] / 2 + 0.01, q['center'][1] + DROP + q['h'] / 2 + 0.012))
+    for kb in LAY['knobs']:
+        avoid.append((kb['p'][0] - 0.03, kb['p'][1] - 0.03, kb['p'][0] + 0.03, kb['p'][1] + 0.03))
+    KINDS = ('toggle', 'toggle', 'breaker', 'breaker', 'annun', 'rotary', 'guard')
+    AREAS = ((-0.93, xl - 0.015, -0.325, -1.32), (xl + 0.012, xr - 0.012, -0.5, -1.32), (xr + 0.015, 0.5, -0.325, -1.32))
+    nb = 0
+    for (ax0, ax1, ay0, ay1) in AREAS:
+        y = ay0
+        while y > ay1 + 0.04:
+            rh = RNG.choice((0.06, 0.07, 0.08))
+            x = ax0
+            while x < ax1 - 0.05:
+                bw = min(RNG.choice((0.07, 0.09, 0.115)), ax1 - x)
+                box = (x, y - rh, x + bw, y)
+                if not any(box[0] < a_[2] and box[2] > a_[0] and box[1] < a_[3] and box[3] > a_[1] for a_ in avoid) and y - rh > ay1:
+                    c, n = fc(x + bw / 2, y - rh / 2)
+                    r_, u_ = basis_of(n)
+                    bay(pn, c, r_, u_, n, bw - 0.004, rh - 0.004, RNG.choice(KINDS))
+                    nb += 1
+                x += bw
+            y -= rh
+    print('dash bays', nb)
     # ---- overhead panel on the crown plane over the pilot
     ox, oz = SX, SZ + 0.15
     best = None
@@ -441,6 +561,39 @@ def build(root):
         c = P.lerp(a, b, 0.5)
         obox(fx, (c[0], c[1] + 0.03, c[2]), r_, n_in, ax, 0.035, 0.02, ln_len / 2, 'i_bezel')
         obox(fx, (c[0], c[1] + 0.012, c[2]), r_, n_in, ax, 0.026, 0.004, ln_len / 2 - 0.02, 'i_lamp_warm')
+    # ---- aft cabin and airlock: ceiling strip fixtures, wall strips beside the hatch, a lit ring round the hatch, a soft fill panel
+    def top_y(x, z):
+        poly, best = dome_section(z), -9.0
+        for i in range(len(poly)):
+            a, b = poly[i], poly[(i + 1) % len(poly)]
+            if a[0] != b[0] and min(a[0], b[0]) - 1e-9 <= x <= max(a[0], b[0]) + 1e-9:
+                best = max(best, a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]))
+        return best
+
+    def strip_on_ceiling(x, z0_, z1_, hw, dy, mat='i_lamp_warm', housing=True):
+        a_, b_ = (x, top_y(x, z0_) - dy, z0_), (x, top_y(x, z1_) - dy, z1_)
+        ax = P.norm(P.sub(b_, a_))
+        r_ = P.norm(P.cross(ax, (0, -1, 0)))
+        n_ = P.cross(r_, ax)
+        if n_[1] > 0:
+            n_ = P.mul(n_, -1)
+        c = P.lerp(a_, b_, 0.5)
+        ln_ = math.dist(a_, b_)
+        if housing:
+            obox(fx, P.add(c, P.mul(n_, -0.012)), r_, n_, ax, hw + 0.01, 0.02, ln_ / 2, 'i_bezel')
+        obox(fx, P.add(c, P.mul(n_, 0.0)), r_, n_, ax, hw, 0.004, ln_ / 2 - 0.02, mat)
+    for sgn in (-1, 1):
+        strip_on_ceiling(sgn * 0.5, 3.75, 5.15, 0.026, 0.03)
+        strip_on_ceiling(sgn * 1.12, 3.75, 4.5, 0.018, 0.0)
+        # tall wall strips either side of the hatch, with housings
+        fx.box((sgn * 1.0, -0.22, P.AFT_Z - 0.02), 0.022, 0.38, 0.005, 'i_lamp_warm')
+        cab.box((sgn * 1.0, -0.22, P.AFT_Z - 0.012), 0.034, 0.4, 0.004, 'i_alloy')
+    strip_on_ceiling(0.0, 3.85, 5.05, 0.16, 0.03, 'i_lamp_warm', False)  # the soft fill: a wide diffuser panel
+    for sgn in (-1, 1):  # cove strips along the ledge, throwing light up the dome
+        fx.box((sgn * (plan_x(4.5) - 0.12), P.LEDGE_Y + 0.03, 4.5), 0.03, 0.012, 1.0, 'i_lamp_warm')
+        cab.box((sgn * (plan_x(4.5) - 0.12), P.LEDGE_Y + 0.012, 4.5), 0.04, 0.012, 1.02, 'i_alloy')
+    rl_ = lambda rr, rev=False: [(H['x'] + rr * math.cos((-1 if rev else 1) * i / 32 * TAU), H['y'] + rr * math.sin((-1 if rev else 1) * i / 32 * TAU), P.AFT_Z - 0.057) for i in range(32)]
+    fx.tess(rl_(H['r'] + 0.13), [rl_(H['r'] + 0.105, True)], 'i_lamp_warm', (0, 0, -1))
     cab.box((-0.85, 0.05, P.AFT_Z - 0.012), 0.07, 0.04, 0.008, 'i_alloy')
     fx.box((-0.85, 0.05, P.AFT_Z - 0.02), 0.05, 0.026, 0.004, 'i_lamp_amber')
     # ---- cabin clutter: hoses, handrails, nets, velcro patches, placards and stickers
@@ -488,7 +641,7 @@ def build(root):
     # stickers and placards beside the cockpit door and on the aft bulkhead
     for i in range(5):
         cab.box((-0.6 + 0.14 * i, 0.3 + 0.05 * (i % 2), P.BULK_Z + 0.02), 0.04, 0.025, 0.002, 'i_placard')
-    objs = [sh.make(root), ck.make(root), st.make(root), cab.make(root), fx.make(root)]
+    objs = [sh.make(root), ck.make(root), st.make(root), cab.make(root), fx.make(root), pn.make(root)]
     bake_ao(objs)
     return objs
 
@@ -512,6 +665,13 @@ def slab(mb, fn, nu, nv, off, mats, front, back):
     for j in range(nv):
         for (i, ii) in ((0, 0), (nu, nu)):
             mb.poly([F[i][j], F[i][j + 1], B[i][j + 1], B[i][j]], mats[2], away=cen)
+    return F, B
+
+
+def pipe(mb, pts, r=0.0042, mat='i_webbing'):
+    """Piping: a thin welt along a polyline of points."""
+    for a, b in zip(pts[:-1], pts[1:]):
+        mb.cyl(a, b, r, mat, 4, caps=(False, False))
 
 
 def seat(st, ck, sx, z0, pilot=False):
@@ -525,7 +685,10 @@ def seat(st, ck, sx, z0, pilot=False):
         s = 2 * u - 1
         y = 0.095 + 0.075 * abs(s) ** 3 - 0.024 * (1 - s * s) * math.sin(math.pi * min(v * 1.05, 1.0)) + 0.045 * sm(0.78, 1.0, v) ** 2 + 0.03 * sm(0.1, 0.0, v)
         return (sx + s * 0.235, y, z0 + 0.27 - v * 0.55)
-    slab(st, pan, 10, 8, (0, -0.07, 0), FAB, (sx, 3, z0), (sx, -3, z0))
+    F, _ = slab(st, pan, 10, 8, (0, -0.07, 0), FAB, (sx, 3, z0), (sx, -3, z0))
+    lift_ = lambda q, d=0.003: (q[0], q[1] + d, q[2])
+    for pts in ([F[i][0] for i in range(11)], [F[i][8] for i in range(11)], [F[0][j] for j in range(9)], [F[10][j] for j in range(9)], [F[5][j] for j in range(9)]):
+        pipe(st, [lift_(q) for q in pts])
     # back: bolsters thicken toward the sides, a lumbar bulge, shoulder wings
     def back(u, v):
         s = 2 * u - 1
@@ -534,12 +697,16 @@ def seat(st, ck, sx, z0, pilot=False):
         bd = 0.065 + 0.04 * math.sin(math.pi * v) + 0.03 * sm(0.55, 1.0, v)
         lump = 0.022 * (1 - s * s) * math.exp(-((v - 0.25) / 0.18) ** 2)
         return (sx + s * hw, y, z0 + 0.3 + 0.035 * v - bd * abs(s) ** 2.6 - lump)
-    slab(st, back, 10, 9, (0, 0, 0.055), FAB, (sx, 0.5, z0 - 3), (sx, 0.5, z0 + 3))
+    F, _ = slab(st, back, 10, 9, (0, 0, 0.055), FAB, (sx, 0.5, z0 - 3), (sx, 0.5, z0 + 3))
+    for pts in ([F[i][0] for i in range(11)], [F[i][9] for i in range(11)], [F[0][j] for j in range(10)], [F[10][j] for j in range(10)], [F[5][j] for j in range(10)]):
+        pipe(st, [(q[0], q[1], q[2] - 0.003) for q in pts])
     # headrest with side wings
     def head(u, v):
         s = 2 * u - 1
         return (sx + s * (0.15 + 0.015 * math.sin(math.pi * v)), 0.775 + 0.2 * v, z0 + 0.335 + 0.05 * v - 0.115 * abs(s) ** 2.2 - 0.02 * (1 - s * s) * math.sin(math.pi * v))
-    slab(st, head, 8, 5, (0, 0, 0.05), FAB, (sx, 0.9, z0 - 3), (sx, 0.9, z0 + 3))
+    F, _ = slab(st, head, 8, 5, (0, 0, 0.05), FAB, (sx, 0.9, z0 - 3), (sx, 0.9, z0 + 3))
+    for pts in ([F[i][0] for i in range(9)], [F[i][5] for i in range(9)], [F[0][j] for j in range(6)], [F[8][j] for j in range(6)]):
+        pipe(st, [(q[0], q[1], q[2] - 0.003) for q in pts])
     # metal tube frame: back uprights and cross tubes, pan rails, pedestal struts, floor slides
     zb = z0 + 0.42
     for dx in (-0.255, 0.255):
@@ -561,7 +728,18 @@ def seat(st, ck, sx, z0, pilot=False):
     for a in (-1, 1):
         if pilot and a < 0:
             continue
-        st.box((sx + a * 0.33, 0.24, z0 - 0.02), 0.032, 0.022, 0.2, 'i_seat_fabric')
+        ax_, ay_, az_ = sx + a * 0.33, 0.255, z0 - 0.02
+        def arm(u, v):
+            t = TAU * u
+            c_, s_ = math.cos(t), math.sin(t)
+            k = math.sin(math.pi * (0.03 + 0.94 * v)) ** 0.3
+            return (ax_ + 0.036 * k * math.copysign(abs(c_) ** 0.65, c_), ay_ + 0.03 * k * math.copysign(abs(s_) ** 0.65, s_), az_ + 0.21 * (v - 0.5))
+        G = [[arm(i / 8, j / 6) for j in range(7)] for i in range(9)]
+        for i in range(8):
+            for j in range(6):
+                st.poly([G[i][j], G[i + 1][j], G[i + 1][j + 1], G[i][j + 1]], 'i_seat_fabric', away=(ax_, ay_, az_))
+        for i_ in (0, 4):
+            pipe(st, [G[i_][j] for j in range(7)])
         rod(st, (sx + a * 0.33, 0.215, z0 + 0.1), (sx + a * 0.27, 0.05, z0 + 0.14), 0.01, 'i_alloy', 8)
     # five-point harness: shoulder straps off the back slots, lap straps from the pan sides, a crotch strap, a rotary buckle
     bk = (sx, 0.14, z0 - 0.12)
@@ -587,10 +765,10 @@ def seat(st, ck, sx, z0, pilot=False):
         st.box((sx + 0.038 * math.cos(ang), 0.158, z0 - 0.1 + 0.038 * math.sin(ang)), 0.008, 0.007, 0.008, 'i_alloy')
 
 
-GI_ALB = dict(i_quilt_a=0.5, i_quilt_b=0.46, i_wall_panel=0.4, i_wall_panel_b=0.3, i_ceiling=0.5, i_bezel=0.2, i_alloy=0.5, i_rubber=0.03,
+GI_ALB = dict(i_quilt_a=0.5, i_quilt_b=0.46, i_wall_panel=0.26, i_wall_panel_b=0.3, i_ceiling=0.5, i_bezel=0.2, i_alloy=0.5, i_rubber=0.03,
               i_seat_fabric=0.15, i_webbing=0.2, i_grate=0.12, i_floor_plate=0.07, i_stripe=0.3, i_switch_plate=0.2, i_handhold=0.42,
               i_hatch=0.2, i_locker=0.33, i_carbon=0.03, i_leather=0.08, i_screen=0.01, i_cable=0.03, i_placard=0.6, i_net=0.05)
-GI_EMIT = dict(i_lamp_cool=((0.85, 0.9, 1.0), 5.0), i_lamp_warm=((1.0, 0.9, 0.78), 80.0), i_lamp_amber=((1.0, 0.5, 0.1), 6.0))
+GI_EMIT = dict(i_lamp_cool=((0.85, 0.9, 1.0), 5.0), i_lamp_warm=((1.0, 0.9, 0.78), 45.0), i_lamp_amber=((1.0, 0.5, 0.1), 6.0))
 
 
 def _gi_mat(name, rgb, emit=None):

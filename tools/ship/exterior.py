@@ -195,6 +195,11 @@ def build(root):
         trim.box((n['x'], y0 - t / 2, zm), n['w'] / 2 + t, t / 2, P.LIP / 2, 'carbon')
         trim.box((x0 - t / 2, n['y'], zm), t / 2, n['h'] / 2, P.LIP / 2, 'carbon')
         trim.box((x1 + t / 2, n['y'], zm), t / 2, n['h'] / 2, P.LIP / 2, 'carbon')
+        # bolted lip: a bolt row along each edge, corner gussets, a heat-seal strip round the inside of the lip
+        for (gx, gy) in ((x0 - t, y0 - t), (x1 + t, y0 - t), (x0 - t, y1 + t), (x1 + t, y1 + t)):
+            trim.box((gx, gy, Z + P.LIP / 2), 0.035, 0.035, P.LIP / 2 + 0.01, 'alloy')
+        for (sx_, sy_, hx_, hy_) in ((n['x'], y1 - 0.004, n['w'] / 2, 0.004), (n['x'], y0 + 0.004, n['w'] / 2, 0.004)):
+            trim.box((sx_, sy_, Z + 0.03), hx_, hy_, 0.03, 'gasket')
 
     # tail RCS ports: recessed soot cups with a bright ring and a nozzle cone
     for h in P.STERN_HOLES:
@@ -203,6 +208,8 @@ def build(root):
         trim.cyl((h['x'], h['y'], Z - 0.07), (h['x'], h['y'], Z - 0.02), h['r'] * 0.6, 'alloy', 12, caps=(False, False), r1=h['r'] * 0.3, inside=False)
         trim.cyl((h['x'], h['y'], Z + 0.012), (h['x'], h['y'], Z + 0.0), h['r'] + 0.025, 'alloy', 14, caps=(False, False))
         ringflat(trim, h['x'], h['y'], h['r'], h['r'] + 0.025, Z + 0.012, 14, 'alloy')
+        ringflat(trim, h['x'], h['y'], h['r'] + 0.025, h['r'] + 0.12, Z + 0.006, 14, 'soot')  # scorched halo
+        trim.cyl((h['x'], h['y'], Z + 0.006), (h['x'], h['y'], Z + 0.016), h['r'] + 0.06, 'gasket', 14, caps=(False, False))
 
     # ---- dome: facets and crown with window openings, skirts to the deck
     PANES = P.PANES
@@ -316,6 +323,8 @@ def nose_pods(mb):
             ringp = [pt((r + 0.02) * math.cos(i / 16 * TAU), (r + 0.02) * math.sin(i / 16 * TAU)) for i in range(16)]
             raised = [P.add(p, P.mul(n, 0.006)) for p in ringp]
             mb.tess(raised, [[P.add(p, P.mul(n, 0.006)) for p in hole][::-1]], 'alloy', n)
+            halo = [pt((r + 0.11) * math.cos(i / 16 * TAU), (r + 0.11) * math.sin(i / 16 * TAU)) for i in range(16)]
+            mb.tess([P.add(p, P.mul(n, 0.003)) for p in halo], [[P.add(p, P.mul(n, 0.003)) for p in ringp][::-1]], 'soot', n)  # scorched halo
 
 
 def wing(mb, sx):
