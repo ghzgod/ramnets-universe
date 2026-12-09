@@ -550,7 +550,7 @@ async function run() {
 		document.body.appendChild( frame );
 		const got = await until( () => frame.contentWindow && frame.contentWindow.__probe, 30000 );
 		const pr = got ? frame.contentWindow.__probe : null;
-		check( 'nogpu: the fallback lists every repo and creates no GPUDevice', pr && pr.links === app.home.repos.length && pr.devices === 0 && pr.adapters === 0 && pr.canvases === 0, pr ? `${ pr.links } links, ${ pr.devices } devices, ${ pr.adapters } adapter requests, ${ pr.canvases } canvases` : 'no result' );
+		check( 'nogpu: the fallback lists every repo and creates no GPUDevice', pr && pr.missing === 0 && pr.links >= pr.snap && pr.devices === 0 && pr.adapters === 0 && pr.canvases === 0, pr ? `${ pr.links } links (${ pr.snap } in the snapshot, ${ pr.missing } missing), ${ pr.devices } devices, ${ pr.adapters } adapter requests, ${ pr.canvases } canvases` : 'no result' );
 		frame.remove();
 
 		// the whole run
@@ -571,6 +571,9 @@ if ( params.get( 'probe' ) === 'nogpu' ) {
 	// location.search carries nogpu=1 for main.js
 	await import( '../src/main.js' );
 	await until( () => document.querySelectorAll( '.ru-fall a.it' ).length > 0, 15000 );
-	window.__probe = { links: document.querySelectorAll( '.ru-fall a.it' ).length, devices: window.__gpu.devices, adapters: window.__gpu.adapters, canvases: document.querySelectorAll( 'canvas' ).length };
+	// the live GitHub list can add repos past the snapshot, so every snapshot repo must be listed, not an exact count
+	const names = new Set( [ ...document.querySelectorAll( '.ru-fall a.it b' ) ].map( ( b ) => b.textContent ) );
+	const snap = await ( await fetch( './data/home.json' ) ).json();
+	window.__probe = { links: names.size, snap: snap.repos.length, missing: snap.repos.filter( ( r ) => ! names.has( r.name ) ).length, devices: window.__gpu.devices, adapters: window.__gpu.adapters, canvases: document.querySelectorAll( 'canvas' ).length };
 
 } else run();
