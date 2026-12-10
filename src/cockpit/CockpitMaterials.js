@@ -308,11 +308,10 @@ fn cpStitch( mu: f32, mv: f32, cell: f32 ) -> f32 {
 `,
 } );
 
-// ---- the stencil on Mars' side: "MARS", sprayed white through a hand-cut stencil -----------------------------------------
-// One canvas, drawn once: stencil letters with bridges, a soft overspray halo and speckle round the edges, uneven paint
-// density, scratches and wear. It covers the outer side face of the two outer slabs ( 0.16 m deep, a 0.8 m band of the
-// height ), 1 mm = 1.2 px, and reads upward on both sides. Sampled inside marsMaterial: no extra mesh or draw call.
-export const STENCIL = { w: 192, h: 960, top: 1.45, height: 0.8 };
+// ---- Mars' markings: one small atlas canvas, drawn once ------------------------------------------------------------------
+// The chest panel carries his name, "MARS", in grey stencil paint 5 cm tall ( 3000 px per metre, crisp edges, a little wear ).
+// The back carries an engraved unit plate, "SR-2". Both live in one texture sampled inside marsMaterial: no extra mesh or draw call.
+export const DECAL = { w: 640, h: 352, ppm: 3000, chest: [ 0, 0, 600, 210 ], plate: [ 0, 240, 252, 108 ] };
 
 function rng( seed ) {
 
@@ -329,22 +328,19 @@ function rng( seed ) {
 
 }
 
-// draws the four letters in reading space ( x along the text, y up ): origin at each letter's lower left. Every letter is
-// cut in pieces ( bridges ) the way a stencil plate must be, so no counter or island needs to float free.
+// the four letters, origin at each letter's lower left, y up. Each is cut in pieces ( bridges ) the way a stencil plate
+// must be, so no counter or island floats free. Squared forms with one diagonal each, so they read as a product mark.
 function stencilLetters( c, H, W, T, g ) {
 
-	c.lineCap = 'butt';
-	c.lineJoin = 'bevel';
 	const step = W + T * 0.9;
 	const poly = ( pts ) => { c.beginPath(); pts.forEach( ( [ x, y ], i ) => ( i ? c.lineTo( x, y ) : c.moveTo( x, y ) ) ); c.closePath(); c.fill(); };
+	const mid = H * 0.5;
 
-	// M: two stems each cut once, the vee in two halves that stop short of each other
-	c.save();
-	c.fillRect( 0, 0, T, H * 0.5 - g / 2 ); c.fillRect( 0, H * 0.5 + g / 2, T, H * 0.5 - g / 2 );
-	c.fillRect( W - T, 0, T, H * 0.5 - g / 2 ); c.fillRect( W - T, H * 0.5 + g / 2, T, H * 0.5 - g / 2 );
+	// M: two stems, each cut once, a vee in two halves that stop short of each other
+	c.fillRect( 0, 0, T, mid - g / 2 ); c.fillRect( 0, mid + g / 2, T, mid - g / 2 );
+	c.fillRect( W - T, 0, T, mid - g / 2 ); c.fillRect( W - T, mid + g / 2, T, mid - g / 2 );
 	poly( [ [ T + g, H ], [ T + g + T * 0.95, H ], [ W / 2 - g * 0.5, H * 0.44 ], [ W / 2 - g * 0.5, H * 0.44 - T * 0.9 ] ] );
 	poly( [ [ W - T - g, H ], [ W - T - g - T * 0.95, H ], [ W / 2 + g * 0.5, H * 0.44 ], [ W / 2 + g * 0.5, H * 0.44 - T * 0.9 ] ] );
-	c.restore();
 
 	// A: two legs apart at the apex, a crossbar clear of both
 	c.save();
@@ -354,155 +350,120 @@ function stencilLetters( c, H, W, T, g ) {
 	c.fillRect( W * 0.3, H * 0.27, W * 0.4, T * 0.75 );
 	c.restore();
 
-	// R: stem cut mid-height, bowl standing off the stem, a leg standing off the bowl
+	// R: stem cut mid-height, a squared bowl standing off the stem, a leg standing off the bowl
 	c.save();
 	c.translate( 2 * step, 0 );
-	c.fillRect( 0, 0, T, H * 0.5 - g / 2 ); c.fillRect( 0, H * 0.5 + g / 2, T, H * 0.5 - g / 2 );
-	c.beginPath();
-	const rb = ( H * 0.54 - 2 * T * 0.78 ) / 2 + T * 0.78 / 2; // bowl radius to the stroke centre
-	c.lineWidth = T * 0.78;
-	c.strokeStyle = '#fff';
-	c.moveTo( T + g, H - T * 0.39 ); c.lineTo( W - rb - T * 0.39, H - T * 0.39 );
-	c.arc( W - rb - T * 0.39, H - T * 0.39 - rb, rb, - Math.PI / 2, Math.PI / 2, false );
-	c.lineTo( T + g, H - T * 0.39 - 2 * rb );
-	c.stroke();
-	poly( [ [ W * 0.38, H * 0.4 - g * 1.5 ], [ W * 0.38 + T * 1.1, H * 0.4 - g * 1.5 ], [ W, 0 ], [ W - T * 1.15, 0 ] ] );
+	c.fillRect( 0, 0, T, mid - g / 2 ); c.fillRect( 0, mid + g / 2, T, mid - g / 2 );
+	const bt = T * 0.8;
+	c.fillRect( T + g, H - bt, W - T - g - bt * 0.6, bt );
+	c.fillRect( T + g, mid - bt / 2 + H * 0.06, W - T - g - bt * 0.6, bt );
+	poly( [ [ W - bt * 1.1, H - bt ], [ W, H - bt * 1.6 ], [ W, mid + H * 0.06 + bt * 0.2 ], [ W - bt * 1.1, mid + H * 0.06 + bt / 2 ] ] );
+	poly( [ [ W * 0.38, mid - g * 1.5 ], [ W * 0.38 + T * 1.1, mid - g * 1.5 ], [ W, 0 ], [ W - T * 1.15, 0 ] ] );
 	c.restore();
 
 	// S: three bars and two stems, every corner open
 	c.save();
 	c.translate( 3 * step, 0 );
 	c.fillRect( g, H - T, W - g, T );
-	c.fillRect( g, H * 0.5 - T / 2, W - 2 * g, T );
+	c.fillRect( g, mid - T / 2, W - 2 * g, T );
 	c.fillRect( 0, 0, W - g, T );
-	c.fillRect( 0, H * 0.5 + T / 2 + g, T, H * 0.5 - 1.5 * T - 2 * g );
-	c.fillRect( W - T, T + g, T, H * 0.5 - 1.5 * T - 2 * g );
+	c.fillRect( 0, mid + T / 2 + g, T, mid - 1.5 * T - 2 * g );
+	c.fillRect( W - T, T + g, T, mid - 1.5 * T - 2 * g );
 	c.restore();
 
 }
 
-function drawStencil( canvas ) {
+// "SR-2" in squared strokes, y down, h tall: engraved lettering for the unit plate
+function plateGlyphs( c, x0, y0, h, w, gap ) {
 
-	const { w, h } = STENCIL;
-	const R = rng( 1977 );
-	const mk = () => { const k = document.createElement( 'canvas' ); k.width = w; k.height = h; return k; };
+	const paths = [
+		[ [ w, 0 ], [ 0, 0 ], [ 0, h / 2 ], [ w, h / 2 ], [ w, h ], [ 0, h ] ], // S
+		[ [ 0, h ], [ 0, 0 ], [ w, 0 ], [ w, h / 2 ], [ 0, h / 2 ], [ w, h ] ], // R
+		[ [ w * 0.15, h / 2 ], [ w * 0.85, h / 2 ] ], // hyphen
+		[ [ 0, 0 ], [ w, 0 ], [ w, h / 2 ], [ 0, h / 2 ], [ 0, h ], [ w, h ] ], // 2
+	];
+	paths.forEach( ( pts, i ) => {
 
-	// the clean cut letters, rotated to read upward along the canvas
-	const plate = mk();
-	{
+		c.beginPath();
+		pts.forEach( ( [ x, y ], k ) => ( k ? c.lineTo( x0 + i * ( w + gap ) + x, y0 + y ) : c.moveTo( x0 + i * ( w + gap ) + x, y0 + y ) ) );
+		c.stroke();
 
-		const c = plate.getContext( '2d' );
-		const H = 140, W = 118, T = 22, gap = 7;
-		const total = 4 * W + 3 * T * 0.9;
-		// reading space ( x along the text, y up ) onto the canvas: text runs up the canvas, letter tops point left
-		c.setTransform( 0, - 1, - 1, 0, w / 2 + H / 2, h / 2 + total / 2 );
-		c.fillStyle = c.strokeStyle = '#fff';
-		stencilLetters( c, H, W, T, gap );
-
-	}
-
-	const out = canvas.getContext( '2d' );
-	out.clearRect( 0, 0, w, h );
-
-	// overspray: a soft halo, then a fine mist of dots only where the halo reaches
-	const halo = mk();
-	{
-
-		const c = halo.getContext( '2d' );
-		c.filter = 'blur( 9px )';
-		c.drawImage( plate, 0, 0 );
-		c.filter = 'none';
-
-	}
-
-	const mist = mk();
-	{
-
-		const c = mist.getContext( '2d' );
-		for ( let i = 0; i < 5200; i ++ ) {
-
-			c.globalAlpha = 0.2 + R() * 0.6;
-			c.fillStyle = '#fff';
-			const r = 0.5 + R() * 1.3;
-			c.beginPath(); c.arc( R() * w, R() * h, r, 0, Math.PI * 2 ); c.fill();
-
-		}
-
-		c.globalCompositeOperation = 'destination-in';
-		c.filter = 'blur( 14px )';
-		c.drawImage( plate, 0, 0 );
-		c.filter = 'none';
-
-	}
-
-	out.globalAlpha = 0.26;
-	out.drawImage( halo, 0, 0 );
-	out.globalAlpha = 0.55;
-	out.drawImage( mist, 0, 0 );
-
-	// the paint itself, slightly soft at the edge and a little thin overall
-	const core = mk();
-	{
-
-		const c = core.getContext( '2d' );
-		c.filter = 'blur( 1.1px )';
-		c.drawImage( plate, 0, 0 );
-		c.filter = 'none';
-		c.globalCompositeOperation = 'destination-out';
-		// uneven density: soft blotches of thin paint
-		for ( let i = 0; i < 60; i ++ ) {
-
-			const x = R() * w, y = R() * h, r = 14 + R() * 38;
-			const g = c.createRadialGradient( x, y, 0, x, y, r );
-			g.addColorStop( 0, `rgba( 0, 0, 0, ${ 0.1 + R() * 0.3 } )` );
-			g.addColorStop( 1, 'rgba( 0, 0, 0, 0 )' );
-			c.fillStyle = g;
-			c.fillRect( x - r, y - r, 2 * r, 2 * r );
-
-		}
-
-		// fine pinholes
-		for ( let i = 0; i < 1800; i ++ ) {
-
-			c.globalAlpha = 0.5 + R() * 0.5;
-			c.beginPath(); c.arc( R() * w, R() * h, 0.4 + R() * 1.2, 0, Math.PI * 2 ); c.fill();
-
-		}
-
-		// wear: short scratches through the paint, mostly along the height
-		c.globalAlpha = 1;
-		c.lineCap = 'round';
-		for ( let i = 0; i < 14; i ++ ) {
-
-			const x = R() * w, y = R() * h, a = ( R() - 0.5 ) * 0.7 + Math.PI / 2, l = 12 + R() * 60;
-			c.strokeStyle = `rgba( 0, 0, 0, ${ 0.5 + R() * 0.5 } )`;
-			c.lineWidth = 0.5 + R() * 1.4;
-			c.beginPath(); c.moveTo( x, y ); c.lineTo( x + Math.cos( a ) * l, y + Math.sin( a ) * l ); c.stroke();
-
-		}
-
-	}
-
-	out.globalAlpha = 0.93;
-	out.drawImage( core, 0, 0 );
-	out.globalAlpha = 1;
+	} );
 
 }
 
-// the stencil texture, drawn on first use and uploaded when a GPU device exists ( the cockpit calls uploadStencil )
-function makeStencil() {
+function drawDecals( canvas ) {
+
+	const { w, h, chest, plate } = DECAL;
+	const R = rng( 2203 );
+	const c = canvas.getContext( '2d' );
+	c.clearRect( 0, 0, w, h );
+
+	// chest: the name, 150 px ( 5 cm ) tall, crisp edge ( a quarter pixel of softening only ), centred in its panel
+	const cv = document.createElement( 'canvas' );
+	cv.width = chest[ 2 ]; cv.height = chest[ 3 ];
+	{
+
+		const k = cv.getContext( '2d' );
+		const H = 150, W = 104, T = 19, gap = 6;
+		const total = 4 * W + 3 * T * 0.9;
+		k.fillStyle = k.strokeStyle = '#fff';
+		k.setTransform( 1, 0, 0, - 1, ( chest[ 2 ] - total ) / 2, ( chest[ 3 ] + H ) / 2 );
+		stencilLetters( k, H, W, T, gap );
+		k.setTransform( 1, 0, 0, 1, 0, 0 );
+		// very light wear: a few pinholes and hairline scratches where a hand or a sleeve would touch
+		k.globalCompositeOperation = 'destination-out';
+		for ( let i = 0; i < 46; i ++ ) {
+
+			k.globalAlpha = 0.5 + R() * 0.5;
+			k.beginPath(); k.arc( R() * chest[ 2 ], 30 + R() * 150, 0.5 + R() * 1.0, 0, Math.PI * 2 ); k.fill();
+
+		}
+
+		k.globalAlpha = 0.7;
+		k.lineWidth = 0.9;
+		k.strokeStyle = '#000';
+		for ( let i = 0; i < 5; i ++ ) {
+
+			const x = 60 + R() * 480, y = 40 + R() * 130, a = ( R() - 0.5 ) * 1.2, l = 18 + R() * 40;
+			k.beginPath(); k.moveTo( x, y ); k.lineTo( x + Math.cos( a ) * l, y + Math.sin( a ) * l ); k.stroke();
+
+		}
+
+	}
+
+	c.filter = 'blur( 0.35px )';
+	c.drawImage( cv, chest[ 0 ], chest[ 1 ] );
+	c.filter = 'none';
+
+	// plate: a groove round the edge and the engraved name, alpha = depth of cut
+	c.strokeStyle = '#fff';
+	c.lineJoin = 'miter';
+	c.lineCap = 'butt';
+	c.lineWidth = 3;
+	const [ px, py, pw, ph ] = plate;
+	c.beginPath();
+	c.roundRect( px + 9, py + 9, pw - 18, ph - 18, 8 );
+	c.stroke();
+	c.lineWidth = 6;
+	plateGlyphs( c, px + 41, py + 27, 54, 32, 14 );
+
+}
+
+// the atlas texture, drawn on first use and uploaded when a GPU device exists ( the cockpit calls uploadDecals )
+function makeDecals() {
 
 	const canvas = document.createElement( 'canvas' );
-	canvas.width = STENCIL.w;
-	canvas.height = STENCIL.h;
-	drawStencil( canvas );
-	const texture = new Texture( { label: 'mars stencil', width: STENCIL.w, height: STENCIL.h, format: 'rgba8unorm', usage: [ 'sample', 'copyDst', 'render' ], mips: true, sampler: 'anisoClamp' } );
+	canvas.width = DECAL.w;
+	canvas.height = DECAL.h;
+	drawDecals( canvas );
+	const texture = new Texture( { label: 'mars decals', width: DECAL.w, height: DECAL.h, format: 'rgba8unorm', usage: [ 'sample', 'copyDst', 'render' ], mips: true, sampler: 'anisoClamp' } );
 	let done = false;
 	const upload = () => {
 
 		if ( done ) return;
 		done = true;
-		GPU.queue.copyExternalImageToTexture( { source: canvas }, { texture: texture.getGPU() }, [ STENCIL.w, STENCIL.h ] );
+		GPU.queue.copyExternalImageToTexture( { source: canvas }, { texture: texture.getGPU() }, [ DECAL.w, DECAL.h ] );
 		generateMipmaps( texture );
 
 	};
@@ -511,77 +472,130 @@ function makeStencil() {
 
 }
 
-// Brushed aluminium slabs ( Mars ): metallic, roughness ~0.35 with vertical streak variation, horizontal panel
-// joints, louvred grilles on the two outer slabs, anodised dark side and back faces. Laid out in the robot's own
-// frame ( lx across, ly up from the floor ).
+// Mars: an off-white matte ceramic shell ( albedo 0.78, roughness 0.45 ) with fine panel seams cut into the shading, a mid-grey
+// rubber bumper at hip height, a graphite skirt, dark neck and joints, and a head with a recessed visor opening. Laid out in his
+// own frame ( lx across, ly up from the floor, lz the way he faces ). Vertex colour r: 0 body shell, 1 head, 2 arm, 3 dark graphite.
 export function marsMaterial() {
 
-	const stencil = makeStencil();
-	const m = lit( 'mars aluminium', {
-		roughness: 0.35, metalness: 1, modules: [ cabinModule, marsModule ],
-		textures: { cpStencilTex: stencil.texture },
+	const decals = makeDecals();
+	const m = lit( 'mars ceramic', {
+		roughness: 0.45, metalness: 0, modules: [ cabinModule, marsModule ],
+		textures: { cpDecalTex: decals.texture },
 		surface: PRE + /* wgsl */`
 	let q = p - MARS_O;
 	let lx = dot( q, MARS_R );
-	let ly = p.y - MARS_O.y;
-	let vt = 1.0 - ly / MARS_H;
-	let ff = smoothstep( 0.8, 0.95, dot( ln, MARS_N ) );
-	let top = smoothstep( 0.8, 0.95, ln.y );
-	let aluMask = max( ff, top );
-	let sl = clamp( floor( ( lx + 2.0 * MARS_P ) / MARS_P ), 0.0, 3.0 );
-	let su = ( lx + 2.0 * MARS_P - sl * MARS_P ) / MARS_SLAB;
-	let outer = step( sl, 0.5 ) + step( 2.5, sl );
+	let ly = q.y;
+	let lz = dot( q, MARS_N );
+	let variant = in.color.r;
+	let isHead = step( 0.5, variant ) * step( variant, 1.5 );
+	let isArm = step( 1.5, variant ) * step( variant, 2.5 );
+	let isDark = step( 2.5, variant );
+	let isBody = 1.0 - step( 0.5, variant );
+	let facing = dot( ln, MARS_N );
+	let rightN = dot( ln, MARS_R );
+	let fine = mx_noise_float3( p * 900.0 );
+	let mottle = mx_fractal_noise_float3( p * 9.0, 3, 2.0, 0.5 );
 
-	let streak = mx_noise_float3( vec3f( lx * 1100.0, ly * 2.0, sl * 11.0 ) );
-	let fine = mx_noise_float3( vec3f( lx * 1300.0, ly * 6.0, 3.0 ) );
-	let blotch = mx_fractal_noise_float3( vec3f( lx * 5.0, ly * 1.2, sl * 3.0 ), 3, 2.0, 0.5 );
-	let grime = mx_fractal_noise_float3( vec3f( lx * 14.0, ly * 0.8, 9.0 + sl ), 3, 2.0, 0.5 );
+	// the shell: matte ceramic
+	var alb = vec3f( 0.78, 0.78, 0.775 ) * ( 0.985 + 0.012 * fine + 0.02 * mottle );
+	var rough = 0.45 + 0.03 * fine + 0.03 * mottle;
 
-	let joint = marsJoint( vt, su, sl );
-	// louvred grille on the outer slabs
-	let inGrille = outer * step( 0.235, vt ) * ( 1.0 - step( 0.52, vt ) ) * step( 0.1, su ) * ( 1.0 - step( 0.9, su ) );
-	let gy = fract( ly / 0.0125 );
-	let slot = ( smoothstep( 0.28, 0.4, gy ) * ( 1.0 - smoothstep( 0.6, 0.72, gy ) ) ) * inGrille;
-	let louverTilt = ( smoothstep( 0.0, 0.28, gy ) - smoothstep( 0.72, 1.0, gy ) ) * inGrille;
+	// panel seams: hairline grooves, darker and tilting the normal either side of the cut
+	var seam = 0.0;
+	var tiltY = 0.0;
+	var tiltX = 0.0;
+	var ys = array<f32, 5>( 0.18, 0.46, 0.66, 0.86, 1.07 );
+	for ( var i = 0; i < 5; i = i + 1 ) {
+		let d = ly - ys[ i ];
+		let g = marsGroove( d, 0.0018 ) * isBody * step( 0.178, ys[ i ] );
+		seam = max( seam, g );
+		tiltY += sign( d ) * g * 0.45;
+	}
+	let sideSeam = marsGroove( abs( lx ) - 0.13, 0.0018 ) * isBody * step( 0.19, ly ) * step( ly, 0.715 ) * smoothstep( 0.5, 0.8, abs( facing ) );
+	seam = max( seam, sideSeam );
+	tiltX += sign( abs( lx ) - 0.13 ) * sign( lx ) * sideSeam * 0.4;
+	let chestD = marsRR( lx, ly - 0.95, 0.115, 0.093, 0.02 );
+	let chestSeam = marsGroove( chestD, 0.0018 ) * isBody * smoothstep( 0.7, 0.9, facing );
+	seam = max( seam, chestSeam );
+	let hs = marsGroove( abs( lx ) - 0.168, 0.0018 ) * isHead * step( ly, 1.38 ) * smoothstep( 0.4, 0.7, abs( rightN ) + abs( facing ) );
+	seam = max( seam, hs );
+	alb *= 1.0 - 0.42 * seam;
 
-	var alb = vec3f( 0.88, 0.9, 0.92 ) * ( 0.95 + 0.022 * streak + 0.012 * fine ) * ( 0.92 + 0.12 * blotch ) * ( 1.0 - 0.18 * sat( grime + 0.2 ) );
-	alb = mix( vec3f( 0.025, 0.026, 0.03 ), alb, aluMask );
-	alb *= 1.0 - 0.9 * joint * ff;
-	alb = mix( alb, vec3f( 0.004, 0.0045, 0.006 ), slot );
-	var rough = clamp( 0.33 + 0.05 * streak + 0.03 * fine + 0.12 * ( 0.5 + 0.5 * blotch ), 0.2, 0.7 );
-	rough = mix( 0.55, rough, aluMask );
-	rough = mix( rough, 0.8, max( joint * ff, slot ) );
-	var metal = mix( 0.6, 1.0, aluMask ) * ( 1.0 - 0.7 * max( joint * ff, slot ) );
+	// the skirt below 0.18 m: dark graphite, a little glossier
+	let skirt = isBody * ( 1.0 - smoothstep( 0.1778, 0.1822, ly ) );
+	alb = mix( alb, vec3f( 0.032, 0.033, 0.036 ) * ( 0.9 + 0.2 * fine ), skirt );
+	rough = mix( rough, 0.55, skirt );
+	// the bumper: a mid-grey rubber band 6 cm tall at 0.75 m
+	let bumper = isBody * smoothstep( 0.7185, 0.7215, ly ) * ( 1.0 - smoothstep( 0.7785, 0.7815, ly ) );
+	alb = mix( alb, vec3f( 0.3, 0.302, 0.306 ) * ( 0.9 + 0.2 * fine ), bumper );
+	rough = mix( rough, 0.88, bumper );
+	// neck, plinth and joint caps
+	alb = mix( alb, vec3f( 0.024, 0.025, 0.028 ) * ( 0.9 + 0.2 * fine ), isDark );
+	rough = mix( rough, 0.6, isDark );
 
-	// the stencilled name: white paint on the outer side face of the two outer slabs ( the first and the last )
-	let side = dot( ln, MARS_R );
-	let sideOut = smoothstep( 0.8, 0.95, abs( side ) ) * step( 1.4 * MARS_P, abs( lx ) );
-	let sdn = dot( q, MARS_N );
-	let sUv = vec2f( 0.5 - sign( side ) * sdn / MARS_D, ( ${ f( STENCIL.top ) } - ly ) / ${ f( STENCIL.height ) } );
-	let sPaint = textureSample( cpStencilTex, smpAnisoClamp, clamp( sUv, vec2f( 0.0 ), vec2f( 1.0 ) ) ).a;
-	let sReg = sideOut * step( 0.0, sUv.y ) * ( 1.0 - step( 1.0, sUv.y ) );
-	let paint = sPaint * sReg * ( 0.9 + 0.1 * grime );
-	alb = mix( alb, vec3f( 0.86, 0.87, 0.85 ) * ( 0.94 + 0.06 * fine ), paint );
-	rough = mix( rough, 0.78, paint );
-	metal = mix( metal, 0.0, paint );
+	// the head: a dark lip round the visor opening, tilting the normal toward the glass like a recessed bezel
+	let vd = marsRR( lx, ly - VISOR_Y, VISOR_W / 2, VISOR_H / 2, 0.012 );
+	let onFace = isHead * smoothstep( 0.9, 0.97, facing );
+	let lip = onFace * ( 1.0 - smoothstep( 0.0058, 0.0068, vd ) );
+	alb = mix( alb, vec3f( 0.018, 0.019, 0.022 ), lip );
+	rough = mix( rough, 0.3, lip );
+	let toGlass = normalize( vec2f( - lx, - ( ly - VISOR_Y ) ) + vec2f( 1e-5 ) );
+	tiltX += toGlass.x * lip * 0.5;
+	tiltY += toGlass.y * lip * 0.5;
+	// a faint hazing of the face plate next to the lip, where a hand would rest
+	alb *= 1.0 - 0.1 * onFace * ( 1.0 - smoothstep( 0.0068, 0.05, vd ) ) * ( 1.0 - lip );
 
-	// brushing: the grooves run vertically, so the normal wobbles across; joints and louvres tilt it up and down
-	var nl = ln + MARS_R * ( streak * 0.012 + fine * 0.01 ) * aluMask;
-	nl += vec3f( 0.0, 1.0, 0.0 ) * ( louverTilt * 0.5 - joint * ff * 0.2 );
+	// the chest: his name in mid-grey paint, 5 cm letters, on the front panel
+	let cu = ( lx + 0.10 ) / 0.20;
+	let cvv = ( 0.995 - ly ) / 0.07;
+	let inChest = step( 0.0, cu ) * ( 1.0 - step( 1.0, cu ) ) * step( 0.0, cvv ) * ( 1.0 - step( 1.0, cvv ) ) * smoothstep( 0.8, 0.95, facing ) * isBody;
+	let cuv = vec2f( clamp( cu, 0.0, 1.0 ) * ${ f( DECAL.chest[ 2 ] / DECAL.w ) }, clamp( cvv, 0.0, 1.0 ) * ${ f( DECAL.chest[ 3 ] / DECAL.h ) } );
+	let paint = textureSample( cpDecalTex, smpAnisoClamp, cuv ).a * inChest;
+	alb = mix( alb, vec3f( 0.27, 0.275, 0.285 ) * ( 0.95 + 0.06 * fine ), paint );
+	rough = mix( rough, 0.62, paint );
+
+	// the back: a brushed unit plate, "SR-2" engraved in it
+	let pu = ( 0.042 - lx ) / 0.084;
+	let pv = ( 0.998 - ly ) / 0.036;
+	let inPlate = step( 0.0, pu ) * ( 1.0 - step( 1.0, pu ) ) * step( 0.0, pv ) * ( 1.0 - step( 1.0, pv ) ) * smoothstep( 0.8, 0.95, - facing ) * isBody;
+	let pbase = vec2f( ${ f( DECAL.plate[ 0 ] / DECAL.w ) }, ${ f( DECAL.plate[ 1 ] / DECAL.h ) } );
+	let pspan = vec2f( ${ f( DECAL.plate[ 2 ] / DECAL.w ) }, ${ f( DECAL.plate[ 3 ] / DECAL.h ) } );
+	let puv = pbase + vec2f( clamp( pu, 0.0, 1.0 ), clamp( pv, 0.0, 1.0 ) ) * pspan;
+	let e0 = textureSample( cpDecalTex, smpAnisoClamp, puv ).a;
+	let ex = textureSample( cpDecalTex, smpAnisoClamp, puv + vec2f( 1.5 / ${ f( DECAL.w ) }, 0.0 ) ).a;
+	let ey = textureSample( cpDecalTex, smpAnisoClamp, puv + vec2f( 0.0, 1.5 / ${ f( DECAL.h ) } ) ).a;
+	let brush = 0.96 + 0.05 * mx_noise_float3( vec3f( lx * 1600.0, ly * 40.0, 2.0 ) );
+	alb = mix( alb, vec3f( 0.46, 0.465, 0.47 ) * brush, inPlate );
+	rough = mix( rough, 0.38, inPlate );
+	alb *= 1.0 - 0.7 * e0 * inPlate;
+	tiltX += ( e0 - ex ) * 0.9 * inPlate * - 1.0;
+	tiltY += ( e0 - ey ) * 0.9 * inPlate;
+
+	// shading cues: contact darkening where the skirt meets the floor, and the ceramic seen edge-on
+	alb *= mix( 0.72, 1.0, smoothstep( 0.0, 0.07, ly ) );
+
+	// an arm is darker where it faces the body it lies against
+	let radial = normalize( vec2f( lx, lz ) + vec2f( 1e-5 ) );
+	let inward = - dot( vec2f( rightN, facing ), radial );
+	alb *= 1.0 - 0.5 * isArm * smoothstep( 0.05, 0.65, inward );
+
+	var nl = ln + MARS_R * tiltX + vec3f( 0.0, 1.0, 0.0 ) * tiltY;
 	nl = normalize( nl );
 	let nw = rot * nl;
 	s.normal = nw;
 	s.albedo = alb;
-	s.roughness = rough;
-	s.metalness = metal;
-	// the cabin has no radiosity: give the metal a mirror image of the window so it reads as polished alloy
-	let Rs = normalize( transpose( rot ) * reflect( -in.V, nw ) );
-	s.emissive = alb * metal * cpWindowEnv( Rs, Ls ) * 0.9 * ( 1.0 - slot ) + alb * ( 0.6 + 0.04 * streak ) * ( 1.2 - 0.5 * vt ) * ( 1.0 - slot );
-` + post( 0.0, 0.0, 0.0, 'metal', 0.0, 0.6 ),
+	s.roughness = clamp( rough, 0.2, 1.0 );
+	s.metalness = 0.0;
+	s.emissive = vec3f( 0.0 );
+` + post( 0.9, 0.22, 0.46, '0.0', 0.06, 0.22 ) + /* wgsl */`
+	// form: lighter on top and toward the aisle, darker underneath and behind ( the cabin has no radiosity to give it )
+	let keyDir = normalize( MARS_N * 0.55 + MARS_R * 0.3 + vec3f( 0.0, 0.8, 0.0 ) );
+	s.emissive *= mix( 0.6, 1.08, pow( dot( ln, keyDir ) * 0.5 + 0.5, 1.5 ) );
+`,
 		defines: { MATERIAL_SUN_MODULATION: 1 },
 	} );
-	m.uploadStencil = stencil.upload;
-	m.stencilCanvas = stencil.canvas;
+	m.uploadDecals = decals.upload;
+	m.decalCanvas = decals.canvas;
 	return m;
 
 }
@@ -593,27 +607,16 @@ const marsModule = new ShaderModule( {
 const MARS_O: vec3f = ${ v3( MARS.base ) };
 const MARS_R: vec3f = ${ v3( MARS.right ) };
 const MARS_N: vec3f = ${ v3( MARS.normal ) };
-const MARS_H: f32 = ${ f( MARS.h ) };
-const MARS_D: f32 = ${ f( MARS.d ) };
-const MARS_SLAB: f32 = ${ f( MARS.slab ) };
-const MARS_P: f32 = ${ f( MARS.pitch ) };
-fn marsLine( x: f32, j: f32 ) -> f32 { return 1.0 - smoothstep( 0.0007, 0.0017, abs( x - j ) * MARS_H ); }
-// panel joints ( 1 in a joint ): horizontal across the front, vertical splits in the lower half of the outer slabs
-fn marsJoint( vt: f32, su: f32, sl: f32 ) -> f32 {
-	var m = 0.0;
-	m = max( m, marsLine( vt, 0.045 ) );
-	m = max( m, marsLine( vt, 0.165 ) );
-	m = max( m, marsLine( vt, 0.355 ) );
-	m = max( m, marsLine( vt, 0.545 ) );
-	m = max( m, marsLine( vt, 0.64 ) );
-	m = max( m, marsLine( vt, 0.655 ) );
-	m = max( m, marsLine( vt, 0.93 ) );
-	let outer = step( sl, 0.5 ) + step( 2.5, sl );
-	let lowerHalf = step( 0.655, vt );
-	let vs = 1.0 - smoothstep( 0.0007, 0.0017, abs( su - 0.5 ) * MARS_SLAB );
-	m = max( m, vs * outer * lowerHalf );
-	return m;
+const VISOR_Y: f32 = ${ f( MARS.visorY ) };
+const VISOR_W: f32 = ${ f( MARS.visorW ) };
+const VISOR_H: f32 = ${ f( MARS.visorH ) };
+// signed distance of ( x, y ) from a rounded rectangle of half size ( hw, hh ), corner radius r
+fn marsRR( x: f32, y: f32, hw: f32, hh: f32, r: f32 ) -> f32 {
+	let d = abs( vec2f( x, y ) ) - vec2f( hw - r, hh - r );
+	return length( max( d, vec2f( 0.0 ) ) ) + min( max( d.x, d.y ), 0.0 ) - r;
 }
+// 1 on the line d = 0, falling to 0 a width w away
+fn marsGroove( d: f32, w: f32 ) -> f32 { return 1.0 - smoothstep( w * 0.3, w, abs( d ) ); }
 `,
 } );
 
@@ -633,9 +636,8 @@ export function lampMaterial() {
 
 }
 
-// An emissive screen quad: a canvas texture, unlit, plus a slight glass reflection. `seam` > 0 draws the 4 mm gap
-// between Mars' two middle slabs ( the quad spans both ).
-export function screenMaterial( name, texture, { seam = 0, width = 1 } = {} ) {
+// An emissive screen quad: a canvas texture, unlit, plus a slight glass reflection ( Mars' visor uses the same glass ).
+export function screenMaterial( name, texture ) {
 
 	return new Material( {
 		name: 'cockpit screen ' + name, modules: [ cabinModule ], varyings: VARY, vertex: VERT, lit: false, receiveShadows: false,
@@ -649,33 +651,9 @@ export function screenMaterial( name, texture, { seam = 0, width = 1 } = {} ) {
 	// glass: a soft diagonal sheen and a fresnel rim, plus a little of the cabin's dark reflected on top
 	let sweep = smoothstep( 0.0, 0.35, in.uv.x * 0.8 - in.uv.y * 0.55 + 0.25 ) * ( 1.0 - smoothstep( 0.35, 0.8, in.uv.x * 0.8 - in.uv.y * 0.55 + 0.25 ) );
 	e = e * ( 1.0 - 0.04 ) + vec3f( 0.55, 0.62, 0.75 ) * ( 0.006 + 0.012 * sweep + 0.12 * fres );
-	${ seam > 0 ? `let sd = abs( in.uv.x - 0.5 ) * ${ f( width ) }; e = mix( e, vec3f( 0.0 ), 1.0 - smoothstep( ${ f( seam / 2 ) }, ${ f( seam / 2 + 0.0008 ) }, sd ) );` : '' }
 	s.albedo = vec3f( 0.0 );
 	s.emissive = e;
 `,
-	} );
-
-}
-
-// The lettering on Mars' second slab: amber paint, alpha cut from a baked canvas ( not emissive ).
-export function letterMaterial( texture ) {
-
-	return new Material( {
-		name: 'mars lettering', modules: [ cabinModule, marsModule ], varyings: VARY, vertex: VERT, vertexColors: true, receiveShadows: false,
-		defines: { MATERIAL_SUN_MODULATION: 1 },
-		textures: { cpLetterTex: texture }, roughness: 0.55, metalness: 0, alphaTest: 0.5, depthBias: 2, depthBiasSlopeScale: 1,
-		surface: PRE + /* wgsl */`
-	let t = textureSample( cpLetterTex, smpAnisoClamp, in.uv );
-	let fine = mx_noise_float3( p * 400.0 );
-	let wear = mx_fractal_noise_float3( p * 30.0, 3, 2.0, 0.5 );
-	let alb = vec3f( 0.55, 0.22, 0.012 ) * ( 0.8 + 0.25 * fine ) * ( 1.0 - 0.3 * sat( wear * 1.5 ) );
-	s.albedo = alb;
-	s.alpha = t.a;
-	s.roughness = 0.55;
-	s.metalness = 0.0;
-	s.normal = rot * ln;
-	s.emissive = vec3f( 0.0 );
-` + post( 0.0, 0.5, 6.0 ),
 	} );
 
 }

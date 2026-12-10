@@ -413,6 +413,27 @@ async function run() {
 			await frames( 12 );
 			const near = pill(), tgt = ck.interactTarget();
 			check( 'interact: near Mars and facing him the pill appears with "Talk to Mars"', tgt && tgt.name === 'mars' && near.on && near.text === 'Talk to Mars', `${ tgt && tgt.name } ${ tgt && tgt.dist.toFixed( 2 ) } m, pill ${ JSON.stringify( near ) }` );
+			{
+
+				// his build: 1.45 m tall, a body mesh plus a head mesh that tilts and turns with the visor and ring only while he speaks
+				const deg = 180 / Math.PI, sc = ck.screens.mars;
+				sc.queue.length = 0; sc.talk = 0;
+				for ( let i = 0; i < 120; i ++ ) ck._marsHead( 0.05 );
+				const rest = { yaw: ck.turn.yaw * deg, tilt: ck.turn.tilt * deg };
+				sc.talk = 5;
+				for ( let i = 0; i < 120; i ++ ) ck._marsHead( 0.05 );
+				const talking = { yaw: ck.turn.yaw * deg, tilt: ck.turn.tilt * deg };
+				sc.talk = 0;
+				for ( let i = 0; i < 160; i ++ ) ck._marsHead( 0.05 );
+				const after = { yaw: ck.turn.yaw * deg, tilt: ck.turn.tilt * deg };
+				const pos = ck.ship.parts.cockpit_mars.geometry.attributes.position;
+				let top = - Infinity;
+				for ( let i = 0; i < pos.count; i ++ ) top = Math.max( top, pos.getY( i ) );
+				check( 'mars: 1.45 m tall, a body mesh and a head mesh ( the visor and the ring turn with the head )', MARS.h === 1.45 && Math.abs( top - ( MARS.base.y + 1.135 ) ) < 0.01 && ck.marsHead && ck.marsParts.length === 4 && ck.marsParts.includes( ck.meshes.mars ), `h ${ MARS.h }, body top ${ ( top - MARS.base.y ).toFixed( 3 ) } m` );
+				check( 'mars: still at rest, head turns up to 15 and tilts up to 4 degrees while he speaks, then settles', Math.abs( rest.yaw ) < 0.01 && Math.abs( rest.tilt ) < 0.01 && Math.abs( talking.tilt - 4 ) < 0.05 && Math.abs( talking.yaw ) <= 15.001 && Math.abs( after.yaw ) < 0.01 && Math.abs( after.tilt ) < 0.01, `rest ${ JSON.stringify( rest ) } talking ${ JSON.stringify( talking ) } after ${ JSON.stringify( after ) }` );
+
+			}
+
 			const w = innerWidth / 2, h = innerHeight / 2;
 			pointer( app, 'pointerdown', w, h );
 			pointer( app, 'pointerup', w, h );

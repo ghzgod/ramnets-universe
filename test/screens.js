@@ -6,7 +6,7 @@ const checks = [];
 const check = ( name, pass, detail ) => checks.push( { name, pass: !! pass, detail } );
 const SHOTS = location.search.includes( 'shots' );
 
-const SIZES = { worlds: [ 1032, 480 ], nav: [ 1016, 296 ], flight: [ 616, 352 ], galaxy: [ 600, 344 ], clocks: [ 1192, 248 ], mars: [ 752, 552 ] };
+const SIZES = { worlds: [ 1032, 480 ], nav: [ 1016, 296 ], flight: [ 616, 352 ], galaxy: [ 600, 344 ], clocks: [ 1192, 248 ], mars: [ 960, 320 ] };
 
 function pixels( screen, x0, y0, w, h ) {
 
@@ -140,13 +140,13 @@ async function run() {
 		m.say( 'WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW', 'info' );
 		m.say( 'iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii', 'new' );
 		m.draw();
-		const inside = feedPixels( m, 24, 32, 336, 488 );
-		const outside = feedPixels( m, 360, 0, 392, 552 );
+		const inside = feedPixels( m, 16, 20, 580, 290 );
+		const outside = feedPixels( m, 600, 0, 360, 320 );
 		check( `mars: long feed line stays in its pane (${ truncate ? 'truncated' : 'clip only' })`, inside > 100 && outside === 0, `${ inside } feed pixels inside, ${ outside } across seam/right pane` );
-		const seam = pixels( m, 364, 40, 24, 400 );
+		const seam = pixels( m, 608, 16, 12, 288 );
 		let seamBad = 0;
 		for ( let i = 0; i < seam.length; i += 4 ) if ( Math.abs( seam[ i ] - 0x5f ) > 6 || Math.abs( seam[ i + 1 ] - 0x61 ) > 6 || Math.abs( seam[ i + 2 ] - 0x63 ) > 6 ) seamBad ++;
-		check( `mars: seam stays slab gray (${ truncate ? 'truncated' : 'clip only' })`, seamBad === 0, `${ seamBad } off pixels` );
+		check( `mars: seam stays divider gray (${ truncate ? 'truncated' : 'clip only' })`, seamBad === 0, `${ seamBad } off pixels` );
 
 	}
 

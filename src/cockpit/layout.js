@@ -78,7 +78,7 @@ function quadAt( cx, cy, wpx, aspect, lift = 0.004 ) {
 
 // the six screens. canvas sizes follow the screens contract; boxes are the mockup's pixel boxes.
 export const CANVAS = {
-	worlds: [ 1032, 480 ], nav: [ 1016, 296 ], flight: [ 616, 352 ], galaxy: [ 600, 344 ], clocks: [ 1192, 248 ], mars: [ 752, 552 ],
+	worlds: [ 1032, 480 ], nav: [ 1016, 296 ], flight: [ 616, 352 ], galaxy: [ 600, 344 ], clocks: [ 1192, 248 ], mars: [ 960, 320 ],
 };
 
 const MOCK_BOX = {
@@ -89,17 +89,21 @@ const MOCK_BOX = {
 	galaxy: [ 1033, 590, 116 ],
 };
 
-// Mars: the robot standing in the co-pilot position, turned to face the pilot
+// Mars: the cabin service robot, 1.45 m tall, standing on the cabin floor and facing the aisle. Numbers are in his own frame
+// ( x = right, y up from the floor, z = the way he faces ); base is the floor point under him, in ship space.
 export const MARS = {
-	h: 2.05, d: 0.16, slab: 0.21, gap: 0.004, // taller than a standing person
-	base: new Vector3( 1.98, - 1.66, - 2.05 ), // far enough back that the floor under his feet is in frame at 16:9
+	h: 1.45,
+	d: 0.30, // body depth at the hip
+	halfW: 0.21, // half width at the hip: the reach box the walking prompt and the pointer use
+	base: new Vector3( 1.98, - 1.66, - 2.05 ),
 	normal: new Vector3(),
 	right: new Vector3(),
-	screenTop: 0.17, screenBottom: 0.35, // fraction of the height, from the top
+	headY: 1.13, headH: 0.32, // the head segment sits on a 1.5 cm neck groove
+	faceZ: 0.1135, // the flat face plate of the head, in front of the head centre
+	visorY: 1.30, visorW: 0.30, visorH: 0.10, // the recessed visor screen
 };
 MARS.normal.set( - MARS.base.x, 0, - MARS.base.z ).normalize();
 MARS.right.set( MARS.normal.z, 0, - MARS.normal.x );
-MARS.pitch = MARS.slab + MARS.gap;
 
 export function screenQuads() {
 
@@ -111,13 +115,10 @@ export function screenQuads() {
 
 	}
 
-	// Mars screen: spans the two middle slabs, 17% .. 35% of the height from the top, aspect of its canvas
-	const sh = ( MARS.screenBottom - MARS.screenTop ) * MARS.h;
-	const sw = sh * CANVAS.mars[ 0 ] / CANVAS.mars[ 1 ];
-	const cy = MARS.base.y + MARS.h * ( 1 - ( MARS.screenTop + MARS.screenBottom ) / 2 );
-	const c = MARS.base.clone().addScaledVector( MARS.normal, MARS.d / 2 + 0.003 );
-	c.y = cy;
-	q.mars = { center: c, right: MARS.right.clone(), up: new Vector3( 0, 1, 0 ), normal: MARS.normal.clone(), w: sw, h: sh };
+	// Mars' visor: a 0.30 x 0.10 glass cover on the flat face plate of his head ( the head turns, the cockpit moves the quad with it )
+	const c = MARS.base.clone().addScaledVector( MARS.normal, MARS.faceZ + 0.0012 );
+	c.y = MARS.base.y + MARS.visorY;
+	q.mars = { center: c, right: MARS.right.clone(), up: new Vector3( 0, 1, 0 ), normal: MARS.normal.clone(), w: MARS.visorW, h: MARS.visorH };
 	return q;
 
 }

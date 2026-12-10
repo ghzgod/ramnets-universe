@@ -5,10 +5,10 @@ import { GPU } from '../engine/gpu/GPU.js';
 import { generateMipmaps } from '../engine/gpu/Mipmaps.js';
 import { createScreens } from './screens/index.js';
 import { MARS, DEG, cockpitView } from './layout.js';
-import { screenMaterial, letterMaterial } from './CockpitMaterials.js';
+import { screenMaterial } from './CockpitMaterials.js';
 import { COCKPIT_EYE } from '../ship/ShipGeometry.js';
 import * as SHIP_GEO from '../ship/ShipGeometry.js';
-import { buildMarsSlab, buildMarsCue } from './CockpitBuild.js';
+import { buildMarsHead, buildMarsCue, marsNeck } from './CockpitBuild.js';
 
 const SCREEN_KEYS = [ 'worlds', 'nav', 'flight', 'galaxy', 'clocks', 'mars' ];
 const YAW_LIM = 100 * DEG, PITCH_MIN = - 60 * DEG, PITCH_MAX = 50 * DEG;
@@ -46,6 +46,8 @@ const _n = new Vector3();
 const REACH = 1.6, VIEW_HALF = 35 * DEG;
 const SCREEN_NAME = { worlds: 'Worlds', nav: 'Nav', flight: 'Flight', galaxy: 'Galaxy', clocks: 'Clocks' };
 
+const HEAD_YAW = 15 * DEG, HEAD_TILT = 4 * DEG;
+const _up = new Vector3( 0, 1, 0 );
 const ease = ( k ) => k < 0.5 ? 4 * k * k * k : 1 - Math.pow( - 2 * k + 2, 3 ) / 2;
 
 function quadGeometry( q, withColor ) {
@@ -122,104 +124,65 @@ export class Cockpit {
 			t.getGPU();
 			this.last[ k ] = - 1;
 			const q = this.quads[ k ];
-			const mat = k === 'mars' ? screenMaterial( k, t, { seam: MARS.gap, width: q.w } ) : screenMaterial( k, t );
+			const mat = screenMaterial( k, t );
 			this.meshes[ k ] = ship.addInterior( 'cockpit_screen_' + k, new Mesh( quadGeometry( q, false ), mat ) );
 
 		}
 
-		// MARS lettering: baked once into a small canvas ( Michroma ), amber paint on the second slab
-		this._buildLettering();
-
-		this._buildMarsSlabs();
+		this._buildMars();
 		const mm = ship.cockpitMaterials && ship.cockpitMaterials.mars;
-		if ( mm && mm.uploadStencil ) mm.uploadStencil(); // the stencilled name on his side
+		if ( mm && mm.uploadDecals ) mm.uploadDecals(); // his chest stencil and the plate on his back
 		this._updateHead( 0 );
 
 	}
 
-	// Mars as four meshes instead of the ship's merged one, so two slabs can slide a few millimetres at idle
-	_buildMarsSlabs() {
+	// Mars: the ship's merged mesh holds the body, neck and arms ( static ). The head, its visor glass and the status ring are
+	// three more meshes that share one transform, so he can tilt and turn them together about the neck.
+	_buildMars() {
 
 		const ship = this.ship;
-		const merged = ship.parts.cockpit_mars;
-		if ( ! merged ) { this.slabs = []; return; }
-		ship.group.remove( merged );
-		delete ship.parts.cockpit_mars;
-		this.slabs = [ 0, 1, 2, 3 ].map( ( i ) => ship.addInterior( 'cockpit_mars_' + i, new Mesh( buildMarsSlab( i ), merged.material ) ) );
+		const body = ship.parts.cockpit_mars;
+		this.marsHead = null;
+		if ( ! body ) return;
 		const lamps = ship.cockpitMaterials.lamps;
-		this.cueRest = ship.addInterior( 'cockpit_mars_cue_rest', new Mesh( buildMarsCue( 0.2 ), lamps ) );
+		this.marsHead = ship.addInterior( 'cockpit_mars_head', new Mesh( buildMarsHead(), body.material ) );
+		this.cueRest = ship.addInterior( 'cockpit_mars_cue_rest', new Mesh( buildMarsCue( 0.06 ), lamps ) );
 		this.cueLit = ship.addInterior( 'cockpit_mars_cue_lit', new Mesh( buildMarsCue( 1 ), lamps ) );
-		this.idle = { next: 6 + Math.random() * 4, t: - 1, sign: 1, a: 0, b: 3 }; // seconds to the next shift, progress of the current one
+		this.marsParts = [ this.marsHead, this.meshes.mars, this.cueRest, this.cueLit ];
+		this.neck = marsNeck();
+		this.turn = { yaw: 0, tilt: 0, quat: new Quaternion() };
+		this.reduced = typeof matchMedia === 'function' && matchMedia( '(prefers-reduced-motion: reduce)' ).matches;
+		this.marsNear = 0; // seconds since the player was last in reach and looking his way
 
 	}
 
-	// Mars' idle: every 8 to 12 s the two outer slabs slide against each other ( up to 4 mm, eased, out and back )
-	_marsIdle( dt ) {
+	// Mars' head: while he speaks it tilts up to 4 degrees and turns up to 15 toward the player, eased; otherwise it is still
+	// ( and with reduced motion it never moves ). The head, visor and ring move as one about the neck.
+	_marsHead( dt ) {
 
-		const m = this.idle;
-		if ( ! m || ! this.slabs.length ) return;
-		if ( m.t < 0 ) {
+		const t = this.turn;
+		if ( ! t ) return;
+		let yawT = 0, tiltT = 0;
+		if ( ! this.reduced && this.screens.mars.talk > 0 ) {
 
-			m.next -= dt;
-			if ( m.next > 0 ) return;
-			m.t = 0;
-			m.sign = - m.sign;
+			_v.copy( this.eye ).sub( this.neck );
+			const lat = _v.dot( MARS.right ), fwd = _v.dot( MARS.normal );
+			yawT = Math.max( - HEAD_YAW, Math.min( HEAD_YAW, Math.atan2( lat, fwd ) ) );
+			tiltT = HEAD_TILT;
 
 		}
 
-		m.t += dt / 2.4;
-		const k = Math.min( 1, m.t );
-		const w = Math.sin( k * Math.PI ); // 0 -> 1 -> 0
-		const e = w * w * ( 3 - 2 * w );
-		this.slabs[ m.a ].position.y = m.sign * 0.004 * e;
-		this.slabs[ m.b ].position.y = - m.sign * 0.0025 * e;
-		if ( k >= 1 ) { m.t = - 1; m.next = 8 + Math.random() * 4; this.slabs[ m.a ].position.y = 0; this.slabs[ m.b ].position.y = 0; }
-
-	}
-
-	_buildLettering() {
-
-		const w = 64, h = 512;
-		const canvas = document.createElement( 'canvas' );
-		canvas.width = w;
-		canvas.height = h;
-		const draw = () => {
-
-			const c = canvas.getContext( '2d' );
-			c.clearRect( 0, 0, w, h );
-			c.save();
-			c.translate( w / 2, h / 2 );
-			c.rotate( - Math.PI / 2 );
-			c.fillStyle = '#fff';
-			c.textAlign = 'center';
-			c.textBaseline = 'middle';
-			c.font = "400 38px 'Michroma', 'Barlow', sans-serif";
-			c.letterSpacing = '18px';
-			c.fillText( 'MARS', 9, 2 );
-			c.restore();
-
-		};
-
-		draw();
-		const t = this.letterTex = new Texture( { label: 'mars lettering', width: w, height: h, format: 'rgba8unorm', usage: [ 'sample', 'copyDst', 'render' ], mips: true, sampler: 'anisoClamp' } );
-		const up = () => {
-
-			GPU.queue.copyExternalImageToTexture( { source: canvas }, { texture: t.getGPU() }, [ w, h ] );
-			generateMipmaps( t );
-
-		};
-
-		t.getGPU();
-		this._letterUpload = () => { draw(); up(); };
-		this._letterPending = true;
-		document.fonts?.load( "400 38px 'Michroma'" ).then( () => { this._letterPending = true; } ).catch( () => {} );
-
-		// a strip on slab 2, lower half, reading upward
-		const slabX = ( 1 - 1.5 ) * MARS.pitch;
-		const c = MARS.base.clone().addScaledVector( MARS.right, slabX ).addScaledVector( MARS.normal, MARS.d / 2 + 0.0008 );
-		c.y = MARS.base.y + MARS.h * ( 1 - 0.78 );
-		const q = { center: c, right: MARS.right, up: new Vector3( 0, 1, 0 ), normal: MARS.normal, w: 0.056, h: 0.448 };
-		this.ship.addInterior( 'cockpit_lettering', new Mesh( quadGeometry( q, true ), letterMaterial( t ) ) );
+		const k = 1 - Math.exp( - dt * 4 );
+		let yaw = t.yaw + ( yawT - t.yaw ) * k, tilt = t.tilt + ( tiltT - t.tilt ) * k;
+		if ( Math.abs( yawT - yaw ) < 1e-4 && Math.abs( tiltT - tilt ) < 1e-4 ) { yaw = yawT; tilt = tiltT; }
+		if ( t.set && yaw === t.yaw && tilt === t.tilt ) return;
+		t.yaw = yaw; t.tilt = tilt; t.set = true;
+		// yaw about the up axis, then the nod about his own right axis ( the face lifts )
+		t.quat.setFromAxisAngle( _up, yaw );
+		_q.setFromAxisAngle( MARS.right, - tilt );
+		t.quat.multiply( _q );
+		_o.copy( this.neck ).applyQuaternion( t.quat ).negate().add( this.neck );
+		for ( const m of this.marsParts ) { m.quaternion.copy( t.quat ); m.position.copy( _o ); }
 
 	}
 
@@ -238,7 +201,6 @@ export class Cockpit {
 		} else {
 
 			for ( const k of SCREEN_KEYS ) { this.screens[ k ].dirty = true; this.last[ k ] = - 1; }
-			this._letterPending = true;
 
 		}
 
@@ -369,10 +331,12 @@ export class Cockpit {
 		}
 
 		this._updateHead( dt );
-		this._marsIdle( dt );
+		this._marsHead( dt );
 		if ( this.cueLit ) {
 
-			const m = this.screens.mars, lit = m.talk > 0 && m.blink;
+			// the status ring: dim at rest, bright while he speaks and while someone is in reach and looking his way
+			this.marsNear = Math.max( 0, this.marsNear - dt );
+			const lit = this.screens.mars.talk > 0 || this.marsNear > 0;
 			this.cueLit.visible = lit;
 			this.cueRest.visible = ! lit;
 
@@ -390,8 +354,6 @@ export class Cockpit {
 			generateMipmaps( this.tex[ k ] );
 
 		}
-
-		if ( this._letterPending ) { this._letterPending = false; this._letterUpload(); }
 
 	}
 
@@ -415,7 +377,7 @@ export class Cockpit {
 			if ( k === 'mars' ) {
 
 				_v.copy( eye ).sub( MARS.base );
-				const lx = Math.max( - MARS.pitch * 2, Math.min( MARS.pitch * 2, _v.dot( MARS.right ) ) );
+				const lx = Math.max( - MARS.halfW, Math.min( MARS.halfW, _v.dot( MARS.right ) ) );
 				const ly = Math.max( 0, Math.min( MARS.h, _v.y ) );
 				const ln = Math.max( - MARS.d / 2, Math.min( MARS.d / 2, _v.dot( MARS.normal ) ) );
 				_n.copy( MARS.base ).addScaledVector( MARS.right, lx ).addScaledVector( MARS.normal, ln );
@@ -443,6 +405,7 @@ export class Cockpit {
 
 		}
 
+		if ( best === 'mars' ) this.marsNear = 0.25;
 		if ( ! best ) return null;
 		const text = best === 'mars' ? 'Talk to Mars' : 'Use ' + ( SCREEN_NAME[ best ] || best );
 		return { key: best, text, name: best, dist: bd };
@@ -515,7 +478,7 @@ export class Cockpit {
 
 		}
 
-		// Mars' body: the front plane of the four slabs
+		// Mars' body: his front plane, across the width of his shoulders and hips
 		{
 
 			const dn = _dir.dot( MARS.normal );
@@ -527,7 +490,7 @@ export class Cockpit {
 
 					_v.copy( _o ).addScaledVector( _dir, t ).sub( MARS.base );
 					const lx = _v.dot( MARS.right ), ly = _v.y;
-					if ( Math.abs( lx ) <= MARS.pitch * 2 && ly >= 0 && ly <= MARS.h ) best = { name: 'mars', u: - 1, v: - 1, t, body: true };
+					if ( Math.abs( lx ) <= MARS.halfW && ly >= 0 && ly <= MARS.h ) best = { name: 'mars', u: - 1, v: - 1, t, body: true };
 
 				}
 

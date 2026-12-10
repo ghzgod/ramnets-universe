@@ -1,20 +1,21 @@
 import { C, Screen, text, fit, font } from './theme.js';
 
 const S = 4;
-const PANE_L = [ 6, 8, 84, 122 ], PANE_R = [ 98, 8, 84, 122 ];
-const SEAM = [ 91, 0, 6, 138 ];
-const ROW = 6.6, VISIBLE = 16, FEED_X = 10, FEED_W = 78, SET_X = 102;
+// the visor is 3 : 1: 240 x 80 units at 4 px a unit
+const PANE_L = [ 3, 3, 147, 74 ], PANE_R = [ 157, 3, 80, 74 ];
+const SEAM = [ 152, 3, 3, 74 ];
+const ROW = 7.6, VISIBLE = 8, FEED_X = 7, FEED_W = 139, SET_X = 162;
 const TONE = { info: C.marsFeed, new: C.marsNew, warn: C.amber };
 const DRIP = 2;
 const TALK = 3.2; // s the cue light blinks after Mars says something
 
-const SETTINGS = [ [ 'HONESTY', 0.9, '90%', 160 ], [ 'HUMOR', 0.75, '75%', 174 ], [ 'DISCRETION', 1, '100%', 188 ] ];
+const SETTINGS = [ [ 'HONESTY', 0.9, '90%', 20 ], [ 'HUMOR', 0.75, '75%', 29 ], [ 'DISCRETION', 1, '100%', 38 ] ];
 
 export class MarsScreen extends Screen {
 
 	constructor() {
 
-		super( 752, 552 );
+		super( 960, 320 );
 		this.lines = [];
 		this.queue = [];
 		this.drip = 0;
@@ -121,14 +122,14 @@ export class MarsScreen extends Screen {
 		// feed pane: everything below is clipped to the pane
 		ctx.save();
 		ctx.beginPath(); ctx.rect( ...PANE_L ); ctx.clip();
-		text( ctx, 'MARS FEED', FEED_X, 16, { size: 3.6, color: C.marsFeedHead, ls: 0.4 } );
+		text( ctx, 'MARS FEED', FEED_X, 11, { size: 3.6, color: C.marsFeedHead, ls: 0.4 } );
 		const vis = this.lines.slice( - VISIBLE );
 		ctx.font = font( 3.6 );
 		vis.forEach( ( l, i ) => {
 
 			if ( ! l.text ) return;
 			const str = '> ' + l.text;
-			text( ctx, this.truncate ? fit( ctx, str, FEED_W ) : str, FEED_X, 16 + ROW * ( i + 1 ), { size: 3.6, color: TONE[ l.tone ] || C.marsFeed } );
+			text( ctx, this.truncate ? fit( ctx, str, FEED_W ) : str, FEED_X, 11 + ROW * ( i + 1 ), { size: 3.6, color: TONE[ l.tone ] || C.marsFeed } );
 
 		} );
 		ctx.restore();
@@ -136,34 +137,33 @@ export class MarsScreen extends Screen {
 		// settings pane
 		ctx.save();
 		ctx.beginPath(); ctx.rect( ...PANE_R ); ctx.clip();
-		text( ctx, 'SETTINGS', SET_X, 16, { size: 3.6, color: C.marsGreenHead, ls: 0.4 } );
-		for ( const [ label, v, pct, y ] of SETTINGS ) {
+		text( ctx, 'SETTINGS', SET_X, 11, { size: 3.6, color: C.marsGreenHead, ls: 0.4 } );
+		for ( const [ label, v, pct, by ] of SETTINGS ) {
 
-			const by = y - 132;
 			text( ctx, label, SET_X, by, { size: 3.6, color: C.marsGreen } );
 			text( ctx, pct, SET_X + 70, by, { size: 3.6, color: C.marsGreen, align: 'right' } );
 			ctx.fillStyle = C.marsTrack;
-			ctx.fillRect( SET_X, by + 3, 68, 2.4 );
+			ctx.fillRect( SET_X, by + 2.2, 68, 2.2 );
 			ctx.fillStyle = C.marsGreen;
-			ctx.fillRect( SET_X, by + 3, 68 * v, 2.4 );
+			ctx.fillRect( SET_X, by + 2.2, 68 * v, 2.2 );
 
 		}
 
-		text( ctx, 'CUE LIGHT', SET_X, 78, { size: 3.6, color: C.marsGreenDim } );
+		text( ctx, 'CUE LIGHT', SET_X, 49, { size: 3.6, color: C.marsGreenDim } );
 		ctx.fillStyle = C.marsGreen;
 		ctx.globalAlpha = this.blink ? 1 : 0.2;
-		ctx.beginPath(); ctx.arc( SET_X + 72, 76.6, 2, 0, Math.PI * 2 ); ctx.fill();
+		ctx.beginPath(); ctx.arc( SET_X + 72, 47.6, 2, 0, Math.PI * 2 ); ctx.fill();
 		ctx.globalAlpha = 1;
-		text( ctx, 'FEED  AUTO', SET_X, 90, { size: 3.6, color: C.marsGreenDim } );
-		text( ctx, 'SOURCE GITHUB', SET_X, 102, { size: 3.6, color: C.marsGreenDim } );
-		text( ctx, `LAST POLL ${ this.pollShown }s`, SET_X, 114, { size: 3.6, color: C.marsGreenDim } );
+		text( ctx, 'FEED  AUTO', SET_X, 57, { size: 3.6, color: C.marsGreenDim } );
+		text( ctx, 'SOURCE GITHUB', SET_X, 65, { size: 3.6, color: C.marsGreenDim } );
+		text( ctx, `LAST POLL ${ this.pollShown }s`, SET_X, 73, { size: 3.6, color: C.marsGreenDim } );
 		ctx.restore();
 
 		// glass glare
 		ctx.fillStyle = 'rgba(255,255,255,0.035)';
 		ctx.beginPath();
-		ctx.moveTo( 6, 130 ); ctx.lineTo( 90, 8 ); ctx.lineTo( 90, 22 ); ctx.lineTo( 18, 130 ); ctx.closePath();
-		ctx.moveTo( 98, 130 ); ctx.lineTo( 182, 8 ); ctx.lineTo( 182, 18 ); ctx.lineTo( 108, 130 ); ctx.closePath();
+		ctx.moveTo( 3, 77 ); ctx.lineTo( 60, 3 ); ctx.lineTo( 90, 3 ); ctx.lineTo( 33, 77 ); ctx.closePath();
+		ctx.moveTo( 157, 77 ); ctx.lineTo( 205, 3 ); ctx.lineTo( 225, 3 ); ctx.lineTo( 177, 77 ); ctx.closePath();
 		ctx.fill();
 
 	}
