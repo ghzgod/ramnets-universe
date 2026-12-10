@@ -91,7 +91,8 @@ async function run() {
 
 		// the Controls button toggles it
 		ctl.click();
-		await wait( 500 );
+		// the .25 s fade can start late behind a long main-thread task, so wait for it to finish, up to 2 s
+		await until( () => getComputedStyle( lay ).opacity === '1', 2000 );
 		check( 'Controls: click shows the interface and the in-frame HUD', ! ui.hidden && getComputedStyle( lay ).visibility === 'visible' && getComputedStyle( lay ).opacity === '1' && app.hud.hidden === false && ctl.getAttribute( 'aria-pressed' ) === 'true', `visibility ${ getComputedStyle( lay ).visibility }, opacity ${ getComputedStyle( lay ).opacity }, hud.hidden ${ app.hud.hidden }` );
 		window.dispatchEvent( new KeyboardEvent( 'keydown', { key: 'h', bubbles: true } ) );
 		await wait( 500 );

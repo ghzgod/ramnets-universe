@@ -265,17 +265,17 @@ def build(root):
         n = p['n']
         poly = p['poly']
         cen = tuple(sum(q[k] for q in poly) / len(poly) for k in range(3))
-        fr_out = lift(grow(poly, n, 0.08), n, 0.012)
+        fr_out = lift(grow(poly, n, 0.064), n, 0.012)
         hole = lift(poly, n, 0.012)
-        trim.tess(fr_out, [hole[::-1]], 'carbon', n)
-        fr0 = lift(fr_out, n, -0.012)
+        trim.tess(fr_out, [hole[::-1]], 'anodised', n)
+        fr0 = grow(poly, n, 0.08)  # the lighter machined chamfer down to the skin
         for k in range(len(fr_out)):
             j = (k + 1) % len(fr_out)
-            trim.poly([fr0[k], fr0[j], fr_out[j], fr_out[k]], 'carbon', away=cen)
+            trim.poly([fr0[k], fr0[j], fr_out[j], fr_out[k]], 'alloy', away=cen)
         mid = lift(poly, n, -P.WALL / 2)
         for k in range(len(poly)):
             j = (k + 1) % len(poly)
-            trim.poly([hole[k], hole[j], mid[j], mid[k]], 'gasket', toward=P.add(cen, P.mul(n, -0.03)))
+            trim.poly([hole[k], hole[j], mid[j], mid[k]], 'anodised', toward=P.add(cen, P.mul(n, -0.03)))
         # a thin retaining lip round the glass
         lipp = grow(mid, n, -0.014)
         trim.tess(grow(mid, n, 0.0), [lipp[::-1]], 'gasket', n)
@@ -314,10 +314,10 @@ def build(root):
             xb_ = k * 0.5
             if abs(xb_) + 0.25 > hwb or in_foot(xb_, zb_) or in_foot(xb_ - 0.25, zb_) or in_foot(xb_ + 0.25, zb_) or 5.0 < zb_ < 5.95 and abs(xb_) < 1.2:
                 continue
-            fine.box((xb_, P.DECK_Y + 0.012, zb_), 0.235, 0.012, 0.022, 'paint_grey')
+            fine.box((xb_, P.DECK_Y + 0.016, zb_), 0.235, 0.016, 0.028, 'anodised')
             if k % 2 == 0:
                 for sx_ in (-0.17, 0.0, 0.17):
-                    fine.cyl((xb_ + sx_, P.DECK_Y + 0.024, zb_), (xb_ + sx_, P.DECK_Y + 0.03, zb_), 0.009, 'alloy', 5)
+                    fine.cyl((xb_ + sx_, P.DECK_Y + 0.032, zb_), (xb_ + sx_, P.DECK_Y + 0.038, zb_), 0.009, 'alloy', 5)
     objs = [hull.make(root), trim.make(root), glass.make(root), fine.make(root)] + [m.make(root) for m in lights.values()]
     objs[2].name = 'glass'
     return objs

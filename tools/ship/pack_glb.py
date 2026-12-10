@@ -11,7 +11,7 @@ from PIL import Image
 
 CT = {5120: np.int8, 5121: np.uint8, 5122: np.int16, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}
 NC = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4, 'MAT4': 16}
-Q = dict(base=86, orm=82, normal=80, emissive=85)
+Q = dict(base=85, orm=76, normal=77, emissive=85)
 
 
 def jpeg(path, q):

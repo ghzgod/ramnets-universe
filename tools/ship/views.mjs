@@ -22,5 +22,6 @@ export const VIEWS = {
 	int_seat: { mode: 'cockpit', throttle: 0, cam: { exposure: 2.5, p: [ 0.6, 0.62, - 3.55 ], look: [ 0.6, 0.38, - 2.5 ], fov: 62, near: 0.0002 } },
 	int_cabin_aft: { mode: 'cockpit', throttle: 0, cam: { exposure: 2.5, p: [ 0, 0.3, 0.2 ], look: [ 0, 0.0, 4.5 ], fov: 75, near: 0.0002 } },
 	int_airlock: { mode: 'cockpit', throttle: 0, cam: { exposure: 2.5, p: [ 0, 0.4, 3.1 ], look: [ 0, - 0.2, 5.8 ], fov: 75, near: 0.0002 } },
+	int_cockpit_wall: { mode: 'cockpit', throttle: 0, cam: { exposure: 2.5, p: [ - 1.05, 0.5, - 1.15 ], look: [ - 1.75, - 0.1, - 2.9 ], fov: 62, near: 0.0002 } },
 	int_wall: { mode: 'cockpit', throttle: 0, cam: { exposure: 3, p: [ 0.5, - 0.2, - 0.2 ], look: [ 1.7, - 0.2, - 0.2 ], fov: 55, near: 0.0002 } },
 };

@@ -22,7 +22,7 @@ TILE_PX, TILE_COLS, TILE_ROWS = 256, 12, 10
 PANEL_W, PANEL_H, PANEL_COLS, PANEL_ROWS = 768, 512, 5, 3
 PANEL_Y0 = 2560
 PART_PX, PART_X0 = 512, 3072
-PARTS = ['carbon_a', 'carbon_b', 'alloy', 'duct', 'composite', 'gasket', 'soot', 'throat', 'paint_grey', 'paint_white']
+PARTS = ['carbon_a', 'carbon_b', 'alloy', 'duct', 'composite', 'gasket', 'soot', 'throat', 'paint_grey', 'anodised']
 TILE_MM, PANEL_MM = 150.0, (900.0, 600.0)
 PART_MM = 500.0
 
@@ -423,15 +423,12 @@ def composite_cell(rng, name):
         c.base = np.stack([np.full((S, S), v), np.full((S, S), v), np.full((S, S), v * 1.04)], -1) * (0.93 + 0.1 * sp[..., None])
         c.height = 0.15 * sp
         c.rough[:] = 0.55
-    elif name == 'paint_white':
-        v = 0.6
-        c.base = np.stack([np.full((S, S), v), np.full((S, S), v * 0.98), np.full((S, S), v * 0.94)], -1) * (0.93 + 0.1 * sp[..., None])
-        s = seam_lines(x, y, S, S, [S / 2], [], 1.5)
-        c.base *= (1 - 0.6 * s)[..., None]
-        c.height = 0.12 * sp - 2 * s
-        c.ao = 1 - 0.7 * s
-        c.rough[:] = 0.6
-        fasteners(c, x, y, [(px, py) for px in np.arange(24, S - 8, 40) for py in (16, S - 16)], 3.2)
+    elif name == 'anodised':  # matte dark grey anodised aluminium: low-frequency tone only, no grain
+        v = 0.06
+        c.base = np.stack([np.full((S, S), v), np.full((S, S), v * 1.02), np.full((S, S), v * 1.07)], -1) * (0.9 + 0.2 * (sp[..., None] * 0.5 + 0.5))
+        c.height = 0.05 * sp
+        c.rough[:] = 0.7
+        c.metal[:] = 0.3
     elif name == 'soot':  # black ceramic around a thruster port, soot fanning outward from the centre
         r = np.hypot(x - S / 2, y - S / 2) / (S / 2)
         v = 0.03

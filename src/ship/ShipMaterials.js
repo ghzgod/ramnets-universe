@@ -241,7 +241,7 @@ const EXT = {
 	soot: { mode: 'part', cells: [ 'soot' ], fill: 0 },
 	throat: { mode: 'part', cells: [ 'throat' ], fill: 0 },
 	paint_grey: { mode: 'part', cells: [ 'paint_grey' ], fill: 0.3 },
-	paint_white: { mode: 'part', cells: [ 'paint_white' ], fill: 0.5 },
+	anodised: { mode: 'part', cells: [ 'anodised' ], fill: 0.45 },
 };
 export const craftExteriorNames = Object.keys( EXT );
 
