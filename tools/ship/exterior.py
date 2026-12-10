@@ -166,7 +166,7 @@ def build(root):
         trim.poly([pt(hr, a0, ring_z), pt(ringO, a0, ring_z), pt(ringO, a1, ring_z), pt(hr, a1, ring_z)], 'alloy', n=(0, 0, 1))
         trim.poly([pt(hr, a0, Z - 0.02), pt(hr, a0, ring_z), pt(hr, a1, ring_z), pt(hr, a1, Z - 0.02)], 'alloy', toward=(hx, hy, Z + 0.04))
     door_z = Z + 0.035
-    trim.cyl((hx, hy, door_z - 0.02), (hx, hy, door_z), hr - 0.012, 'composite', 32, caps=(False, True))
+    trim.cyl((hx, hy, door_z - 0.02), (hx, hy, door_z), hr - 0.012, 'pod', 32, caps=(False, True))
     for k in range(8):
         a = TAU * (k + 0.5) / 8
         c, s = math.cos(a), math.sin(a)
@@ -205,15 +205,16 @@ def build(root):
         zf = Z + P.LIP
         for (cx_, cy_, hx_, hy_) in ((n['x'], y1 + t * 0.5, n['w'] / 2 + t, t * 0.38), (n['x'], y0 - t * 0.5, n['w'] / 2 + t, t * 0.38), (x0 - t * 0.5, n['y'], t * 0.38, n['h'] / 2), (x1 + t * 0.5, n['y'], t * 0.38, n['h'] / 2)):
             fine.box((cx_, cy_, zf + 0.002), hx_, hy_, 0.004, 'duct')
-        for side, (yy, sgn_) in enumerate(((y1, 1), (y0, -1))):
-            for k in range(10):  # overlapping segment plates inside the top and bottom walls
-                xc = x0 + (x1 - x0) * (k + 0.5) / 10
-                fine.box((xc, yy - sgn_ * (0.008 + 0.004 * (k % 2)), Z - 0.05), (x1 - x0) / 20 - 0.004, 0.004, 0.05, 'alloy' if k % 2 else 'duct')
-        for side, xx in enumerate((x0, x1)):
-            sg_ = 1 if side == 0 else -1
-            for k in range(6):
-                yc = y0 + (y1 - y0) * (k + 0.5) / 6
-                fine.box((xx + sg_ * (0.008 + 0.004 * (k % 2)), yc, Z - 0.05), 0.004, (y1 - y0) / 12 - 0.004, 0.05, 'alloy' if k % 2 else 'duct')
+        for row, (zr_, mats_) in enumerate(((Z - 0.05, ('duct', 'duct')), (Z - 0.21, ('duct', 'duct')), (Z - 0.37, ('duct', 'duct')))):
+            for side, (yy, sgn_) in enumerate(((y1, 1), (y0, -1))):
+                for k in range(10):  # overlapping segment plates inside the top and bottom walls, each stepped proud of the next
+                    xc = x0 + (x1 - x0) * (k + 0.5) / 10
+                    fine.box((xc, yy - sgn_ * (0.01 + 0.011 * (k % 2)), zr_), (x1 - x0) / 20 - 0.004, 0.006, 0.065, mats_[k % 2])
+            for side, xx in enumerate((x0, x1)):
+                sg_ = 1 if side == 0 else -1
+                for k in range(6):
+                    yc = y0 + (y1 - y0) * (k + 0.5) / 6
+                    fine.box((xx + sg_ * (0.01 + 0.011 * (k % 2)), yc, zr_), 0.006, (y1 - y0) / 12 - 0.004, 0.065, mats_[k % 2])
         for k in range(1, 12):
             for (bx, by) in ((x0 + (x1 - x0) * k / 12, y1 + t * 0.5), (x0 + (x1 - x0) * k / 12, y0 - t * 0.5)):
                 fine.cyl((bx, by, zf + 0.004), (bx, by, zf + 0.014), 0.0085, 'alloy', 5)
@@ -290,7 +291,7 @@ def build(root):
     # ---- deck hardware: access panels with bolts, a vent grille, an antenna blade
     for (cx, cz, w, d) in ((-0.95, -5.6, 0.5, 0.36), (0.95, -5.6, 0.5, 0.36), (0.0, -6.15, 0.7, 0.3)):
         trim.box((cx, P.DECK_Y + 0.004, cz), w / 2 + 0.03, 0.004, d / 2 + 0.03, 'alloy')
-        trim.box((cx, P.DECK_Y + 0.01, cz), w / 2 - 0.005, 0.004, d / 2 - 0.005, 'paint_grey')
+        trim.box((cx, P.DECK_Y + 0.01, cz), w / 2 - 0.005, 0.004, d / 2 - 0.005, 'batten')
         for sx in (-1, 1):
             for sz in (-1, 1):
                 trim.cyl((cx + sx * (w / 2 - 0.03), P.DECK_Y + 0.014, cz + sz * (d / 2 - 0.03)), (cx + sx * (w / 2 - 0.03), P.DECK_Y + 0.02, cz + sz * (d / 2 - 0.03)), 0.011, 'alloy', 6)
@@ -308,16 +309,56 @@ def build(root):
     def in_foot(px_, pz_):
         sg = [(P.FOOT[i][0] - px_) * (P.FOOT[(i + 1) % len(P.FOOT)][1] - pz_) - (P.FOOT[(i + 1) % len(P.FOOT)][0] - px_) * (P.FOOT[i][1] - pz_) for i in range(len(P.FOOT))]
         return all(v > 0 for v in sg) or all(v < 0 for v in sg)
-    for zb_ in [-4.3 + 0.9 * k for k in range(11)]:
+    # hardware rectangles on the forward deck (cx, cz, half w, half d) that battens must not cross
+    hw_rects = [(-0.95, -5.6, 0.31, 0.21), (0.95, -5.6, 0.31, 0.21), (0.0, -6.15, 0.41, 0.19), (0.0, -5.15, 0.36, 0.22),
+                (-1.55, -5.2, 0.3, 0.38), (1.55, -5.2, 0.3, 0.38)]
+    BW, BH = 0.025, 0.03  # batten half width (5 cm) and height proud of the deck
+    for zb_ in [-6.3 + 0.6 * k for k in range(20)]:
         hwb = P.rim_half(zb_) - (P.RIM_R + P.CH_TOP) - 0.18
-        for k in range(-int(hwb / 0.5), int(hwb / 0.5) + 1):
-            xb_ = k * 0.5
-            if abs(xb_) + 0.25 > hwb or in_foot(xb_, zb_) or in_foot(xb_ - 0.25, zb_) or in_foot(xb_ + 0.25, zb_) or 5.0 < zb_ < 5.95 and abs(xb_) < 1.2:
+        nseg = max(1, int(2 * hwb / 0.5))
+        sl = 2 * hwb / nseg
+        for k in range(nseg):
+            xb_ = -hwb + sl * (k + 0.5)
+            hl = sl / 2 - 0.02
+            if in_foot(xb_, zb_) or in_foot(xb_ - hl, zb_) or in_foot(xb_ + hl, zb_) or 5.0 < zb_ < 5.95 and abs(xb_) < 1.2 or zb_ > 5.4:
                 continue
-            fine.box((xb_, P.DECK_Y + 0.016, zb_), 0.235, 0.016, 0.028, 'anodised')
-            if k % 2 == 0:
-                for sx_ in (-0.17, 0.0, 0.17):
-                    fine.cyl((xb_ + sx_, P.DECK_Y + 0.032, zb_), (xb_ + sx_, P.DECK_Y + 0.038, zb_), 0.009, 'alloy', 5)
+            if any(abs(xb_ - rx) < rw + hl and abs(zb_ - rz) < rd + BW for rx, rz, rw, rd in hw_rects):
+                continue
+            fine.box((xb_, P.DECK_Y + BH / 2, zb_), hl, BH / 2, BW, 'batten')
+            # a soft contact shadow on the forward side: a dark strip standing in for the occluded deck
+            fine.poly([(xb_ - hl, P.DECK_Y + 0.001, zb_ - BW), (xb_ + hl, P.DECK_Y + 0.001, zb_ - BW), (xb_ + hl, P.DECK_Y + 0.001, zb_ - BW - 0.02), (xb_ - hl, P.DECK_Y + 0.001, zb_ - BW - 0.02)], 'anodised', n=(0, 1, 0))
+    # battens down the nose ramp, following its slope
+    def ramp_batten(x0_, x1_, zc_):
+        yb = lambda z_: P.deck_y_at(z_)
+        za, zb2 = zc_ - BW, zc_ + BW
+        pts = {k: (x, yb(z) + h, z) for k, (x, z, h) in {'a0': (x0_, za, 0), 'a1': (x1_, za, 0), 'b0': (x0_, zb2, 0), 'b1': (x1_, zb2, 0),
+                                                           'c0': (x0_, za, BH), 'c1': (x1_, za, BH), 'd0': (x0_, zb2, BH), 'd1': (x1_, zb2, BH)}.items()}
+        ctr = ((x0_ + x1_) / 2, yb(zc_) + BH / 2, zc_)
+        for q in (('c0', 'c1', 'd1', 'd0'), ('a0', 'a1', 'c1', 'c0'), ('b0', 'b1', 'd1', 'd0'), ('a0', 'b0', 'd0', 'c0'), ('a1', 'b1', 'd1', 'c1')):
+            fine.poly([pts[k] for k in q], 'batten', away=ctr)
+        sh = [(x0_, yb(za - 0.02) + 0.001, za - 0.02), (x1_, yb(za - 0.02) + 0.001, za - 0.02), (x1_, yb(za) + 0.001, za), (x0_, yb(za) + 0.001, za)]
+        fine.poly(sh, 'anodised', n=(0, 1, 0))
+    for zr_ in (-8.25, -7.8, -7.35, -6.9, -6.6):
+        hwb = P.rim_half(zr_) - (P.RIM_R + P.CH_TOP) - 0.18
+        nseg = max(1, int(2 * hwb / 0.5))
+        sl = 2 * hwb / nseg
+        for k in range(nseg):
+            x0_ = -hwb + sl * k + 0.02
+            ramp_batten(x0_, x0_ + sl - 0.04, zr_)
+    # hatch outlines and access-panel seams with darker gap lines on the forward deck
+    def outline(cx, cz, hw_, hd_, g=0.007):
+        for (ax_, az_, hx2, hz2) in ((cx, cz - hd_, hw_, g), (cx, cz + hd_, hw_, g), (cx - hw_, cz, g, hd_), (cx + hw_, cz, g, hd_)):
+            fine.box((ax_, P.DECK_Y + 0.003, az_), hx2, 0.003, hz2, 'gasket')
+    for (rx, rz, rw, rd) in hw_rects[4:]:
+        outline(rx, rz, rw - 0.03, rd - 0.03)
+        fine.box((rx, P.DECK_Y + 0.008, rz), rw - 0.07, 0.005, rd - 0.07, 'batten')
+        for sx_ in (-1, 1):
+            fine.box((rx + sx_ * (rw - 0.1), P.DECK_Y + 0.016, rz), 0.025, 0.006, 0.04, 'alloy')  # latch
+    for (cx_, cz_, w_, d_) in ((-0.95, -5.6, 0.5, 0.36), (0.95, -5.6, 0.5, 0.36), (0.0, -6.15, 0.7, 0.3)):
+        outline(cx_, cz_, w_ / 2 + 0.05, d_ / 2 + 0.05, 0.006)
+    for zs_ in (-6.38, -4.78):  # long access-panel seams across the forward deck
+        hws = P.rim_half(zs_) - (P.RIM_R + P.CH_TOP) - 0.2
+        fine.box((0.0, P.DECK_Y + 0.0025, zs_), hws, 0.0025, 0.006, 'gasket')
     objs = [hull.make(root), trim.make(root), glass.make(root), fine.make(root)] + [m.make(root) for m in lights.values()]
     objs[2].name = 'glass'
     return objs
@@ -340,37 +381,72 @@ def ringflat(mb, cx, cy, r0, r1, z, n, mat):
 
 
 def nose_pods(mb):
+    """Chamfered carbon-free composite blocks: a thruster cluster on top, single ports on the front and outer side."""
     hx, hy, hz = P.NOSE_POD_HALF
+    ch = 0.022
     for side in (-1, 1):
         cx = side * (P.rim_half(P.NOSE_POD_Z) - 0.3)
         c = (cx, P.NOSE_POD_Y, P.NOSE_POD_Z)
-        # faces: (normal, centre, u axis, v axis, half u, half v)
+        hh = (hx, hy, hz)
+        axes = ((1, 0, 0), (0, 1, 0), (0, 0, 1))
+        for ia in range(3):  # edge chamfers and corner facets
+            for ib in range(ia + 1, 3):
+                ic = 3 - ia - ib
+                for sa in (-1, 1):
+                    for sb in (-1, 1):
+                        def pnt(ta, tb, tc):
+                            return tuple(c[k] + axes[ia][k] * sa * ta + axes[ib][k] * sb * tb + axes[ic][k] * tc for k in range(3))
+                        p1 = lambda tc: pnt(hh[ia], hh[ib] - ch, tc)
+                        p2 = lambda tc: pnt(hh[ia] - ch, hh[ib], tc)
+                        e = hh[ic] - ch
+                        mb.poly([p1(-e), p1(e), p2(e), p2(-e)], 'pod', away=c)
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                for sz in (-1, 1):
+                    q = lambda a, b, d: (c[0] + sx * a, c[1] + sy * b, c[2] + sz * d)
+                    mb.poly([q(hx, hy - ch, hz - ch), q(hx - ch, hy, hz - ch), q(hx - ch, hy - ch, hz)], 'pod', away=c)
         faces = [
-            ((0, 1, 0), (cx, c[1] + hy, c[2]), (1, 0, 0), (0, 0, 1), hx, hz, True),
-            ((0, -1, 0), (cx, c[1] - hy, c[2]), (1, 0, 0), (0, 0, 1), hx, hz, True),
-            ((0, 0, -1), (cx, c[1], c[2] - hz), (1, 0, 0), (0, 1, 0), hx, hy, True),
-            ((0, 0, 1), (cx, c[1], c[2] + hz), (1, 0, 0), (0, 1, 0), hx, hy, False),
-            ((side, 0, 0), (cx + side * hx, c[1], c[2]), (0, 0, 1), (0, 1, 0), hz, hy, True),
-            ((-side, 0, 0), (cx - side * hx, c[1], c[2]), (0, 0, 1), (0, 1, 0), hz, hy, False),
+            ((0, 1, 0), (cx, c[1] + hy, c[2]), (1, 0, 0), (0, 0, 1), hx, hz, 4),
+            ((0, -1, 0), (cx, c[1] - hy, c[2]), (1, 0, 0), (0, 0, 1), hx, hz, 0),
+            ((0, 0, -1), (cx, c[1], c[2] - hz), (1, 0, 0), (0, 1, 0), hx, hy, 1),
+            ((0, 0, 1), (cx, c[1], c[2] + hz), (1, 0, 0), (0, 1, 0), hx, hy, 0),
+            ((side, 0, 0), (cx + side * hx, c[1], c[2]), (0, 0, 1), (0, 1, 0), hz, hy, 1),
+            ((-side, 0, 0), (cx - side * hx, c[1], c[2]), (0, 0, 1), (0, 1, 0), hz, hy, 0),
         ]
-        for n, fc, u, v, hu, hv, port in faces:
-            pt = lambda a, b: P.add(fc, P.add(P.mul(u, a), P.mul(v, b)))
-            outer = [pt(-hu, -hv), pt(hu, -hv), pt(hu, hv), pt(-hu, hv)]
-            if not port:
-                mb.poly(outer, 'carbon', n=n)
+        for n, fc, u, v, hu, hv, nport in faces:
+            pt = lambda a, b, h=0.0: P.add(P.add(fc, P.add(P.mul(u, a), P.mul(v, b))), P.mul(n, h))
+            iu, iv = hu - ch, hv - ch
+            outer = [pt(-iu, -iv), pt(iu, -iv), pt(iu, iv), pt(-iu, iv)]
+            if not nport:
+                mb.poly(outer, 'pod', n=n)
                 continue
-            r = 0.062
-            hole = [pt(r * math.cos(-i / 16 * TAU), r * math.sin(-i / 16 * TAU)) for i in range(16)]
-            mb.tess(outer, [hole], 'carbon', n)
-            back = P.sub(fc, P.mul(n, 0.07))
-            ctr = P.sub(fc, P.mul(n, 0.002))
-            mb.cyl(ctr, back, r, 'soot', 16, caps=(False, True), inside=True)
-            mb.cyl(P.sub(fc, P.mul(n, 0.07)), P.sub(fc, P.mul(n, 0.025)), r * 0.55, 'alloy', 10, caps=(False, False), r1=r * 0.3)
-            ringp = [pt((r + 0.02) * math.cos(i / 16 * TAU), (r + 0.02) * math.sin(i / 16 * TAU)) for i in range(16)]
-            raised = [P.add(p, P.mul(n, 0.006)) for p in ringp]
-            mb.tess(raised, [[P.add(p, P.mul(n, 0.006)) for p in hole][::-1]], 'alloy', n)
-            halo = [pt((r + 0.11) * math.cos(i / 16 * TAU), (r + 0.11) * math.sin(i / 16 * TAU)) for i in range(16)]
-            mb.tess([P.add(p, P.mul(n, 0.003)) for p in halo], [[P.add(p, P.mul(n, 0.003)) for p in ringp][::-1]], 'soot', n)  # scorched halo
+            r = 0.055 if nport == 4 else 0.062
+            spots = [(-0.1, -0.2), (0.1, -0.2), (-0.1, 0.2), (0.1, 0.2)] if nport == 4 else [(0.0, 0.0)]
+            circ = lambda a, b, rr, h=0.0, rev=False: [pt(a + rr * math.cos((-1 if rev else 1) * i / 16 * TAU), b + rr * math.sin((-1 if rev else 1) * i / 16 * TAU), h) for i in range(16)]
+            mb.tess(outer, [circ(a, b, r + 0.02, 0.0, True) for a, b in spots], 'pod', n)
+            # raised doubler plate round the cluster, fastened
+            pu, pv = (0.2, 0.3) if nport == 4 else (0.1, 0.1)
+            dh = 0.012
+            plate = [pt(-pu, -pv, dh), pt(pu, -pv, dh), pt(pu, pv, dh), pt(-pu, pv, dh)]
+            mb.tess(plate, [circ(a, b, r + 0.02, dh, True) for a, b in spots], 'alloy', n)
+            for k in range(4):
+                p0, p1_ = plate[k], plate[(k + 1) % 4]
+                mb.poly([p0, p1_, P.sub(p1_, P.mul(n, dh)), P.sub(p0, P.mul(n, dh))], 'alloy', away=fc)
+            for k in range(4 if nport == 1 else 10):
+                if nport == 1:
+                    a_, b_ = ((-1, -1), (1, -1), (1, 1), (-1, 1))[k][0] * (pu - 0.02), ((-1, -1), (1, -1), (1, 1), (-1, 1))[k][1] * (pv - 0.02)
+                else:
+                    a_, b_ = ((-pu + 0.025, -pv + 0.025), (pu - 0.025, -pv + 0.025), (-pu + 0.025, pv - 0.025), (pu - 0.025, pv - 0.025), (0, -pv + 0.025), (0, pv - 0.025), (-pu + 0.025, 0), (pu - 0.025, 0), (0, -0.1), (0, 0.1))[k]
+                mb.cyl(pt(a_, b_, dh), pt(a_, b_, dh + 0.007), 0.009, 'alloy', 6)
+            for a, b in spots:
+                # counterbore wall, heat-tinted lip ring, recessed soot cup with a heat-tinted conical throat and a dark plate behind
+                mb.cyl(pt(a, b, dh), pt(a, b, 0.004), r + 0.02, 'alloy', 16, caps=(False, False), inside=True)
+                lipo, lipm, lipi = circ(a, b, r + 0.02, 0.004), circ(a, b, r + 0.007, 0.004, True), circ(a, b, r, 0.004, True)
+                mb.tess(lipo, [lipm], 'heat', n)  # straw-bronze outer band
+                mb.tess([P.add(p_, (0, 0, 0)) for p_ in circ(a, b, r + 0.007, 0.004)], [lipi], 'blued', n)  # narrow blued band at the throat
+                mb.cyl(pt(a, b, 0.004), pt(a, b, -0.08), r, 'soot', 16, caps=(False, False), inside=True)
+                mb.cyl(pt(a, b, -0.03), pt(a, b, -0.075), r * 0.9, 'soot', 16, caps=(False, False), r1=r * 0.45, inside=True)
+                mb.poly(circ(a, b, r * 0.45, -0.075), 'soot', n=P.mul(n, 1))
 
 
 def wing(mb, sx):

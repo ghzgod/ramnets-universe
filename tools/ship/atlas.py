@@ -22,7 +22,7 @@ TILE_PX, TILE_COLS, TILE_ROWS = 256, 12, 10
 PANEL_W, PANEL_H, PANEL_COLS, PANEL_ROWS = 768, 512, 5, 3
 PANEL_Y0 = 2560
 PART_PX, PART_X0 = 512, 3072
-PARTS = ['carbon_a', 'carbon_b', 'alloy', 'duct', 'composite', 'gasket', 'soot', 'throat', 'paint_grey', 'anodised']
+PARTS = ['carbon_a', 'blued', 'alloy', 'duct', 'pod', 'gasket', 'soot', 'heat', 'batten', 'anodised']
 TILE_MM, PANEL_MM = 150.0, (900.0, 600.0)
 PART_MM = 500.0
 
@@ -353,15 +353,6 @@ def carbon_cell(rng, name):
     c.rough = np.where(tw, 0.24, 0.34) + 0.04 * noise(rng, S, S, 12, 12)
     c.ao = 0.78 + 0.22 * np.clip(hgt, 0, 1.2) / 1.2
     c.nstrength = 0.9
-    if name == 'carbon_b':
-        for _ in range(7):  # scuffs
-            a = rng.uniform(0, np.pi)
-            px, py = rng.uniform(40, S - 40, 2)
-            dd = np.abs((x - px) * np.sin(a) - (y - py) * np.cos(a))
-            along = np.abs((x - px) * np.cos(a) + (y - py) * np.sin(a))
-            sc = (1 - smooth(0.4, 1.4, dd)) * (1 - smooth(30, 90, along))
-            c.base += sc[..., None] * 0.03
-            c.rough = np.where(sc > 0.2, 0.5, c.rough)
     return c
 
 
@@ -372,25 +363,17 @@ def alloy_cell(rng, mode):
     brush = noise(rng, S, S, 90, 1.3, 2)
     t = np.clip(0.5 + 0.5 * noise(rng, S, S, 120, 120, 2), 0, 1)
     if mode == 'alloy':
-        base = 0.40 * (0.9 + 0.12 * brush) * (0.85 + 0.2 * t)
+        base = 0.40 * (0.96 + 0.04 * brush) * (0.9 + 0.1 * t)
         c.base = np.stack([base, base * 1.01, base * 1.04], -1)
         c.metal[:] = 1.0
-        c.rough = 0.36 + 0.1 * brush
-    elif mode == 'duct':
-        # temper colours of heat-soaked nickel alloy along the flow ( x = depth ): silver, straw, bronze, blue, near black
-        s = x / S
-        pal = np.array([[0.45, 0.45, 0.46], [0.55, 0.42, 0.18], [0.42, 0.2, 0.09], [0.1, 0.14, 0.3], [0.03, 0.03, 0.035]], np.float32)
-        f = np.clip(s * 4 + 0.35 * noise(rng, S, S, 60, 60, 2), 0, 3.999)
-        i = f.astype(int)
-        fr = (f - i)[..., None]
-        col = pal[i] * (1 - fr) + pal[i + 1] * fr
-        c.base = col * (0.85 + 0.2 * brush[..., None])
+        c.rough = 0.36 + 0.033 * brush
+    elif mode == 'duct':  # neutral nickel steel; the temper tint is a continuous gradient applied in the shader along the duct length
+        col = np.stack([np.full((S, S), 0.40), np.full((S, S), 0.40), np.full((S, S), 0.41)], -1)
+        c.base = col * (0.96 + 0.06 * brush[..., None])
         c.metal[:] = 0.92
-        c.rough = 0.42 + 0.14 * brush + 0.2 * s
-        sooty = np.clip(noise(rng, S, S, 200, 14, 2) + 0.3, 0, 1)
-        c.base *= (1 - 0.5 * sooty * s)[..., None]
-    c.height = 0.5 * brush
-    c.nstrength = 0.6
+        c.rough = 0.45 + 0.05 * brush
+    c.height = (0.5 if mode == 'duct' else 0.17) * brush
+    c.nstrength = 0.6 if mode == 'duct' else 0.4
     c.ao = np.full((S, S), 0.95, np.float32)
     return c
 
@@ -400,51 +383,50 @@ def composite_cell(rng, name):
     c = Cell(S, S)
     x, y = grid_xy(S, S)
     sp = noise(rng, S, S, 3, 3)
-    if name == 'composite':
-        v = 0.085
-        c.base = np.stack([np.full((S, S), v), np.full((S, S), v), np.full((S, S), v * 1.05)], -1) * (0.9 + 0.1 * sp[..., None])
-        s = seam_lines(x, y, S, S, [S / 2], [S / 2], 1.5)
-        c.base *= (1 - 0.6 * s)[..., None]
-        c.height = 0.15 * sp - 2 * s
-        c.ao = 1 - 0.7 * s
-        pts = []
-        for ox in (0, S / 2):
-            for oy in (0, S / 2):
-                pts += edge_fasteners(ox + 3, oy + 3, ox + S / 2 - 3, oy + S / 2 - 3, 40, 14)
-        c.rough[:] = 0.55
-        fasteners(c, x, y, pts, 3.4)
+    if name == 'pod':  # fine matte composite for the RCS blocks: a soft grain, no weave
+        v = 0.052
+        grain = noise(rng, S, S, 1.6, 1.6)
+        c.base = np.stack([np.full((S, S), v), np.full((S, S), v * 1.02), np.full((S, S), v * 1.07)], -1) * (0.92 + 0.05 * sp[..., None] + 0.04 * grain[..., None])
+        c.height = 0.12 * grain + 0.05 * sp
+        c.rough = 0.58 + 0.05 * grain
+        c.nstrength = 0.25
     elif name == 'gasket':
         v = 0.022
         c.base = np.stack([np.full((S, S), v)] * 3, -1) * (0.8 + 0.4 * (sp[..., None] * 0.5 + 0.5))
         c.height = 0.6 * sp
         c.rough[:] = 0.82
-    elif name == 'paint_grey':
-        v = 0.22
-        c.base = np.stack([np.full((S, S), v), np.full((S, S), v), np.full((S, S), v * 1.04)], -1) * (0.93 + 0.1 * sp[..., None])
-        c.height = 0.15 * sp
-        c.rough[:] = 0.55
+    elif name == 'batten':  # deck batten: darker and rougher than the blanket (albedo 0.69) so it reads at the sunlit distance, a fine grit
+        grit = noise(rng, S, S, 2.5, 2.5)
+        v = 0.43
+        c.base = np.stack([np.full((S, S), v), np.full((S, S), v * 0.985), np.full((S, S), v * 0.94)], -1) * (0.95 + 0.08 * sp[..., None] + 0.04 * grit[..., None])
+        c.height = 0.35 * grit + 0.2 * sp
+        c.rough[:] = 0.88
+        c.nstrength = 0.5
     elif name == 'anodised':  # matte dark grey anodised aluminium: low-frequency tone only, no grain
         v = 0.06
         c.base = np.stack([np.full((S, S), v), np.full((S, S), v * 1.02), np.full((S, S), v * 1.07)], -1) * (0.9 + 0.2 * (sp[..., None] * 0.5 + 0.5))
         c.height = 0.05 * sp
         c.rough[:] = 0.7
         c.metal[:] = 0.3
-    elif name == 'soot':  # black ceramic around a thruster port, soot fanning outward from the centre
-        r = np.hypot(x - S / 2, y - S / 2) / (S / 2)
-        v = 0.03
-        c.base = np.stack([np.full((S, S), v)] * 3, -1) * (0.7 + 0.6 * (sp[..., None] * 0.5 + 0.5))
-        fan = np.clip(1 - r, 0, 1)
-        c.base += (0.05 * fan * (0.5 + 0.5 * noise(rng, S, S, 200, 8)))[..., None]
-        c.base *= (1 - 0.5 * np.clip(1 - r / 0.45, 0, 1))[..., None]
-        c.height = 0.5 * sp
-        c.rough[:] = 0.75
-    elif name == 'throat':
-        s = x / S
-        base = np.stack([0.16 * (1 - 0.7 * s), 0.07 * (1 - 0.7 * s), 0.03 * (1 - 0.7 * s)], -1) + 0.02
-        c.base = base * (0.7 + 0.6 * (sp[..., None] * 0.5 + 0.5))
-        c.metal[:] = 0.6
-        c.rough[:] = 0.55
-        c.height = 0.8 * sp
+    elif name == 'soot':  # smooth dark metal for thruster throats and cups: albedo 0.08, a faint soot darkening toward the bottom
+        low = noise(rng, S, S, 220, 220)
+        v = 0.08 * (0.97 + 0.03 * low) * (1 - 0.3 * np.clip(y / S, 0, 1) ** 1.5)
+        c.base = np.stack([v, v, v * 1.04], -1)
+        c.height = 0 * sp
+        c.metal[:] = 0.8
+        c.rough[:] = 0.36
+    elif name == 'heat':  # straw-bronze temper colour on hot steel, low saturation, smooth
+        low = noise(rng, S, S, 200, 200)
+        c.base = np.stack([np.full((S, S), 0.33), np.full((S, S), 0.255), np.full((S, S), 0.155)], -1) * (0.96 + 0.04 * low[..., None])
+        c.metal[:] = 0.85
+        c.rough[:] = 0.4
+        c.height = 0 * sp
+    elif name == 'blued':  # blued steel, low saturation, smooth
+        low = noise(rng, S, S, 200, 200)
+        c.base = np.stack([np.full((S, S), 0.11), np.full((S, S), 0.14), np.full((S, S), 0.23)], -1) * (0.96 + 0.04 * low[..., None])
+        c.metal[:] = 0.85
+        c.rough[:] = 0.38
+        c.height = 0 * sp
     c.nstrength = 0.7
     return c
 

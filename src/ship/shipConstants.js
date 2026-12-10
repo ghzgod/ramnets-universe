@@ -691,7 +691,7 @@ export const SHIP_CONSTANTS = {
 				512,
 				512
 			],
-			"carbon_b": [
+			"blued": [
 				3584,
 				0,
 				512,
@@ -709,7 +709,7 @@ export const SHIP_CONSTANTS = {
 				512,
 				512
 			],
-			"composite": [
+			"pod": [
 				3072,
 				1024,
 				512,
@@ -727,13 +727,13 @@ export const SHIP_CONSTANTS = {
 				512,
 				512
 			],
-			"throat": [
+			"heat": [
 				3584,
 				1536,
 				512,
 				512
 			],
-			"paint_grey": [
+			"batten": [
 				3072,
 				2048,
 				512,
@@ -944,6 +944,11 @@ export const SHIP_CONSTANTS = {
 				},
 				"cable_blue": {
 					"x": 3072,
+					"y": 2048,
+					"m": 0.1
+				},
+				"cable_grey": {
+					"x": 3584,
 					"y": 2048,
 					"m": 0.1
 				}
