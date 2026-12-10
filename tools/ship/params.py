@@ -258,7 +258,7 @@ def ceiling_planes():
 
 
 # ---------------------------------------------------------------- windows ( the dome's 18 panes, on the outer planes )
-MULL = 0.06
+MULL = 0.04
 
 
 def _frame_of(q):
@@ -322,8 +322,8 @@ def _triangles(R, zof):
 
 
 CROWN_LEFT = [
-    [(-0.12, -2.0), (-0.5, -2.0), (-0.4, -1.5), (-0.12, -1.4)],
-    [(-0.12, -1.22), (-0.34, -1.28), (-0.19, -0.62), (-0.12, -0.6)],
+    [(-0.04, -2.0), (-0.5, -2.0), (-0.4, -1.5), (-0.04, -1.4)],
+    [(-0.04, -1.22), (-0.34, -1.28), (-0.19, -0.62), (-0.04, -0.6)],
 ]
 
 
@@ -332,7 +332,7 @@ def build_panes():
     for f in FACETS:
         to2, to3 = _frame_of(f['quad'])
         poly2 = [to2(p) for p in f['quad']]
-        R = inset_convex(poly2, 0.1 - MULL)
+        R = inset_convex(poly2, 0.04 - MULL)
         lst = []
         if f['i'] == 0:
             lst = _front_panes(R)

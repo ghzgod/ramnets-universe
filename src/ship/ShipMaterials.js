@@ -297,7 +297,7 @@ const lampWgsl = CABIN_LIGHTS.map( ( L ) => `{
 		spec += c * pow( max( dot( nl, hh ), 0.0 ), shin ) * ( 0.08 + 0.9 * metal );
 	}` ).join( '\n' );
 
-const CABIN_IRR = 4.0;
+const CABIN_IRR = 3.0;
 
 export function craftInteriorMaterial( name, tex ) {
 
@@ -324,7 +324,7 @@ export function craftInteriorMaterial( name, tex ) {
 	${ lampWgsl }
 	// in.color is the baked cabin irradiance / 4 (lamps and window light, bounced); the analytic lamps only add normal-map detail
 	let irr = in.color.rgb * ${ fl( CABIN_IRR ) };
-	let ir = irr / ( vec3f( 1.0 ) + 1.1 * irr );
+	let ir = irr / ( vec3f( 1.0 ) + 1.7 * irr );
 	let fill = vec3f( 0.2, 0.198, 0.2 ) + vec3f( 0.01, 0.015, 0.025 ) * ( 0.5 + 0.5 * nl.y );
 	let ao = to.r;
 	let alb = tb.rgb * ( 0.96 + 0.08 * hash21( id + vec2f( 4.0, 8.0 ) ) );

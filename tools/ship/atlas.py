@@ -141,6 +141,17 @@ def tile_cell(rng, k):
     weave = 0.5 + 0.5 * np.sin((x + y) * 1.7)
     filler_h = 0.5 + 0.35 * weave
     height = np.where(gap > 0.5, filler_h, height)
+    # variety: some tiles scorched brown-grey, some dusted pale, a few replaced (new, near-black, crisp)
+    kind = rng.random()
+    if kind < 0.10:
+        sc = np.clip(noise(rng, S, S, 60, 60, 3) * 1.3 + 0.4, 0, 1) * body
+        col = col * (1 - 0.5 * sc[..., None]) + sc[..., None] * np.array([0.075, 0.06, 0.05], np.float32) * 0.5
+    elif kind < 0.30:
+        dd = np.clip(noise(rng, S, S, 50, 50, 3) * 1.4 + 0.3, 0, 1) * body
+        col = col + dd[..., None] * np.array([0.016, 0.015, 0.014], np.float32)
+        rough = rough
+    elif kind < 0.36:
+        col = col * 0.55
     pale = rng.random() < 0.2  # the odd lighter gap-filler strip
     filler_col = (np.array([0.2, 0.185, 0.16], np.float32) * (0.6 + 0.4 * weave[..., None]) if pale else np.array([0.012, 0.012, 0.013], np.float32))
     col = col * body[..., None] + filler_col * gap[..., None]

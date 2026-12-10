@@ -4,7 +4,7 @@ CELL = 512
 COLS, ROWS = 8, 3
 CELLS = [('quilt_a', 0.5), ('quilt_b', 0.5), ('wall_panel', 0.5), ('wall_panel_b', 0.5), ('grate', 0.4), ('seat_fabric', 0.4), ('webbing', 0.2),
          ('alloy', 0.5), ('rubber', 0.5), ('switch_plate', 0.25), ('bezel', 0.3), ('cable', 0.1), ('handhold', 0.2), ('lamp', 0.2),
-         ('ceiling', 0.5), ('hatch', 0.5), ('locker', 0.5), ('floor_plate', 0.5), ('stripe', 0.3), ('carbon', 0.5), ('leather', 0.3), ('screen', 0.3)]
+         ('ceiling', 0.5), ('hatch', 0.5), ('locker', 0.5), ('floor_plate', 0.5), ('stripe', 0.3), ('carbon', 0.5), ('leather', 0.3), ('screen', 0.3), ('placard', 0.08), ('net', 0.2)]
 
 
 def layout():
@@ -130,13 +130,24 @@ def build(outdir, seed=3):
         return c
 
     C = {}
-    C['quilt_a'] = pad((0.52, 0.525, 0.53), False)
-    C['quilt_b'] = pad((0.47, 0.465, 0.45), True)
+    C['quilt_a'] = pad((0.4, 0.405, 0.41), False)
+    C['quilt_b'] = pad((0.37, 0.37, 0.37), True)
     C['wall_panel'] = panel((0.4, 0.405, 0.41), 0.55, 0.06)
     C['wall_panel_b'] = panel((0.3, 0.305, 0.31), 0.5, 0.06)
     C['grate'] = grate()
-    C['seat_fabric'] = weave((0.34, 0.345, 0.36), 0.75, 0.2, 5)
-    web = weave((0.22, 0.23, 0.19), 0.8, 0.3, 4)
+    # seat fabric: horizontal channel quilting (ribbed padding between stitched seams), fine weave on top
+    sf = weave((0.16, 0.17, 0.2), 0.8, 0.12, 4)
+    ch = 128.0
+    ph = ((y % ch) / ch)
+    pil = np.sin(np.pi * ph) ** 0.6
+    sm_line = 1 - sm(0.0, 0.035, np.minimum(ph, 1 - ph))
+    st2 = sm_line * (((x // 6) % 2))
+    sf.base = sf.base * (0.78 + 0.3 * pil[..., None]) * (1 - 0.35 * sm_line[..., None]) + np.array([0.3, 0.3, 0.3], np.float32) * 0.5 * st2[..., None] * 0.2
+    sf.height = sf.height * 0.4 + 9 * pil - 5 * sm_line + 1.2 * st2
+    sf.ao = 1 - 0.55 * sm_line
+    sf.nstrength = 0.9
+    C['seat_fabric'] = sf
+    web = weave((0.28, 0.28, 0.285), 0.8, 0.3, 4)
     web.height += 1.2 * np.sin((x + 2 * y) * 2 * np.pi / 8)
     C['webbing'] = web
     C['alloy'] = brushed((0.58, 0.59, 0.6), 0.32)
@@ -182,7 +193,7 @@ def build(outdir, seed=3):
     ht.height += 3 * rib
     ht.base *= 1 + 0.15 * rib[..., None]
     C['hatch'] = ht
-    lk = panel((0.34, 0.33, 0.3), 0.55, 0.06)
+    lk = panel((0.3, 0.305, 0.31), 0.55, 0.05)
     hnd = 1 - sm(0, 2, A.sd_round_box(x - 420, y - 256, 18, 70, 12))
     lk.height += 3 * hnd
     lk.base *= 1 - 0.3 * hnd[..., None]
@@ -214,6 +225,21 @@ def build(outdir, seed=3):
     sc = cell((0.004, 0.004, 0.005), 0.12)
     sc.height = 0.1 * N(2, 2)
     C['screen'] = sc
+    # placard: a small white label, dark text-like bars (engraved, no lettering) and a grey corner mark
+    pc = cell((0.62, 0.62, 0.6), 0.6)
+    for i, wd in enumerate((380, 300, 340)):
+        bar = (np.abs(y - (150 + i * 90)) < 14) * (x > 60) * (x < 60 + wd)
+        pc.base = pc.base * (1 - 0.8 * bar[..., None])
+    pc.height = -1.0 * (1 - sm(0, 6, np.minimum(np.minimum(x, 511 - x), np.minimum(y, 511 - y)))) + 0.4 * N(2, 2)
+    C['placard'] = pc
+    # storage net: dark elastic cord diamond mesh over a pocket
+    nt = cell((0.05, 0.05, 0.055), 0.8)
+    da, db = periodic_diamond(64)
+    cord = (1 - sm(0.02, 0.06, np.minimum(da, db)))
+    nt.base = nt.base * (0.4 + 0.9 * cord[..., None]) + 0.0
+    nt.height = 3.0 * cord
+    nt.emi = np.zeros((S, S, 3), np.float32)
+    C['net'] = nt
 
     base = np.zeros((CELL * ROWS, CELL * COLS, 3), np.float32)
     nrm = np.zeros_like(base)

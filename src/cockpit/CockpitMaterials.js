@@ -650,7 +650,7 @@ export function screenMaterial( name, texture ) {
 	let fres = pow( 1.0 - ndv, 4.0 );
 	// glass: a soft diagonal sheen and a fresnel rim, plus a little of the cabin's dark reflected on top
 	let sweep = smoothstep( 0.0, 0.35, in.uv.x * 0.8 - in.uv.y * 0.55 + 0.25 ) * ( 1.0 - smoothstep( 0.35, 0.8, in.uv.x * 0.8 - in.uv.y * 0.55 + 0.25 ) );
-	e = e * ( 1.0 - 0.04 ) + vec3f( 0.55, 0.62, 0.75 ) * ( 0.006 + 0.012 * sweep + 0.12 * fres );
+	e = e * ( 1.0 - 0.04 ) + vec3f( 0.55, 0.62, 0.75 ) * ( 0.008 + 0.03 * sweep + 0.14 * fres );
 	s.albedo = vec3f( 0.0 );
 	s.emissive = e;
 `,

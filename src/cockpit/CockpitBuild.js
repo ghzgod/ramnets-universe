@@ -22,6 +22,8 @@ function buildLamps() {
 
 			for ( let c = 0; c < L.cols; c ++ ) {
 
+				if ( r + c > 0 ) continue; // a single small status lamp per cluster, not a wall of orange tiles
+
 				const px = L.x + c * ( L.pitchPx || 14.5 ), py = L.y + r * 15;
 				const p = onDash( px, py );
 				const n = dashNormal( p.x, p.y );
@@ -30,7 +32,7 @@ function buildLamps() {
 				const roll = rnd();
 				const bright = roll < 0.18 ? 0.06 : roll < 0.5 ? 0.45 : 1;
 				const blink = rnd() < 0.15 ? 1 : 0;
-				lamps.box( p.addScaledVector( n, 0.003 ), rt, up, n, 0.0072, 0.0036, 0.0025, [ bright, rnd() * 6.28, blink ] );
+				lamps.box( p.addScaledVector( n, 0.003 ), rt, up, n, 0.0034, 0.0034, 0.002, [ bright, rnd() * 6.28, blink ] );
 
 			}
 
