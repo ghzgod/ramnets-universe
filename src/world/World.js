@@ -98,12 +98,13 @@ export class World {
 		this.focused = - 1;
 		this.bodies = [];
 
-		let planets, forks;
+		let planets, forks, specials = [];
 
 		if ( isHome ) {
 
-			planets = this.home.repos.filter( ( r ) => r.kind === 'planet' );
+			planets = this.home.repos.filter( ( r ) => r.kind === 'planet' && ! r.special );
 			forks = this.home.repos.filter( ( r ) => r.kind === 'fork' );
+			specials = this.home.repos.filter( ( r ) => r.special ); // bodies of no repository ( data/special.js ): outside the system plan, so the others keep their looks and orbits
 
 		} else {
 
@@ -117,6 +118,7 @@ export class World {
 		const [ planPlanets, planForks ] = planSystem( planets, forks );
 		planets.forEach( ( repo, i ) => this._addBody( 'planet', repo, bodyParams( repo, i, 'planet', planets.length, planPlanets[ i ] ) ) );
 		forks.forEach( ( repo, i ) => this._addBody( 'fork', repo, bodyParams( repo, i, 'fork', forks.length, planForks[ i ] ) ) );
+		specials.forEach( ( repo ) => this._addBody( 'planet', repo, bodyParams( repo, 0, 'planet', 1, null ) ) );
 
 		const logins = sys ? sys.wormholes : [];
 		logins.forEach( ( name, i ) => this._addWormhole( name, i, logins.length ) );
@@ -150,7 +152,10 @@ export class World {
 		const account = this.galaxy.accounts.get( login );
 		const seed = fnv1a( login );
 		// a ring at r = 90 .. 110, alternately tilted either way so the ring is not a plane
-		const r = WORMHOLE_RING[ 0 ] + ( WORMHOLE_RING[ 1 ] - WORMHOLE_RING[ 0 ] ) * ( i % 2 ? 1 : 0.2 );
+		let r = WORMHOLE_RING[ 0 ] + ( WORMHOLE_RING[ 1 ] - WORMHOLE_RING[ 0 ] ) * ( i % 2 ? 1 : 0.2 );
+		// never inside the outermost body's reach ( a big system pushes the whole ring out )
+		const outer = this.bodies.reduce( ( m, b ) => ( b.kind === 'wormhole' ? m : Math.max( m, b.params.orbitRadius + ( b.reach ?? b.radius ) ) ), 0 );
+		r += Math.max( 0, outer + WORMHOLE_RADIUS + 1.5 - WORMHOLE_RING[ 0 ] - ( WORMHOLE_RING[ 1 ] - WORMHOLE_RING[ 0 ] ) * 0.2 );
 		const phase = TAU * i / n + 0.4;
 		const tilt = ( i % 2 ? - 0.3 : 0.3 ) * ( 0.6 + 0.4 * fract( seed / 977 ) );
 		const community = account && account.c != null ? account.c : seed;
@@ -181,7 +186,7 @@ export class World {
 			const branches = ( planet.repo.branches || planet.repo.moons || [] ).slice( 0, MAX_MOONS );
 			branches.forEach( ( name, i ) => {
 
-				const m = moonParams( name, i, planet.radius );
+				const m = moonParams( name, i, planet.radius, planet.params.ringOuter || 0 );
 				this.bodies.push( {
 					index: this.bodies.length,
 					kind: 'moon',

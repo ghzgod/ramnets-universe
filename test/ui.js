@@ -217,7 +217,28 @@ async function runChecks() {
 	check( 'legend: explore rows', rx.length === 10 && has( rx, 'R', 'Reset' ) && has( rx, 'K', 'Hide keys' ) && has( rx, 'WASD', 'Move' ) && has( rx, 'Q E', 'Down and up' ) && has( rx, 'Drag', 'Look' ) && has( rx, 'F', 'Fly to selected' ) && has( rx, 'L', 'Labels' ) && has( rx, 'C', 'Board the ship' ) && has( rx, 'G', 'Galaxy chart' ) && has( rx, 'H', 'Hide interface' ), JSON.stringify( rx ) );
 	ui.setView( 'chase' );
 	const rc = rowsOf();
-	check( 'legend: chase rows ( steer with the mouse )', rc.length <= 11 && has( rc, 'W', 'Thrust' ) && has( rc, 'S', 'Reverse thrust' ) && has( rc, 'Shift', 'Afterburner' ) && has( rc, 'Arrows Mouse', 'Steer' ) && rc.length === 11 && has( rc, 'R', 'Reset' ) && has( rc, 'K', 'Hide keys' ) && has( rc, 'A D', 'Roll' ) && has( rc, '1 2 3', 'Views' ), JSON.stringify( rc ) );
+	check( 'legend: chase rows ( steer with the mouse )', rc.length <= 12 && has( rc, 'F', 'Free look' ) && has( rc, 'W', 'Thrust' ) && has( rc, 'S', 'Reverse thrust' ) && has( rc, 'Shift', 'Afterburner' ) && has( rc, 'Arrows Mouse', 'Steer' ) && rc.length === 12 && has( rc, 'R', 'Reset' ) && has( rc, 'K', 'Hide keys' ) && has( rc, 'A D', 'Roll' ) && has( rc, '1 2 3', 'Views' ), JSON.stringify( rc ) );
+	{
+
+		// free look pill: shown only while on, the legend swaps its row, the cockpit keeps F = walk, the explore view keeps F = fly to the selection
+		const fk = $( '[data-freelook]' ), fkb = fk.querySelector( 'button' );
+		const off0 = getComputedStyle( fk ).visibility === 'hidden' && fk.dataset.show === 'off';
+		ui.setFreeLook( true );
+		await wait( 250 );
+		const rf = rowsOf(), fr = fk.getBoundingClientRect(), flcs = getComputedStyle( fk ), ixr = $( '[data-interact] button' );
+		const cap = fk.querySelector( 'kbd' ), legendCap = hk.querySelector( 'kbd' );
+		check( 'free look pill: hidden by default, then shows "Free look  F to return" centred at the bottom in the interact pill style', off0 && flcs.visibility === 'visible' && /^Free lookFto return$/.test( fkb.textContent ) && Math.abs( fr.left + fr.width / 2 - innerWidth / 2 ) < 2 && fr.bottom > innerHeight / 2
+			&& getComputedStyle( fkb ).backgroundColor === getComputedStyle( ixr ).backgroundColor && getComputedStyle( fkb ).borderRadius === getComputedStyle( ixr ).borderRadius && getComputedStyle( cap ).fontSize === getComputedStyle( legendCap ).fontSize, `${ fkb.textContent }, centre ${ ( fr.left + fr.width / 2 ).toFixed( 1 ) } of ${ innerWidth }` );
+		check( 'free look legend: F and Esc go back, Drag and Wheel orbit and zoom', has( rf, 'F Esc', 'Back to the ship' ) && has( rf, 'Drag Wheel', 'Orbit and zoom' ) && ! has( rf, 'F', 'Free look' ), JSON.stringify( rf ) );
+		const fb = fk.getBoundingClientRect(), hkr = hk.getBoundingClientRect();
+		check( 'free look pill: clear of the key legend', fb.right <= hkr.left + 1 || fb.left >= hkr.right - 1 || fb.bottom <= hkr.top + 1 || fb.top >= hkr.bottom - 1, `pill ${ fb.left.toFixed( 0 ) }..${ fb.right.toFixed( 0 ) }, legend ${ hkr.left.toFixed( 0 ) }..${ hkr.right.toFixed( 0 ) }` );
+		ui.setView( 'cockpit' );
+		check( 'free look: leaving the chase view turns the pill off', fk.dataset.show === 'off' && has( ( ui.setWalking( false ), rowsOf() ), 'F', 'Stand up and walk' ), fk.dataset.show );
+		ui.setView( 'chase' );
+		ui.setView( 'explore' );
+
+	}
+
 	ui.setView( 'cockpit' );
 	const rk = rowsOf();
 	check( 'legend: cockpit rows ( the mouse looks around )', rk.length <= 12 && has( rk, 'Drag', 'Look around' ) && has( rk, 'F', 'Stand up and walk' ) && ! has( rk, 'Mouse', 'Steer' ) && has( rk, 'L', 'Labels' ), JSON.stringify( rk ) );
@@ -247,18 +268,27 @@ async function runChecks() {
 		const ix = $( '[data-interact]' ), live = $( '[data-ixlive]' ), pill = ix.querySelector( 'button' );
 		const shownNow = () => { const c = getComputedStyle( ix ); return c.visibility !== 'hidden' && Number( c.opacity ) > 0.99; };
 		const off0 = getComputedStyle( ix ).visibility === 'hidden';
-		ui.setInteract( { key: 'mars', text: 'Talk to Mars' } );
+		ui.setInteract( { key: 'tars', text: 'Talk to TARS' } );
 		await wait( 220 );
 		const cap = pill.querySelector( 'kbd' );
-		check( 'interact pill: shows the E key cap and "Talk to Mars", centred at the bottom', off0 && shownNow() && cap.textContent === 'E' && pill.querySelector( '.t' ).textContent === 'Talk to Mars' && Math.abs( ix.getBoundingClientRect().left + ix.getBoundingClientRect().width / 2 - innerWidth / 2 ) < 2 && ix.getBoundingClientRect().bottom > innerHeight / 2, `${ pill.textContent }, centre ${ ( ix.getBoundingClientRect().left + ix.getBoundingClientRect().width / 2 ).toFixed( 1 ) } of ${ innerWidth }` );
+		check( 'interact pill: shows the E key cap and "Talk to TARS", centred at the bottom', off0 && shownNow() && cap.textContent === 'E' && pill.querySelector( '.t' ).textContent === 'Talk to TARS' && Math.abs( ix.getBoundingClientRect().left + ix.getBoundingClientRect().width / 2 - innerWidth / 2 ) < 2 && ix.getBoundingClientRect().bottom > innerHeight / 2, `${ pill.textContent }, centre ${ ( ix.getBoundingClientRect().left + ix.getBoundingClientRect().width / 2 ).toFixed( 1 ) } of ${ innerWidth }` );
 		const cs = getComputedStyle( ix ), legendCap = getComputedStyle( hk.querySelector( 'kbd' ) ), pillCap = getComputedStyle( cap );
 		check( 'interact pill: same key-cap style as the legend, panel background as the cockpit legend, 150 ms fade', pillCap.fontSize === legendCap.fontSize && pillCap.borderRadius === legendCap.borderRadius && pillCap.backgroundColor === legendCap.backgroundColor && getComputedStyle( pill ).backgroundColor === 'rgba(10, 11, 12, 0.55)' && /0\.15s/.test( cs.transitionDuration ), `cap ${ pillCap.fontSize }/${ pillCap.backgroundColor }, pill ${ getComputedStyle( pill ).backgroundColor }, transition ${ cs.transitionDuration }` );
-		check( 'interact pill: announced politely to screen readers', live.getAttribute( 'aria-live' ) === 'polite' && live.getAttribute( 'role' ) === 'status' && /Talk to Mars/.test( live.textContent ), live.textContent );
+		check( 'interact pill: announced politely to screen readers', live.getAttribute( 'aria-live' ) === 'polite' && live.getAttribute( 'role' ) === 'status' && /Talk to TARS/.test( live.textContent ), live.textContent );
 		const n0 = events.length;
 		pill.click();
 		check( 'interact pill: a tap on the pill asks for the interaction', events.length === n0 + 1 && events.at( - 1 )[ 0 ] === 'interact', JSON.stringify( events.at( - 1 ) ) );
 		ui.setInteract( { key: 'nav', text: 'Use Nav' } );
 		check( 'interact pill: a screen reads "Use" and its name', pill.querySelector( '.t' ).textContent === 'Use Nav', pill.textContent );
+		ui.setInteract( { key: 'tars-loading', text: 'Loading', loading: true } );
+		await wait( 60 );
+		const n1 = events.length;
+		pill.click();
+		check( 'interact pill: Loading shows no key hint and cannot be acted on', pill.querySelector( '.t' ).textContent === 'Loading' && getComputedStyle( pill.querySelector( 'kbd' ) ).display === 'none' && pill.disabled && events.length === n1 && ! /press E/.test( live.textContent ), pill.textContent + ' / ' + live.textContent );
+		ui.setInteract( { key: 'tars', text: 'Talk to TARS' } );
+		await wait( 60 );
+		check( 'interact pill: ready again shows the key cap and works', getComputedStyle( pill.querySelector( 'kbd' ) ).display !== 'none' && ! pill.disabled && /press E/.test( live.textContent ), pill.textContent );
+		ui.setInteract( { key: 'nav', text: 'Use Nav' } );
 		ui.setInteract( null );
 		await wait( 220 );
 		check( 'interact pill: fades away when nothing is in reach', ! shownNow() && getComputedStyle( ix ).visibility === 'hidden' && live.textContent === '', getComputedStyle( ix ).visibility );

@@ -6,7 +6,7 @@ const checks = [];
 const check = ( name, pass, detail ) => checks.push( { name, pass: !! pass, detail } );
 const SHOTS = location.search.includes( 'shots' );
 
-const SIZES = { worlds: [ 1032, 480 ], nav: [ 1016, 296 ], flight: [ 616, 352 ], galaxy: [ 600, 344 ], clocks: [ 1192, 248 ], mars: [ 960, 320 ] };
+const SIZES = { worlds: [ 1032, 480 ], nav: [ 1016, 296 ], flight: [ 616, 352 ], galaxy: [ 600, 344 ], clocks: [ 1192, 248 ], tars: [ 960, 320 ] };
 
 function pixels( screen, x0, y0, w, h ) {
 
@@ -39,8 +39,8 @@ async function run() {
 	s.flight.setFlight( { speedC: 0.21, radiusM: 14.2, tideGPerM: 0.002, hull: 'OK', spin: 0.94, proximity: 0.12, warn: false } );
 	s.galaxy.setGalaxy( { systems: 1577, followed: 17 } );
 	s.clocks.setClocks( 872, 11528 );
-	s.mars.setFeed( [ 'quest-hud: new world', 'portfolio pushed', '  15 min ago', 'ghostwriter aboard', 'forge quiet 7d', '17 systems followed', 'karpathy shipped' ].map( ( t, i ) => ( { text: t, tone: i === 0 ? 'new' : 'info', at: i } ) ) );
-	s.mars.setLastPoll( 7 );
+	s.tars.setFeed( [ 'quest-hud: new world', 'portfolio pushed', '  15 min ago', 'ghostwriter aboard', 'forge quiet 7d', '17 systems followed', 'karpathy shipped' ].map( ( t, i ) => ( { text: t, tone: i === 0 ? 'new' : 'info', at: i } ) ) );
+	s.tars.setLastPoll( 7 );
 
 	// every painter draws, sizes right, nothing blank
 	for ( const [ k, scr ] of Object.entries( s ) ) {
@@ -57,6 +57,32 @@ async function run() {
 		check( `${ k }: has lit pixels`, lit > 20, `${ lit } samples` );
 
 	}
+
+	// dpr 2: the canvases hold twice the pixels per side ( crisp text on a dpr 2 display ), the same picture and the same hit map
+	const s2 = createScreens( { dpr: 2 } );
+	s2.worlds.setWorlds( list );
+	s2.nav.setBodies( list.slice( 0, 6 ).map( ( w, i ) => ( { name: w.name, angle: i * 1.05, r: 4 + i * 5 } ) ) );
+	s2.flight.setFlight( { speedC: 0.21, radiusM: 14.2, tideGPerM: 0.002, hull: 'OK', spin: 0.94, proximity: 0.12, warn: false } );
+	s2.galaxy.setGalaxy( { systems: 1577, followed: 17 } );
+	s2.clocks.setClocks( 872, 11528 );
+	s2.tars.setFeed( [ 'quest-hud: new world', 'portfolio pushed' ].map( ( t, i ) => ( { text: t, tone: 'info', at: i } ) ) );
+	for ( const [ k, scr ] of Object.entries( s2 ) ) {
+
+		const [ w2, h2 ] = SIZES[ k ];
+		scr.draw();
+		check( `${ k } at dpr 2: canvas ${ w2 * 2 }x${ h2 * 2 }`, scr.canvas.width === w2 * 2 && scr.canvas.height === h2 * 2 && scr.dpr === 2, `${ scr.canvas.width }x${ scr.canvas.height }` );
+		// the same picture, finer: lit pixels at about 4 times the count, and more distinct edge steps than at dpr 1
+		const lit = ( sc ) => { const d = pixels( sc, 0, 0, sc.canvas.width, sc.canvas.height ); let n = 0; for ( let i = 0; i < d.length; i += 4 ) if ( d[ i ] + d[ i + 1 ] + d[ i + 2 ] > 60 ) n ++; return n; };
+		const base = createScreens()[ k ];
+		scr.draw();
+		const l1 = ( () => { switch ( k ) { case 'worlds': base.setWorlds( list ); break; case 'galaxy': base.setGalaxy( { systems: 1577, followed: 17 } ); break; case 'clocks': base.setClocks( 872, 11528 ); break; default: break; } base.draw(); return lit( base ); } )();
+		const l2 = lit( scr );
+		if ( [ 'worlds', 'galaxy', 'clocks' ].includes( k ) ) check( `${ k } at dpr 2: about 4x the lit pixels of dpr 1`, l2 > l1 * 3 && l2 < l1 * 5, `${ l1 } -> ${ l2 }` );
+
+	}
+
+	// the hit map is in normalised coordinates: the same at dpr 2
+	check( 'worlds at dpr 2: hit map unchanged', ( s2.worlds.hit( 150 / 1032, 89 / 480 ) || {} ).type === 'select', 'select' );
 
 	// worlds
 	const w = s.worlds;
@@ -113,11 +139,14 @@ async function run() {
 	check( 'clocks: no repaint inside the same second', s.clocks.dirty === false, String( s.clocks.dirty ) );
 	s.clocks.setClocks( 2.0, 2.3 );
 	check( 'clocks: repaint when the second changes', s.clocks.dirty === true, String( s.clocks.dirty ) );
+	s.clocks.setClocks( 46800, 46800, 1 ); s.clocks.draw();
+	s.clocks.setClocks( 46800, 46800, 12.4 );
+	check( 'clocks: a changed Earth ratio repaints and shows as "Earth x12.4"', s.clocks.dirty === true && s.clocks.ratio === 'x12.4' && s.clocks.ship === '13:00:00' && s.clocks.outside === '13:00:00', `${ s.clocks.ship } / ${ s.clocks.outside } ${ s.clocks.ratio }` );
 	s.clocks.setClocks( 274328, 9999999 );
 	check( 'clocks: long values draw', s.clocks.draw() === true, 'painted' );
 
 	// clocks edge margin: no lit pixel within 72 canvas px ( 18 logical ) of the left or right edge, for short and long values
-	for ( const [ a2, b2 ] of [ [ 23, 23 ], [ 274328, 9999999 ] ] ) {
+	for ( const [ a2, b2 ] of [ [ 23, 23 ], [ 274328, 9999999 ], [ 86400 * 999 + 86399, 86400 * 999 + 86399 ] ] ) {
 
 		s.clocks.setClocks( a2, b2 );
 		s.clocks.draw();
@@ -131,8 +160,8 @@ async function run() {
 	s.clocks.setClocks( 274328, 9999999 );
 	s.clocks.draw();
 
-	// mars clipping: a very long line must never reach the seam or the right pane
-	const m = s.mars;
+	// tars clipping: a very long line must never reach the seam or the right pane
+	const m = s.tars;
 	for ( const truncate of [ true, false ] ) {
 
 		m.truncate = truncate;
@@ -142,22 +171,22 @@ async function run() {
 		m.draw();
 		const inside = feedPixels( m, 16, 20, 580, 290 );
 		const outside = feedPixels( m, 600, 0, 360, 320 );
-		check( `mars: long feed line stays in its pane (${ truncate ? 'truncated' : 'clip only' })`, inside > 100 && outside === 0, `${ inside } feed pixels inside, ${ outside } across seam/right pane` );
+		check( `tars: long feed line stays in its pane (${ truncate ? 'truncated' : 'clip only' })`, inside > 100 && outside === 0, `${ inside } feed pixels inside, ${ outside } across seam/right pane` );
 		const seam = pixels( m, 608, 16, 12, 288 );
 		let seamBad = 0;
 		for ( let i = 0; i < seam.length; i += 4 ) if ( Math.abs( seam[ i ] - 0x5f ) > 6 || Math.abs( seam[ i + 1 ] - 0x61 ) > 6 || Math.abs( seam[ i + 2 ] - 0x63 ) > 6 ) seamBad ++;
-		check( `mars: seam stays divider gray (${ truncate ? 'truncated' : 'clip only' })`, seamBad === 0, `${ seamBad } off pixels` );
+		check( `tars: seam stays divider gray (${ truncate ? 'truncated' : 'clip only' })`, seamBad === 0, `${ seamBad } off pixels` );
 
 	}
 
 	m.truncate = true;
 	m.setFeed( Array.from( { length: 8 }, ( _, i ) => ( { text: 'line ' + i, tone: 'info', at: i } ) ) );
-	check( 'mars: first 5 feed lines show at once', m.lines.length === 5, String( m.lines.length ) );
+	check( 'tars: first 5 feed lines show at once', m.lines.length === 5, String( m.lines.length ) );
 	m.draw();
 	let repaints = 0, t = 0;
 	for ( let i = 0; i < 100; i ++ ) { m.update( 0.1 ); t += 0.1; if ( m.draw() ) repaints ++; }
-	check( 'mars: queue drains and repaints stay under 10/s', m.lines.length === 8 && repaints <= 100 && repaints >= 8, `${ repaints } repaints in 10 s, ${ m.lines.length } lines` );
-	check( 'mars: poll counter advances', m.pollShown >= 16, String( m.pollShown ) );
+	check( 'tars: queue drains and repaints stay under 10/s', m.lines.length === 8 && repaints <= 100 && repaints >= 8, `${ repaints } repaints in 10 s, ${ m.lines.length } lines` );
+	check( 'tars: poll counter advances', m.pollShown >= 16, String( m.pollShown ) );
 
 	// idle painters do not repaint
 	let idle = 0;

@@ -7,9 +7,10 @@ import { dirname, resolve } from 'node:path';
 
 const root = resolve( dirname( fileURLToPath( import.meta.url ) ), '..' );
 const PORT = Number( process.env.TEST_PORT || 5198 );
-const server = await createServer( { root, logLevel: 'error', server: { host: '127.0.0.1', port: PORT, strictPort: true } } );
+const server = await createServer( { root, logLevel: 'error', server: { host: '127.0.0.1', port: PORT, strictPort: true, hmr: false, watch: null /* a file synced into the shared worker tree must not reload the page mid-test */ } } );
 await server.listen();
-const browser = await chromium.launch( { channel: 'chrome', headless: true, args: [ '--enable-unsafe-webgpu' ] } );
+const linux = process.platform === 'linux'; // Linux ( the job-runner container ): bundled headless shell, WebGPU through Vulkan; macOS: installed Chrome
+const browser = await chromium.launch( linux ? { headless: true, args: [ '--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-angle=vulkan', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required' ] } : { channel: 'chrome', headless: true, args: [ '--enable-unsafe-webgpu' ] } );
 let failed = 0;
 const check = ( name, pass, detail ) => { console.log( `${ pass ? 'PASS' : 'FAIL' } ${ name }: ${ detail }` ); if ( ! pass ) failed ++; };
 const wait = ( ms ) => new Promise( ( r ) => setTimeout( r, ms ) );
@@ -19,6 +20,7 @@ async function open( q = '' ) {
 	const ctx = await browser.newContext( { viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 } );
 	const page = await ctx.newPage();
 	page.on( 'pageerror', ( e ) => console.log( `[page exception] ${ e.message }` ) );
+	page.on( 'console', ( m ) => { if ( /TARS|tars/.test( m.text() ) ) console.log( `[page ${ m.type() }] ${ m.text().slice( 0, 200 ) }` ); } );
 	await page.goto( `http://127.0.0.1:${ PORT }/${ q }` );
 	await page.waitForFunction( () => window.__app && window.__app.revealed && window.__app.engine.frame > 60, null, { timeout: 90000 } );
 	return page;
@@ -131,6 +133,53 @@ try {
 	const back2 = await until( page, () => __app.mode === 'explore' && __app.flight.state === 'flying', 10000 );
 	check( 'fast pass: Return button goes back to explore', back2, JSON.stringify( await S( () => ( { mode: __app.mode, ui: __app.ui.mode } ) ) ) );
 	await page.close();
+
+	// ---- TARS with the interface hidden: the pill and E still work, and E does nothing while the voice reads Loading
+	{
+
+		const cp = await open( '?mode=cockpit&dpr=0.3' ) /* the voice path needs the main thread: a software-GPU frame at full size takes 10 s+ and starves every timer */;
+		const T = ( fn, arg ) => cp.evaluate( fn, arg );
+		await T( async () => {
+
+			const { TARS } = await import( '/src/cockpit/layout.js' );
+			const ck = __app.cockpit;
+			__app.setWalking( true );
+			ck.feet.set( TARS.base.x - 1, TARS.base.y, TARS.base.z );
+			ck.walkYaw = - Math.PI / 2; ck.walkPitch = 0;
+			window.__realLoading = ck.tarsLoading;
+			ck.tarsLoading = () => true;
+
+		} );
+		await wait( 700 );
+		const n0 = await T( () => __app.tarsVoice.started );
+		await cp.keyboard.press( 'e' );
+		await wait( 500 );
+		const ld = await T( () => ( { hidden: __app.ui.hidden, text: __app.ui.$.ixt.textContent, state: __app.ui.$.ix.dataset.state, n: __app.tarsVoice.started } ) );
+		check( 'cockpit, interface hidden: the pill reads Loading and E does nothing', ld.text === 'Loading' && ld.state === 'loading' && ld.n === n0 /* started lines only: a clip that was already playing may end meanwhile */, JSON.stringify( ld ) + ' before ' + n0 );
+		await T( () => { __app.cockpit.tarsLoading = window.__realLoading; } );
+		await until( cp, () => ! __app.tarsVoice.loading && ! __app.tarsVoice.busy && __app.tarsVoice.queue.length === 0, 60000 );
+		await until( cp, () => { const v = __app.tarsVoice; return v.manifest && Object.keys( v.manifest.clips ).filter( ( id ) => /^(e_|s_|call_)/.test( id ) ).every( ( id ) => v.clips.has( id ) ); }, 90000 ); // the prefetch is done: a pre-rendered reply is in memory
+		await wait( 1000 );
+		const s0 = await T( () => { window.__s0 = __app.tarsVoice.started; return window.__s0; } );
+		await T( () => {
+
+			const v = __app.tarsVoice, real = v.click.bind( v );
+			window.__clicks = [];
+			v.click = () => { const r = real(); window.__clicks.push( { r, t: performance.now() } ); return r; };
+			window.__ek = 0;
+			window.addEventListener( 'keydown', ( e ) => { if ( e.code === 'KeyE' ) window.__ek = performance.now(); }, true );
+
+		} );
+		await T( () => { window.__lt = []; try { new PerformanceObserver( ( l ) => { for ( const e of l.getEntries() ) window.__lt.push( Math.round( e.startTime ) + ':' + Math.round( e.duration ) ); } ).observe( { entryTypes: [ 'longtask' ] } ); } catch { /* none */ } window.__f0 = __app.engine.frame; window.__t0 = performance.now(); } );
+		await T( () => { window.__tr = []; const a = __app.tarsVoice.audio; const iv = setInterval( () => { window.__tr.push( [ Math.round( performance.now() ), a.ctx && a.ctx.state, a.ctx && +a.ctx.currentTime.toFixed( 2 ), __app.tarsVoice.busy, __app.tarsVoice.queue.length ].join( '|' ) ); if ( window.__tr.length > 40 ) clearInterval( iv ); }, 1000 ); } );
+		await cp.keyboard.press( 'e' );
+		const talked = await until( cp, ( n ) => __app.tarsVoice.started > n, 120000, s0 ); // a software-GPU frame of the new cabin takes seconds: the audio start is timed on the audio clock, not on the poll
+		console.log( 'E-to-audio-start ms: ' + await T( () => 'keydown ' + Math.round( __app.tarsVoice.lastStartMs - window.__ek ) + ', handler ' + Math.round( __app.tarsVoice.lastStartMs - window.__clicks[ 0 ].t ) ) );
+		const rd = await T( () => { const v = __app.tarsVoice, t = __app.cockpit.interactTarget(); return { text: __app.ui.$.ixt.textContent, speaking: __app.cockpit.screens.tars.speaking, line: __app.cockpit.screens.tars.lineText, target: t && t.name, tl: t && t.loading, assets: v.assets, busy: v.busy, q: v.queue.length, started: v.started, clicks: window.__clicks, ek: window.__ek, startMs: v.lastStartMs, latencyMs: v.lastStartMs - window.__ek, lastReply: v.lastReply, dropped: v.dropped, s0: window.__s0, walking: __app.cockpit.walking, mode: __app.mode, ctx: v.audio && v.audio.ctx && v.audio.ctx.state, ct: v.audio && v.audio.ctx && v.audio.ctx.currentTime, tr: window.__tr, lt: window.__lt, frames: __app.engine.frame - window.__f0, dt: performance.now() - window.__t0, sc: __app.engine.renderScale, enabled: __app.input.enabled }; } );
+		check( 'cockpit, interface hidden: once ready E plays a reply and the display shows it', talked && rd.text === 'Talk to TARS' && rd.clicks.length > 0 && rd.startMs - rd.clicks[ 0 ].t >= 0 && rd.startMs - rd.clicks[ 0 ].t < 300, JSON.stringify( rd ) );
+		await cp.close();
+
+	}
 
 } finally {
 

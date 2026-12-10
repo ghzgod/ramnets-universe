@@ -6,8 +6,8 @@ export const C = {
 	selBg: '#0c3147', selText: '#ffffff', rule: '#12384c', ring: '#1d4a60', track: '#0a2a3b',
 	btnBg: '#061d2b', btnBorder: '#1d4a60', btnHover: '#0a2a3b', primaryBorder: '#5a3d12',
 	housing: '#000000',
-	marsBezel: '#0b0b0c', marsPane: '#0f1317', marsFeed: '#7fb3ff', marsFeedHead: '#cfe3ff', marsNew: '#f0c070',
-	marsGreen: '#4fc46a', marsGreenHead: '#9ee8b0', marsGreenDim: '#2f8a45', marsTrack: '#123a1c', marsSeam: '#5f6163',
+	tarsBezel: '#0b0b0c', tarsPane: '#0f1317', tarsFeed: '#7fb3ff', tarsFeedHead: '#cfe3ff', tarsNew: '#f0c070',
+	tarsGreen: '#4fc46a', tarsGreenHead: '#9ee8b0', tarsGreenDim: '#2f8a45', tarsTrack: '#123a1c', tarsSeam: '#5f6163',
 };
 
 export const FAMILY = '"Martian Mono"';
@@ -76,8 +76,23 @@ export class Screen {
 		this.canvas.width = width;
 		this.canvas.height = height;
 		this.ctx = this.canvas.getContext( '2d' );
+		this.dpr = 1;
 		this.dirty = true;
 		ready.then( () => { this.dirty = true; } );
+
+	}
+
+	// The canvas follows the device pixel ratio: width x height stay the painters' units, the canvas holds dpr times as many pixels
+	// ( crisp text on a dpr 2 display ). Marks the screen dirty; the owner re-uploads the texture.
+	setDpr( dpr ) {
+
+		dpr = Math.min( 4, Math.max( 1, dpr || 1 ) );
+		if ( dpr === this.dpr ) return false;
+		this.dpr = dpr;
+		this.canvas.width = Math.round( this.width * dpr );
+		this.canvas.height = Math.round( this.height * dpr );
+		this.dirty = true;
+		return true;
 
 	}
 
@@ -88,7 +103,7 @@ export class Screen {
 		this.dirty = false;
 		const ctx = this.ctx;
 		ctx.save();
-		ctx.setTransform( 1, 0, 0, 1, 0, 0 );
+		ctx.setTransform( this.dpr, 0, 0, this.dpr, 0, 0 );
 		ctx.clearRect( 0, 0, this.width, this.height );
 		this.paint( ctx );
 		ctx.restore();

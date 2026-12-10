@@ -20,6 +20,6 @@ Music by Kevin MacLeod (incompetech.com), licensed under Creative Commons: By At
 - "Eternal Hope": https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100238
 Changes: converted to 160 kbps MP3 and tags reduced to title and artist; no edits to the audio.
 
-## Voice (Mars speaks in the cockpit, run in the browser)
+## Voice (Tars speaks in the cockpit, run in the browser)
 - Kokoro-82M text to speech model, Apache License 2.0: https://huggingface.co/hexgrad/Kokoro-82M (ONNX weights from onnx-community/Kokoro-82M-v1.0-ONNX, fetched on first use, not bundled)
 - kokoro-js, Apache License 2.0: https://github.com/hexgrad/kokoro

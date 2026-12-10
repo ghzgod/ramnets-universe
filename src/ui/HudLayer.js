@@ -13,7 +13,7 @@ import { GPU } from '../engine/gpu/GPU.js';
 import { UniformBlock } from '../engine/gpu/Uniforms.js';
 import { RenderTarget, StorageBuffer, Texture } from '../engine/gpu/Texture.js';
 import { FullscreenPass } from '../engine/render/FullscreenPass.js';
-import { formatClock } from './format.js';
+import { formatTod, formatRatio } from '../flight/earthClock.js';
 import { TagLayer, TAG_WGSL } from './TagLayer.js';
 import { LinePass } from '../nav/LinePass.js';
 import { NavBall } from '../nav/NavBall.js';
@@ -363,7 +363,7 @@ export class HudLayer {
 		if ( sh.cockpit ) return 'c|' + ( sh.forecast || '' ) + '|' + ( sh.course ? sh.course.name + Math.round( ( sh.course.bearingDeg || 0 ) * 4 ) : '' );
 		return [
 			( sh.speedC || 0 ).toFixed( 3 ), ( sh.radiusM || 0 ).toFixed( 2 ), sh.rIsco.toFixed( 2 ), sh.rPhoton.toFixed( 2 ), sh.rHorizon.toFixed( 2 ),
-			Math.round( ( sh.thrust || 0 ) * 100 ), formatClock( sh.shipClock ), formatClock( sh.outsideClock ),
+			Math.round( ( sh.thrust || 0 ) * 100 ), formatTod( sh.shipClock ), formatTod( sh.outsideClock ), formatRatio( sh.earthRatio ),
 			sh.nearest ? sh.nearest.name + sh.nearest.dist.toFixed( 1 ) : '', Math.round( ( sh.bearingDeg || 0 ) * 4 ),
 			sh.tide ? sh.tide.tau.toFixed( 1 ) + sh.tide.stretchNose.toFixed( 1 ) + Math.round( sh.tide.noseAheadM ) + sh.tide.toSingularityS.toFixed( 1 ) : '',
 			sh.course ? sh.course.name + Math.round( ( sh.course.bearingDeg || 0 ) * 4 ) : '',
@@ -587,10 +587,39 @@ export class HudLayer {
 		// labels need to stand clear of the hull
 		const critStr = [ sh.rIsco, sh.rPhoton, sh.rHorizon ].map( ( v, i ) => `${ ( phone ? [ 'ISCO', 'photon', 'horizon' ] : [ 'innermost stable orbit', 'photon orbit', 'event horizon' ] )[ i ] } ${ v.toFixed( 2 ) }` );
 		let L = cx - hx, R = cx + hx;
-		if ( phone ) { L = 16; R = W - 16; } else {
+		let tpC = cy, tpH = 220 * s; // the tapes' centre row and half length: a phone shortens them into the band above the hull
+		let Lb = L, thrustRight = false; // the thrust bar's left edge; it moves to the right of the hull when there is no room on the left
+		const critW = Math.max( ...critStr.map( ( t ) => rec.width( [ { s: t, font: MID_FONT( s ) } ] ) ) );
+		if ( phone ) {
 
-			if ( keep ) L = Math.max( L, keep[ 2 ] + 16 );
-			if ( hull ) R = Math.min( W - 24, Math.max( R, hull[ 2 ] + 8 + 20 * s + Math.max( ...critStr.map( ( t ) => rec.width( [ { s: t, font: MID_FONT( s ) } ] ) ) ) ) );
+			L = Lb = 16; R = W - 16;
+			if ( hull ) {
+
+				// the craft fills the middle of a phone, so there is no beside: both tapes sit in the band between the heading tape and the hull
+				const top = cy - 275 * s, bot = hull[ 1 ] - 12;
+				tpH = Math.max( 40 * s, ( bot - top ) / 2 );
+				tpC = Math.min( ( bot + top ) / 2, bot - tpH );
+
+			}
+
+		} else {
+
+			const lo = keep ? keep[ 2 ] + 16 : 16; // clear of the keys legend
+			if ( keep ) L = Math.max( L, lo );
+			Lb = L;
+			if ( hull ) {
+
+				// the velocity tape stands left of the hull when it fits between the legend and the hull, else to its right ( the radius tape follows )
+				const wV = 36 * s + rec.width( [ { s: '0.160', font: BIG_FONT( s ) }, { s: ' c', font: UNIT_FONT( s ) } ] ) + 8;
+				const wR = Math.max( 20 * s + critW, 30 * s + rec.width( [ { s: '100.00', font: BIG_FONT( s ) }, { s: ' M', font: UNIT_FONT( s ) } ] ) ) + 8;
+				let bound = hull[ 2 ] + 8;
+				if ( hull[ 0 ] - 12 - wV >= lo ) L = Math.max( lo, Math.min( L, hull[ 0 ] - 12 - wV ) );
+				else { L = hull[ 2 ] + 16; Lb = lo; bound = L + wV + 16; }
+				R = Math.min( W - 24, Math.max( R, bound + wR ) );
+				if ( L < hull[ 2 ] ) Lb = L;
+				thrustRight = hull[ 0 ] - 12 - Lb < 90 * s;
+
+			}
 
 		}
 
@@ -686,49 +715,49 @@ export class HudLayer {
 		// velocity tape (left), ticks scroll with speed
 		const v0 = sh.speedC || 0;
 		const PXC = 2000 * s;
-		rec.line( [ [ L, cy - 220 * s ], [ L, cy + 220 * s ] ], ink( 0.35 ) );
-		rec.area( 'velocity tape', L - 2, cy - 220 * s, L + 12 * s, cy + 220 * s );
-		lbl( 'Velocity', L, cy - 245 * s );
-		const first = Math.ceil( Math.max( 0, v0 - 210 * s / PXC ) / 0.025 - 1e-9 );
-		for ( let n = first; n * 0.025 <= v0 + 210 * s / PXC; n ++ ) {
+		rec.line( [ [ L, tpC - tpH ], [ L, tpC + tpH ] ], ink( 0.35 ) );
+		rec.area( 'velocity tape', L - 2, tpC - tpH, L + 12 * s, tpC + tpH );
+		lbl( 'Velocity', L, tpC - tpH - 25 * s );
+		const first = Math.ceil( Math.max( 0, v0 - ( tpH - 10 * s ) / PXC ) / 0.025 - 1e-9 );
+		for ( let n = first; n * 0.025 <= v0 + ( tpH - 10 * s ) / PXC; n ++ ) {
 
-			const v = n * 0.025, y = cy - ( v - v0 ) * PXC;
-			if ( Math.abs( y - cy ) < 6 * s || Math.abs( y - cy ) > 210 * s ) continue;
+			const v = n * 0.025, y = tpC - ( v - v0 ) * PXC;
+			if ( Math.abs( y - tpC ) < 6 * s || Math.abs( y - tpC ) > tpH - 10 * s ) continue;
 			const major = n % 2 === 0;
 			rec.line( [ [ L, y ], [ L + ( major ? 10 : 6 ) * s, y ] ], ink( 0.7 ) );
-			if ( major && Math.abs( y - cy ) > 28 * s ) mid( v.toFixed( 2 ), L + 20 * s, y, 'left', ink( 0.5 ) );
+			if ( major && Math.abs( y - tpC ) > 28 * s ) mid( v.toFixed( 2 ), L + 20 * s, y, 'left', ink( 0.5 ) );
 
 		}
 
-		rec.poly( [ [ L + 14 * s, cy ], [ L + 24 * s, cy - 8 * s ], [ L + 24 * s, cy + 8 * s ] ], ink( 0.9 ) );
-		big( v0.toFixed( 3 ), ' c', L + 36 * s, cy, 'left', ink( 0.92 ) );
+		rec.poly( [ [ L + 14 * s, tpC ], [ L + 24 * s, tpC - 8 * s ], [ L + 24 * s, tpC + 8 * s ] ], ink( 0.9 ) );
+		big( v0.toFixed( 3 ), ' c', L + 36 * s, tpC, 'left', ink( 0.92 ) );
 
 		// radius tape (right), log scale
 		const rad = Math.max( 1e-3, sh.radiusM || 1 );
 		const K = 110 * s;
 		const ptr = warn ? dng : ink( 0.9 );
-		rec.line( [ [ R, cy - 220 * s ], [ R, cy + 220 * s ] ], ink( 0.35 ) );
-		rec.area( 'radius tape', R - 12 * s, cy - 220 * s, R + 2, cy + 220 * s );
-		lbl( 'Radius', R, cy - 245 * s, 'right' );
+		rec.line( [ [ R, tpC - tpH ], [ R, tpC + tpH ] ], ink( 0.35 ) );
+		rec.area( 'radius tape', R - 12 * s, tpC - tpH, R + 2, tpC + tpH );
+		lbl( 'Radius', R, tpC - tpH - 25 * s, 'right' );
 		for ( let n = - 4; n < 30; n ++ ) {
 
-			const y = cy + K * Math.log( rad / Math.pow( 1.5, n ) );
-			if ( Math.abs( y - cy ) < 8 * s || Math.abs( y - cy ) > 210 * s ) continue;
+			const y = tpC + K * Math.log( rad / Math.pow( 1.5, n ) );
+			if ( Math.abs( y - tpC ) < 8 * s || Math.abs( y - tpC ) > tpH - 10 * s ) continue;
 			rec.line( [ [ R, y ], [ R - ( n % 2 ? 6 : 10 ) * s, y ] ], ink( 0.7 ) );
 
 		}
 
-		rec.poly( [ [ R - 14 * s, cy ], [ R - 24 * s, cy - 8 * s ], [ R - 24 * s, cy + 8 * s ] ], ptr );
-		big( rad.toFixed( 2 ), ' M', R - 30 * s, cy, 'right', warn ? dng : ink( 0.92 ) );
+		rec.poly( [ [ R - 14 * s, tpC ], [ R - 24 * s, tpC - 8 * s ], [ R - 24 * s, tpC + 8 * s ] ], ptr );
+		big( rad.toFixed( 2 ), ' M', R - 30 * s, tpC, 'right', warn ? dng : ink( 0.92 ) );
 
 		// critical radii ladder
 		const crit = [ [ 'innermost stable orbit', sh.rIsco, ink( 0.6 ), ink( 0.9 ), 1 ], [ 'photon orbit', sh.rPhoton, rgba( DANGER, 0.8 ), rgba( DANGER, 0.75 ), 1.5 ], [ 'event horizon', sh.rHorizon, dng, dng, 2 ] ];
-		const ys = crit.map( ( c ) => cy + K * Math.log( rad / c[ 1 ] ) );
-		const gap = 32 * s;
-		ys[ 0 ] = Math.max( ys[ 0 ], cy + 100 * s );
+		const ys = crit.map( ( c ) => tpC + K * Math.log( rad / c[ 1 ] ) );
+		const gap = tpH < 220 * s ? 20 * s : 32 * s; // a short tape packs the ladder closer
+		ys[ 0 ] = Math.max( ys[ 0 ], tpC + ( tpH < 220 * s ? 26 * s : 100 * s ) );
 		ys[ 1 ] = Math.max( ys[ 1 ], ys[ 0 ] + gap );
 		ys[ 2 ] = Math.max( ys[ 2 ], ys[ 1 ] + gap );
-		const cap = cy + 210 * s;
+		const cap = tpC + tpH - 10 * s;
 		if ( ys[ 2 ] > cap ) { ys[ 2 ] = cap; ys[ 1 ] = Math.min( ys[ 1 ], cap - gap ); ys[ 0 ] = Math.min( ys[ 0 ], ys[ 1 ] - gap ); }
 		crit.forEach( ( c, i ) => {
 
@@ -739,21 +768,23 @@ export class HudLayer {
 		} );
 
 		// bottom row: the thrust bar, then the three clocks
-		const by = cy + 292 * s;
+		let by = cy + 292 * s;
+		if ( phone && hull ) by = Math.max( by, hull[ 3 ] + 14 + 64 * s ); // below the hull, not across it
 		const th = Math.max( 0, Math.min( 1, sh.thrust || 0 ) );
-		const tby = phone ? by - 64 * s : by; // a phone: the thrust bar takes its own row above the clocks
-		const barEnd = hull ? Math.min( L + 180 * s, hull[ 0 ] - 12 ) : L + 180 * s; // short of the hull
-		lbl( 'Thrust', L, tby - 16 * s + 7 );
+		const tby = phone ? by - 64 * s : thrustRight ? by - 56 * s : by; // a phone, or a bar right of the hull: the thrust bar takes its own row above the clocks
+		const Lt = thrustRight ? hull[ 2 ] + 16 : Lb;
+		const barEnd = hull && ! thrustRight && tby - 16 * s < hull[ 3 ] + 4 ? Math.min( Lt + 180 * s, hull[ 0 ] - 12 ) : Lt + 180 * s; // short of the hull
+		lbl( 'Thrust', Lt, tby - 16 * s + 7 );
 		const barY = tby - 16 * s + 24;
-		rec.line( [ [ L, barY ], [ barEnd, barY ] ], ink( 0.3 ) );
-		rec.area( 'thrust bar', L, barY - 2, barEnd, barY + 2 );
-		if ( th > 0 ) rec.line( [ [ L, barY ], [ L + ( barEnd - L ) * th, barY ] ], ink( 0.92 ), 3 );
-		mid( `${ Math.round( th * 100 ) }%`, L, barY + 19 * s );
+		rec.line( [ [ Lt, barY ], [ barEnd, barY ] ], ink( 0.3 ) );
+		rec.area( 'thrust bar', Lt, barY - 2, barEnd, barY + 2 );
+		if ( th > 0 ) rec.line( [ [ Lt, barY ], [ Lt + ( barEnd - Lt ) * th, barY ] ], ink( 0.92 ), 3 );
+		mid( `${ Math.round( th * 100 ) }%`, Lt, barY + 19 * s );
 		const nearStr = sh.nearest ? `${ sh.nearest.name } ${ sh.nearest.dist.toFixed( 1 ) } M` : 'none';
-		const outStr = formatClock( sh.outsideClock ), shipStr = formatClock( sh.shipClock );
+		const outStr = formatTod( sh.outsideClock ), shipStr = formatTod( sh.shipClock ); // the ship clock is the local time of day, Earth runs at dtdtau
 		const wLbl = ( str ) => rec.width( [ { s: str, font: LBL_FONT( s ), ls: 0.63 * s } ] ), wMid = ( str ) => rec.width( [ { s: str, font: MID_FONT( s ) } ] );
 		const edge = W < 640 ? 14 : 32, gapX = 32;
-		const clocks = [ [ 'Ship clock', shipStr ], [ 'Outside', outStr ], [ 'Nearest', nearStr ] ].map( ( [ l, v ] ) => ( { l, v, w: Math.max( wLbl( l ), wMid( v ) ) } ) );
+		const clocks = [ [ 'Ship clock', shipStr ], [ `Earth ${ formatRatio( sh.earthRatio ) }`, outStr ], [ 'Nearest', nearStr ] ].map( ( [ l, v ] ) => ( { l, v, w: Math.max( wLbl( l ), wMid( v ) ) } ) );
 		const putClock = ( c, x, y, align = 'left' ) => { lbl( c.l, x, y + 7, align ); mid( c.v, x, y + 30 * s, align ); };
 		if ( hull && phone ) {
 
@@ -765,10 +796,11 @@ export class HudLayer {
 		} else if ( hull ) {
 
 			// beside the hull, to its right, wrapping to a second row when they run out of width
-			let x = hull[ 2 ] + 16, y = by;
+			const x0 = hull[ 2 ] + 16;
+			let x = x0, y = by;
 			for ( const c of clocks ) {
 
-				if ( x + c.w > W - edge && x > hull[ 2 ] + 16 ) { x = hull[ 2 ] + 16; y += 62 * s; }
+				if ( x + c.w > W - edge && x > x0 ) { x = x0; y += 62 * s; }
 				putClock( c, x, y );
 				x += c.w + gapX;
 

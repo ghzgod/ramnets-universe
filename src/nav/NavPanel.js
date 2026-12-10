@@ -115,7 +115,7 @@ export class NavPanel {
 
 			this._set( 'speed', this.speed, d.speedText );
 			this._set( 'frame', this.frame, d.frameText );
-			this._set( 'warp', this.warp, d.warp > 1 ? `x${ d.warp }` : 'x1' );
+			this._set( 'warp', this.warp, `Warp ${ d.warp }` );
 			this.warp.dataset.on = d.warp > 1 ? '1' : '0';
 			for ( const [ id, b ] of this.buttons ) b.setAttribute( 'aria-pressed', id === d.hold ? 'true' : 'false' );
 

@@ -8,9 +8,10 @@ import { fileURLToPath } from 'node:url';
 
 const root = resolve( dirname( fileURLToPath( import.meta.url ) ), '..' );
 const PORT = Number( process.env.AUDIO_PORT || 5216 );
-const server = await createServer( { root, logLevel: 'error', server: { host: '127.0.0.1', port: PORT, strictPort: true } } );
+const server = await createServer( { root, logLevel: 'error', server: { host: '127.0.0.1', port: PORT, strictPort: true, hmr: false, watch: null } } );
 await server.listen();
-const browser = await chromium.launch( { channel: 'chrome', headless: true, args: [ '--autoplay-policy=no-user-gesture-required' ] } );
+const linux = process.platform === 'linux'; // Linux ( the job-runner container ): bundled headless shell, WebGPU through Vulkan; macOS: installed Chrome
+const browser = await chromium.launch( linux ? { headless: true, args: [ '--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-angle=vulkan', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required' ] } : { channel: 'chrome', headless: true, args: [ '--autoplay-policy=no-user-gesture-required' ] } );
 let failed = 0;
 
 try {

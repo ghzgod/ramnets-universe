@@ -166,7 +166,7 @@ export class SpaceAudio {
 		this._musicPlaying = false;
 		this._musicWanted = false;
 		this._musicVolume = 0.5;
-		this._duck = 1; // 0..1 multiplier on the music while Mars speaks
+		this._duck = 1; // 0..1 multiplier on the music while Tars speaks
 		this._duckTimer = null;
 		this._track = TRACKS.main;
 		this._trackUrl = TRACKS.main.url;

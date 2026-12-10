@@ -17,9 +17,13 @@ if ( ! names.length ) {
 }
 
 const PORT = Number( process.env.TEST_PORT || 5195 );
-const server = await createServer( { root, logLevel: 'error', server: { host: '127.0.0.1', port: PORT, strictPort: true, hmr: false } } ); // no hot reload: an edit elsewhere must not restart a running suite
+const server = await createServer( { root, logLevel: 'error', server: { host: '127.0.0.1', port: PORT, strictPort: true, hmr: false, watch: null } } ); // no hot reload: an edit elsewhere must not restart a running suite
 await server.listen();
-const browser = await chromium.launch( { channel: 'chrome', headless: true, args: [ '--enable-unsafe-webgpu' ] } );
+// macOS: installed Chrome, unchanged. Linux ( the job-runner container ): bundled Chromium headless shell, WebGPU through Vulkan.
+const linux = process.platform === 'linux';
+const browser = await chromium.launch( linux
+	? { headless: true, args: [ '--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-angle=vulkan', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', ...( process.env.TEST_CHROME_ARGS ? process.env.TEST_CHROME_ARGS.split( ' ' ) : [] ) ] }
+	: { channel: 'chrome', headless: true, args: [ '--enable-unsafe-webgpu', '--autoplay-policy=no-user-gesture-required' ] } ); // the voice suite resumes an AudioContext with no gesture
 let failed = 0;
 
 try {

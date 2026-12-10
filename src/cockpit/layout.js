@@ -23,13 +23,15 @@ export const WINDOW = [
 // usable width, and on a phone ( aspect <= 0.55 ) tightened to PHONE_FOV and tilted a little up, so the quilted ceiling
 // and the empty lower dash drop out: the windshield and the hole fill the upper half, the screen stack the lower half.
 export const PHONE_FOV = 70, PHONE_PITCH = - 11 * Math.PI / 180;
+const LAND_PITCH = - 0.05; // landscape: 3 degrees down at rest
+
 export function cockpitView( aspect ) {
 
 	const a = Math.min( 1, aspect || 1 );
 	const wide = Math.min( 105, 2 * Math.atan( Math.tan( 40 * Math.PI / 180 ) / a ) * 180 / Math.PI );
 	let p = Math.min( 1, Math.max( 0, ( 0.9 - a ) / 0.35 ) );
 	p = p * p * ( 3 - 2 * p );
-	return { fov: wide + ( PHONE_FOV - wide ) * p, pitch: PHONE_PITCH * p };
+	return { fov: wide + ( PHONE_FOV - wide ) * p, pitch: LAND_PITCH + ( PHONE_PITCH - LAND_PITCH ) * p }; 
 
 }
 
@@ -44,8 +46,8 @@ export function dirOf( yawDeg, elevDeg, out = new Vector3() ) {
 // ---- the dash face: a plan curve, tilted toward the pilot, between the lip crest and the knees
 export const LIP_Y = - 0.27;
 export const FACE_TOP_Y = - 0.30;
-export const FACE_TILT = 0.30; // dz per metre of drop
-export const dashZ0 = ( x ) => - 1.0 + 0.16 * ( x / 1.3 ) * ( x / 1.3 );
+export const FACE_TILT = 0.364; // dz per metre of drop: 20 degrees back
+export const dashZ0 = ( x ) => - 0.70 + 0.16 * ( x / 1.3 ) * ( x / 1.3 );
 export const dashFaceZ = ( x, y ) => dashZ0( x ) + 0.04 + ( FACE_TOP_Y - y ) * FACE_TILT;
 export const dashNormal = ( x, y, out = new Vector3() ) => out.set( - 0.32 * x / 1.69, FACE_TILT, 1 ).normalize();
 
@@ -78,7 +80,7 @@ function quadAt( cx, cy, wpx, aspect, lift = 0.004 ) {
 
 // the six screens. canvas sizes follow the screens contract; boxes are the mockup's pixel boxes.
 export const CANVAS = {
-	worlds: [ 1032, 480 ], nav: [ 1016, 296 ], flight: [ 616, 352 ], galaxy: [ 600, 344 ], clocks: [ 1192, 248 ], mars: [ 960, 320 ],
+	worlds: [ 1032, 480 ], nav: [ 1016, 296 ], flight: [ 616, 352 ], galaxy: [ 600, 344 ], clocks: [ 1192, 248 ], tars: [ 960, 320 ],
 };
 
 const MOCK_BOX = {
@@ -89,21 +91,21 @@ const MOCK_BOX = {
 	galaxy: [ 1033, 590, 116 ],
 };
 
-// Mars: the cabin service robot, 1.45 m tall, standing on the cabin floor and facing the aisle. Numbers are in his own frame
+// Tars: the cabin service robot, standing on the cabin floor in his bay behind the seats and facing forward toward them. Numbers are in his own frame
 // ( x = right, y up from the floor, z = the way he faces ); base is the floor point under him, in ship space.
-export const MARS = {
+export const TARS = {
 	h: 1.45,
 	d: 0.30, // body depth at the hip
 	halfW: 0.21, // half width at the hip: the reach box the walking prompt and the pointer use
-	base: new Vector3( 1.98, - 1.66, - 2.05 ),
+	base: new Vector3( 1.25, - 1.21, 2.35 ), // overwritten by tarsPlace.js from the craft constants: in his bay behind the seats
 	normal: new Vector3(),
 	right: new Vector3(),
 	headY: 1.13, headH: 0.32, // the head segment sits on a 1.5 cm neck groove
 	faceZ: 0.1135, // the flat face plate of the head, in front of the head centre
 	visorY: 1.30, visorW: 0.30, visorH: 0.10, // the recessed visor screen
 };
-MARS.normal.set( - MARS.base.x, 0, - MARS.base.z ).normalize();
-MARS.right.set( MARS.normal.z, 0, - MARS.normal.x );
+TARS.normal.set( - TARS.base.x, 0, - TARS.base.z ).normalize();
+TARS.right.set( TARS.normal.z, 0, - TARS.normal.x );
 
 export function screenQuads() {
 
@@ -115,10 +117,10 @@ export function screenQuads() {
 
 	}
 
-	// Mars' visor: a 0.30 x 0.10 glass cover on the flat face plate of his head ( the head turns, the cockpit moves the quad with it )
-	const c = MARS.base.clone().addScaledVector( MARS.normal, MARS.faceZ + 0.0012 );
-	c.y = MARS.base.y + MARS.visorY;
-	q.mars = { center: c, right: MARS.right.clone(), up: new Vector3( 0, 1, 0 ), normal: MARS.normal.clone(), w: MARS.visorW, h: MARS.visorH };
+	// Tars' visor: a 0.30 x 0.10 glass cover on the flat face plate of his head ( the head turns, the cockpit moves the quad with it )
+	const c = TARS.base.clone().addScaledVector( TARS.normal, TARS.faceZ + 0.0012 );
+	c.y = TARS.base.y + TARS.visorY;
+	q.tars = { center: c, right: TARS.right.clone(), up: new Vector3( 0, 1, 0 ), normal: TARS.normal.clone(), w: TARS.visorW, h: TARS.visorH };
 	return q;
 
 }

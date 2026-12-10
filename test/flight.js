@@ -16,7 +16,12 @@ import * as K from '../src/physics/kerrCPU.js';
 import { pointToOut, jacobianToOut, mulMV, dot4, uFromState, stateFromU, zamoGamma } from '../src/flight/charts.js';
 import { exploreTetrad, viewTetrad, buildTetrad } from '../src/flight/tetrad.js';
 import { zamoU } from '../src/flight/charts.js';
-import { ShipFlight, BETA_CRUISE, BETA_AFTERBURNER, GAMMA_MAX } from '../src/flight/ShipFlight.js';
+import { ShipFlight, BETA_CRUISE, BETA_AFTERBURNER, GAMMA_MAX, THRUST, AFTERBURNER } from '../src/flight/ShipFlight.js';
+import { zamoOrbitalSpeed } from '../src/physics/orbits.js';
+import { ShipControl, ALPHA, INERTIA } from '../src/ship/ShipControl.js';
+import { Hold } from '../src/nav/hold.js';
+import { Quaternion, Vector3 } from '../src/engine/math/index.js';
+import { EarthClock, formatTod, formatRatio } from '../src/flight/earthClock.js';
 import { stretchS, tidalGPerM, tideReadouts, TAIL_Z, NOSE_Z, HULL_LEN, TAU_LOST } from '../src/flight/tide.js';
 import { EXIT_Z, HULL } from '../src/ship/ShipGeometry.js';
 
@@ -542,6 +547,346 @@ function checkForwardView() {
 
 }
 
+
+// ---------------------------------------------------------------------------------- gravity: the geodesic keeps pulling the ship in
+
+// proper acceleration a ZAMO-rest ship needs to hold its radius ( equatorial ): |grad ln alpha| = sqrt( Delta ) / r d( ln alpha ) / dr, alpha^2 = Delta r^2 / A
+const hoverAccel = ( r, a = A_SPIN ) => {
+
+	const lna = ( x ) => { const D = x * x - 2 * x + a * a; return 0.5 * Math.log( D * x * x / ( ( x * x + a * a ) ** 2 - a * a * D ) ); };
+	const e = 1e-6, D = r * r - 2 * r + a * a;
+	return Math.sqrt( D ) / r * ( lna( r + e ) - lna( r - e ) ) / ( 2 * e );
+
+};
+
+// the radius where the afterburner's thrust ( THRUST x AFTERBURNER, c per M ) equals the hover acceleration: bisection from the horizon out
+function hoverRadius( a = A_SPIN ) {
+
+	const need = THRUST * AFTERBURNER, rH = K.horizon( a );
+	let lo = rH + 1e-6, hi = 3;
+	for ( let i = 0; i < 80; i ++ ) { const m = ( lo + hi ) / 2; if ( hoverAccel( m, a ) > need ) lo = m; else hi = m; }
+	return lo;
+
+}
+
+// full outward burn ( the pilot re-aims along the outward radial each frame ) from a ZAMO at rest at radius r; ends at r = 30, a crossing, or 60 s
+function climb( r, { ab = true, tilt = 0 } = {} ) {
+
+	const f = new ShipFlight();
+	f.setPose( { world: [ rhoOf( r ), 0, 0 ], observer: 'zamo' } );
+	let rmin = f.radiusM, n = 0;
+	while ( n ++ < 3600 && f.state === 'flying' && f.radiusM < 30 ) {
+
+		const w = f.positionOut, l = Math.hypot( ...w );
+		const out = w.map( ( x ) => x / l );
+		const fwd = tilt ? [ out[ 0 ] * Math.cos( tilt ) + Math.sin( tilt ) * out[ 2 ], out[ 1 ], out[ 2 ] * Math.cos( tilt ) - Math.sin( tilt ) * out[ 0 ] ] : out;
+		f.update( 1 / 60, { forward: fwd, up: [ 0, 1, 0 ], throttle: 1, afterburner: ab } );
+		rmin = Math.min( rmin, f.radiusM );
+
+	}
+
+	return { r: f.radiusM, rmin, state: f.state };
+
+}
+
+function checkGravity() {
+
+	// 1. released at rest at r = 20 M the ship falls in
+	{
+
+		const f = new ShipFlight();
+		f.setPose( { world: [ 0, 0, 20 ], observer: 'static' } );
+		let n = 0, mono = true, prev = f.radiusM;
+		while ( f.state === 'flying' && n ++ < 60 * 600 ) { f.update( 1 / 60, { forward: [ 0, 0, - 1 ], throttle: 0 } ); if ( f.radiusM > prev + 1e-9 ) mono = false; prev = f.radiusM; }
+		check( 'gravity 1: released at rest at r = 20 M the ship falls in', f.state !== 'flying' && mono && f.radiusM < 1.1 * f.rHorizon, `${ f.state } after ${ ( n / 60 ).toFixed( 1 ) } s wall, r ${ fmt( f.radiusM, 4 ) }, r never rose: ${ mono }` );
+
+	}
+
+	// 2. a tangential burn to the circular speed outside the ISCO gives an orbit that holds for several revolutions
+	for ( const r0 of [ 8, 6 ] ) {
+
+		const f = new ShipFlight();
+		f.setPose( { world: [ 0, 0, rhoOf( r0 ) ], observer: 'static' } );
+		const vc = zamoOrbitalSpeed( r0, A_SPIN );
+		let n = 0;
+		f._outputs();
+		while ( f.speedC < vc && n ++ < 20000 ) { f.advanceProper( 0.001, { forward: [ 1, 0, 0 ], throttle: 1, afterburner: true } ); f._outputs(); }
+		const T = 2 * Math.PI * ( r0 ** 1.5 + A_SPIN ), tau0 = f.s.tau;
+		let rmin = 1e9, rmax = 0;
+		while ( f.s.tau - tau0 < 6 * T && f.state === 'flying' ) { f.advanceProper( 0.5 ); const r = K.radius( f.s.P, sp ); rmin = Math.min( rmin, r ); rmax = Math.max( rmax, r ); }
+		const revs = ( f.s.tau - tau0 ) / T;
+		check( `gravity 2: a tangential burn to circular speed at r = ${ r0 } M ( ISCO ${ fmt( f.rIsco, 4 ) } ) holds an orbit for 6 revolutions`, f.state === 'flying' && revs >= 5.99 && rmin > 0.95 * r0 && rmax < 1.05 * r0, `burn to ${ fmt( f.speedC, 4 ) } c ( circular ${ fmt( vc, 4 ) } ), ${ fmt( revs, 4 ) } revolutions, r in [${ fmt( rmin, 4 ) }, ${ fmt( rmax, 4 ) }]` );
+
+	}
+
+	// 3. inside the ISCO a coasting ship plunges, whatever the aim of the nose
+	{
+
+		const parts = [];
+		let all = true;
+		for ( const r0 of [ 2.2, 2.0, 1.8 ] ) {
+
+			const f = new ShipFlight();
+			f.setPose( { world: [ 0, 0, rhoOf( r0 ) ], beta: zamoOrbitalSpeed( r0, A_SPIN ), dir: [ 1, 0, 0 ], observer: 'zamo' } );
+			let n = 0;
+			while ( f.state === 'flying' && n ++ < 60 * 300 ) f.update( 1 / 60, { forward: [ 0, 0, - 1 ], throttle: 0 } );
+			parts.push( `r ${ r0 }: ${ f.state } after ${ ( n / 60 ).toFixed( 1 ) } s` );
+			if ( f.state === 'flying' ) all = false;
+
+		}
+
+		check( 'gravity 3: inside the ISCO ( 2.32 M ) a coasting ship on the circular-speed track plunges', all, parts.join( ', ' ) );
+
+	}
+
+	// 4. from inside the horizon no thrust, afterburner included, increases r
+	{
+
+		let worst = - Infinity, cases = 0, rmax = 0;
+		const fall = new ShipFlight();
+		fall.setPose( { world: [ 0, 0, 20 ], observer: 'static' } ); // a ship that really fell in: no static observer exists below the ergosphere
+		const snaps = [];
+		for ( const r0 of [ 1.40, 1.30, 1.15 ] ) {
+
+			while ( K.radius( fall.s.P, sp ) > r0 ) fall.advanceProper( 0.005, null, { force: true } );
+			snaps.push( JSON.parse( JSON.stringify( fall.s ) ) );
+
+		}
+
+		for ( const snap of snaps ) {
+
+			for ( const [ dx, dy, dz ] of [ [ 1, 0, 0 ], [ - 1, 0, 0 ], [ 0, 0, 1 ], [ 0, 1, 0 ], [ 1, 1, 1 ] ] ) {
+
+				for ( const th of [ 1, - 1 ] ) {
+
+					const f = new ShipFlight();
+					f.s = JSON.parse( JSON.stringify( snap ) );
+					const l = Math.hypot( dx, dy, dz );
+					let prev = K.radius( f.s.P, sp );
+					rmax = Math.max( rmax, prev );
+					for ( let i = 0; i < 20; i ++ ) {
+
+						f.advanceProper( 0.01, { forward: [ dx / l, dy / l, dz / l ], throttle: th, afterburner: true }, { force: true } );
+						const r = K.radius( f.s.P, sp );
+						worst = Math.max( worst, r - prev );
+						prev = r;
+
+					}
+
+					cases ++;
+
+				}
+
+			}
+
+		}
+
+		check( 'gravity 4: from inside the horizon no thrust, afterburner included, in any of 30 aims ever increases r', worst < 0 && rmax < K.horizon( A_SPIN ), `${ cases } burns from r <= ${ fmt( rmax, 4 ) } ( r+ ${ fmt( K.horizon( A_SPIN ), 4 ) } ), largest single-step change in r ${ worst.toExponential( 2 ) }` );
+
+	}
+
+	// 5. the hover radius: where the afterburner can no longer hold position
+	{
+
+		const rc = hoverRadius(), need = THRUST * AFTERBURNER;
+		const bracket = hoverAccel( rc * 1.001 ) < need && hoverAccel( rc * 0.999 ) > need;
+		const inside = [ 0.95, 0.9 ].map( ( k ) => climb( rc * k ) ), outside = [ 1.05, 1.3 ].map( ( k ) => climb( rc * k ) );
+		const trapped = inside.every( ( c ) => c.state !== 'flying' || c.r < rc * 1.0 ), freed = outside.every( ( c ) => c.state === 'flying' && c.r >= 30 );
+		const tilted = climb( rc * 0.95, { tilt: 0.7 } ), tiltOut = climb( rc * 1.3, { tilt: 0.7 } );
+		const main = climb( rc * 1.3, { ab: false } );
+		check( `gravity 5: the afterburner holds position only outside r = ${ fmt( rc, 5 ) } M ( a = ${ A_SPIN }, horizon ${ fmt( K.horizon( A_SPIN ), 5 ) } M, hover acceleration ${ fmt( need, 3 ) } c per M )`, bracket && trapped && freed, `inside: ${ inside.map( ( c ) => `${ c.state } r ${ fmt( c.r, 4 ) }` ).join( ', ' ) }; outside: ${ outside.map( ( c ) => `${ c.state } r ${ fmt( c.r, 4 ) }` ).join( ', ' ) }` );
+		check( 'gravity 5b: angled 40 degrees off the radial the ship still falls in inside that radius; outside it the afterburner swings out, the main engine alone cannot', tilted.state !== 'flying' && tiltOut.state === 'flying' && tiltOut.r >= 30 && main.state !== 'flying', `inside, tilted: ${ tilted.state } r ${ fmt( tilted.r, 4 ) }; at 1.3 x, tilted afterburner: ${ tiltOut.state } r ${ fmt( tiltOut.r, 4 ) }; at 1.3 x, main engine only: ${ main.state } r ${ fmt( main.r, 4 ) }` );
+		window.__hoverRadius = rc;
+
+	}
+
+}
+
+// ---------------------------------------------------------------------------------- attitude: a rigid craft on RCS jets
+
+const D2R = Math.PI / 180;
+
+// a craft and a keyboard / mouse to drive ShipControl without the app
+function rig() {
+
+	const keys = new Set(), look = { x: 0, y: 0 };
+	const input = { down: ( c ) => keys.has( c ), consumeLook: () => { const o = { x: look.x, y: look.y }; look.x = look.y = 0; return o; } };
+	const ship = { quaternion: new Quaternion(), position: new Vector3(), velocity: new Vector3(), throttle: 0, update() {} };
+	return { keys, look, ship, ctl: new ShipControl( ship, input ) };
+
+}
+
+function flightOf( ctl, dt, secs, each ) {
+
+	for ( let i = 0, n = Math.round( secs / dt ); i < n; i ++ ) { ctl.update( dt, true ); if ( each ) each( i * dt + dt ); }
+
+}
+
+function checkAttitude() {
+
+	const dt = 1 / 60;
+	const deg = ( v ) => v / D2R;
+	// inertia, torque, acceleration from the box: about 4 deg/s^2 in pitch and yaw, 6 in roll
+	check( 'attitude: the 10 t, 14 x 6 x 2.5 m box on 850 N jets turns at about 4 deg/s^2 pitch and yaw, 6 deg/s^2 roll', Math.abs( deg( ALPHA.x ) - 4 ) < 0.5 && Math.abs( deg( ALPHA.y ) - 4 ) < 0.6 && Math.abs( deg( ALPHA.z ) - 6 ) < 0.6 && Math.abs( INERTIA.y - 10000 * ( 14 ** 2 + 6 ** 2 ) / 12 ) < 1, `pitch ${ deg( ALPHA.x ).toFixed( 2 ) }, yaw ${ deg( ALPHA.y ).toFixed( 2 ) }, roll ${ deg( ALPHA.z ).toFixed( 2 ) } deg/s^2; I = ${ Math.round( INERTIA.x ) }, ${ Math.round( INERTIA.y ) }, ${ Math.round( INERTIA.z ) } kg m^2` );
+
+	// step input per axis: acceleration never above the jets', rate never above the limit, full rate only after the ramp
+	for ( const [ ax, key, name, lim, minT ] of [ [ 'x', 'ArrowDown', 'pitch', 15, 3.5 ], [ 'y', 'ArrowLeft', 'yaw', 15, 3.5 ], [ 'z', 'KeyA', 'roll', 20, 3.3 ] ] ) {
+
+		const { keys, ctl } = rig();
+		keys.add( key );
+		let aMax = 0, wMax = 0, tFull = NaN, prev = 0;
+		flightOf( ctl, dt, 12, ( t ) => {
+
+			const w = Math.abs( ctl.omega[ ax ] );
+			aMax = Math.max( aMax, Math.abs( ( w - prev ) / dt ) );
+			wMax = Math.max( wMax, w );
+			prev = w;
+			if ( Number.isNaN( tFull ) && w >= lim * D2R - 1e-9 ) tFull = t;
+
+		} );
+		check( `attitude: ${ name } step input: acceleration <= ${ deg( ALPHA[ ax ] ).toFixed( 2 ) } deg/s^2, rate <= ${ lim } deg/s, full rate after >= ${ minT } s`, aMax <= ALPHA[ ax ] * 1.0001 && wMax <= lim * D2R + 1e-9 && tFull >= minT, `peak accel ${ deg( aMax ).toFixed( 3 ) } deg/s^2, peak rate ${ deg( wMax ).toFixed( 3 ) } deg/s, full rate at ${ tFull.toFixed( 2 ) } s` );
+
+	}
+
+	// Shift changes nothing in attitude; release: the damper counter-fires at the same acceleration, the rate decays to zero, no instant stop
+	{
+
+		const { keys, ctl } = rig();
+		keys.add( 'ArrowRight' ); keys.add( 'ShiftLeft' );
+		flightOf( ctl, dt, 10, null );
+		const wFull = Math.abs( ctl.omega.y );
+		keys.delete( 'ArrowRight' );
+		let aMax = 0, prev = wFull, tZero = NaN, early = 0, mono = true;
+		flightOf( ctl, dt, 8, ( t ) => {
+
+			const w = Math.abs( ctl.omega.y );
+			aMax = Math.max( aMax, Math.abs( ( w - prev ) / dt ) );
+			if ( w > prev + 1e-12 ) mono = false;
+			prev = w;
+			if ( Math.abs( t - 0.5 ) < dt / 2 ) early = w;
+			if ( Number.isNaN( tZero ) && w < 1e-9 ) tZero = t;
+
+		} );
+		check( 'attitude: Shift does not raise the rate; on release the rate damper counter-fires at the same acceleration and the rate decays to zero ( no instant stop )', Math.abs( deg( wFull ) - 15 ) < 1e-6 && aMax <= ALPHA.y * 1.0001 && mono && early > 0.5 * wFull && tZero > 3 && tZero < 5, `held ${ deg( wFull ).toFixed( 3 ) } deg/s with Shift, 0.5 s after release ${ deg( early ).toFixed( 2 ) } deg/s, zero after ${ tZero.toFixed( 2 ) } s, peak decel ${ deg( aMax ).toFixed( 3 ) } deg/s^2` );
+
+	}
+
+	// the mouse moves a virtual stick that springs back with a 0.35 s time constant; deflection x limit is the commanded rate
+	{
+
+		const { look, ctl } = rig();
+		look.x = 5000; // a huge flick: the stick clamps at full deflection
+		ctl.update( dt, true );
+		const s0 = Math.abs( ctl.stick.y );
+		let s1 = 0, wMax = Math.abs( ctl.omega.y );
+		flightOf( ctl, dt, 0.35, ( ) => { wMax = Math.max( wMax, Math.abs( ctl.omega.y ) ); } );
+		s1 = Math.abs( ctl.stick.y );
+		const tau = - 0.35 / Math.log( s1 / s0 );
+		flightOf( ctl, dt, 8, ( ) => { wMax = Math.max( wMax, Math.abs( ctl.omega.y ) ); } );
+		check( 'attitude: a mouse flick clamps the stick at 1, it springs back with about a 0.35 s time constant, the rate stays under 15 deg/s and returns to zero', s0 > 0.95 && s0 <= 1 && Math.abs( tau - 0.35 ) < 0.02 && wMax <= 15 * D2R + 1e-9 && Math.abs( ctl.omega.y ) < 1e-9, `stick ${ s0.toFixed( 3 ) } -> ${ s1.toFixed( 3 ) } in 0.35 s ( tau ${ tau.toFixed( 3 ) } s ), peak rate ${ deg( wMax ).toFixed( 3 ) } deg/s, final ${ ctl.omega.y.toExponential( 1 ) }` );
+
+	}
+
+	// the jets follow the real firing: full while the rate changes, zero while it coasts
+	{
+
+		const { keys, ctl } = rig();
+		keys.add( 'ArrowDown' );
+		let first = 0, cruise = 0, brake = 0;
+		flightOf( ctl, dt, 1, ( ) => { first = ctl.rcs.x; } );
+		flightOf( ctl, dt, 6, ( ) => { cruise = ctl.rcs.x; } );
+		keys.delete( 'ArrowDown' );
+		flightOf( ctl, dt, 1, ( ) => { brake = ctl.rcs.x; } );
+		check( 'attitude: the RCS signal is the actual jet firing: +1 while accelerating, 0 at the limit rate, -1 while the damper brakes', first > 0.99 && Math.abs( cruise ) < 1e-9 && brake < - 0.99, `accelerating ${ first.toFixed( 3 ) }, at limit ${ cruise.toFixed( 3 ) }, braking ${ brake.toFixed( 3 ) }` );
+
+	}
+
+	// the main engine spools: 2 s up, 1 s down
+	{
+
+		const { keys, ctl } = rig();
+		keys.add( 'KeyW' );
+		let half = 0;
+		flightOf( ctl, dt, 1, ( ) => { half = ctl.engine; } );
+		flightOf( ctl, dt, 1.02, null );
+		const full = ctl.engine;
+		keys.delete( 'KeyW' );
+		let mid = 0;
+		flightOf( ctl, dt, 0.5, ( ) => { mid = ctl.engine; } );
+		flightOf( ctl, dt, 0.52, null );
+		check( 'engine: thrust spools up in about 2 s and down in about 1 s ( no step )', Math.abs( half - 0.5 ) < 0.02 && full === 1 && Math.abs( mid - 0.5 ) < 0.02 && ctl.engine === 0, `1 s up ${ half.toFixed( 3 ) }, 2 s up ${ full }, 0.5 s down ${ mid.toFixed( 3 ) }, 1 s down ${ ctl.engine }` );
+
+	}
+
+	// an attitude hold still converges under the new limits: a 90 degree turn, no overshoot past 2 degrees, then steady
+	{
+
+		const { ctl, ship } = rig();
+		const hold = new Hold();
+		hold.set( 'stability' );
+		hold.assist( false, { x: 0, y: 0 }, ship.quaternion ); // captures the nose
+		hold.target.set( 1, 0, 0 ); // 90 degrees to the right of the nose ( - z )
+		ctl.assist = ( _dt, steering, tgt ) => hold.assist( steering, tgt, ship.quaternion );
+		let t = 0, tSettle = NaN, wMax = 0, over = 0;
+		const f = new Vector3();
+		while ( t < 40 ) {
+
+			ctl.update( dt, true );
+			t += dt;
+			wMax = Math.max( wMax, Math.hypot( ctl.omega.x, ctl.omega.y ) );
+			if ( Number.isNaN( tSettle ) && hold.error < 0.5 * D2R && Math.hypot( ctl.omega.x, ctl.omega.y ) < 0.2 * D2R ) tSettle = t;
+			if ( ! Number.isNaN( tSettle ) ) over = Math.max( over, hold.error );
+
+		}
+
+		f.set( 0, 0, - 1 ).applyQuaternion( ship.quaternion );
+		check( 'hold: a 90 degree turn converges under the 15 deg/s and 4 deg/s^2 limits, settles within 14 s, holds within 1 degree', tSettle > 6 && tSettle < 14 && wMax <= Math.SQRT2 * 15 * D2R + 1e-9 && hold.error < 1 * D2R && over < 1 * D2R, `settled after ${ tSettle.toFixed( 1 ) } s, peak rate ${ deg( wMax ).toFixed( 1 ) } deg/s, final error ${ deg( hold.error ).toFixed( 3 ) } deg, nose ${ f.toArray().map( ( v ) => v.toFixed( 3 ) ).join( ', ' ) }` );
+
+	}
+
+}
+
+// ---------------------------------------------------------------------------------- clocks: SHIP is local time of day, EARTH runs at dtdtau
+
+function checkClocks() {
+
+	const t0 = new Date( 2026, 5, 15, 13, 5, 7, 250 );
+	const ec = new EarthClock( t0 );
+	const shipAtLoad = ec.ship( t0 );
+	check( 'clocks: the SHIP clock reads the real local time of day and EARTH starts equal to it', formatTod( shipAtLoad ) === '13:05:07' && formatTod( ec.earth( t0 ) ) === '13:05:07' && Math.abs( ec.earth( t0 ) - shipAtLoad ) < 1e-9, `ship ${ formatTod( shipAtLoad ) }, earth ${ formatTod( ec.earth( t0 ) ) }` );
+
+	// a driven dtdtau of 12.4 for 10 wall seconds: Earth gains 12.4 s per ship second
+	const dt = 1 / 60, wall = new Date( t0.getTime() );
+	for ( let i = 0; i < 600; i ++ ) { ec.advance( dt, 12.4 ); wall.setTime( t0.getTime() + Math.round( ( i + 1 ) * dt * 1000 ) ); }
+	const shipDelta = ec.ship( wall ) - shipAtLoad, earthDelta = ec.earth( wall ) - shipAtLoad;
+	check( 'clocks: with dtdtau = 12.4 for 10 s the EARTH clock advances 12.4 times faster than the SHIP clock and the label reads x12.4', Math.abs( earthDelta / shipDelta - 12.4 ) < 0.01 && formatRatio( ec.ratio ) === 'x12.4', `ship +${ shipDelta.toFixed( 3 ) } s, earth +${ earthDelta.toFixed( 3 ) } s, ratio ${ ( earthDelta / shipDelta ).toFixed( 3 ) }, label ${ formatRatio( ec.ratio ) }, Earth ${ formatTod( ec.earth( wall ) ) }` );
+	check( 'clocks: a day passed on the Earth clock shows the day count', formatTod( 90061 ) === '1d 01:01:01' && formatRatio( 1 ) === 'x1.00' && formatRatio( 120 ) === 'x120' && formatRatio( NaN ) === 'x1.00', `${ formatTod( 90061 ) }, ${ formatRatio( 1 ) }, ${ formatRatio( 120 ) }` );
+
+	// driven by the real flight model: a circular orbit at r = 3 M has dtdtau well above 1; EARTH leads by the mean of it, and survives a respawn
+	{
+
+		const f = new ShipFlight(), c = new EarthClock( t0 ), w = new Date( t0.getTime() );
+		f.setPose( { world: [ rhoOf( 3 ), 0, 0 ], beta: zamoOrbitalSpeed( 3, A_SPIN ), dir: [ 0, 0, - 1 ], observer: 'zamo' } ); // the circular orbit at r = 3 M, coasting
+		let sum = 0, n = 0;
+		for ( let i = 0; i < 120 && f.state === 'flying'; i ++ ) {
+
+			f.update( dt, { forward: [ 1, 0, 0 ], up: [ 0, 1, 0 ], throttle: 0 } );
+			c.advance( dt, f.dtdtau );
+			w.setTime( t0.getTime() + Math.round( ( i + 1 ) * dt * 1000 ) );
+			sum += f.dtdtau; n ++;
+
+		}
+
+		const lead = c.earth( w ) - c.ship( t0 ), shipSec = c.ship( w ) - c.ship( t0 );
+		const before = c.earth( w );
+		f.respawn();
+		c.advance( dt, f.dtdtau );
+		check( 'clocks: driven by the flight model, EARTH gains the mean dtdtau over the SHIP clock, and a respawn does not reset it', n > 100 && sum / n > 1.2 && Math.abs( lead / shipSec - sum / n ) < 0.02 && c.earth( w ) > before && c.earth( w ) - c.ship( w ) > 0.5, `${ n } frames, mean dtdtau ${ ( sum / n ).toFixed( 3 ) }, earth +${ lead.toFixed( 3 ) } s over ship +${ shipSec.toFixed( 3 ) } s, Earth after respawn ${ formatTod( c.earth( w ) ) }` );
+
+	}
+
+}
+
 try {
 
 	await GPU.init( { canvas: document.createElement( 'canvas' ) } );
@@ -552,6 +897,9 @@ try {
 	checkBelowHorizon();
 	checkEscape();
 	checkThrustEscape();
+	checkGravity();
+	checkAttitude();
+	checkClocks();
 	checkForwardView();
 	await checkTetradRoundTrip();
 	await checkErgosphereTrace();

@@ -10,6 +10,7 @@ export class Input {
 		this.keys = new Set();
 		this.pressed = new Set();
 		this.look = { x: 0, y: 0 };
+		this.lookT = { x: 0, y: 0 };
 		this.wheel = 0;
 		this.mouseDown = false;
 		this.rightDown = false;
@@ -75,6 +76,8 @@ export class Input {
 
 				this.look.x += ( e.clientX - p.x ) * TOUCH_LOOK;
 				this.look.y += ( e.clientY - p.y ) * TOUCH_LOOK;
+				this.lookT.x += ( e.clientX - p.x ) * TOUCH_LOOK; // the touch share of look: the ship's stick gives it more gain
+				this.lookT.y += ( e.clientY - p.y ) * TOUCH_LOOK;
 
 			} else if ( n === 2 ) {
 
@@ -139,9 +142,11 @@ export class Input {
 
 	consumeLook() {
 
-		const l = { x: this.look.x, y: this.look.y };
+		const l = { x: this.look.x, y: this.look.y, tx: this.lookT.x, ty: this.lookT.y }; // tx, ty: the part of x, y that came from touch
 		this.look.x = 0;
 		this.look.y = 0;
+		this.lookT.x = 0;
+		this.lookT.y = 0;
 		return l;
 
 	}

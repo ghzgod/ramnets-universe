@@ -1,11 +1,11 @@
 // Attitude holds. The ship's steering target ( pitch and yaw rate, rad / s ) is set from the angle between the nose and a desired world
-// direction, through ShipControl's own rate smoothing and limit: a hold is a pilot with a very steady hand, not a teleport.
+// direction, through ShipControl's own rate limit and jet torque: a hold is a pilot with a very steady hand, not a teleport.
 //
 //   hold.mode            'off' | 'stability' | 'prograde' | 'retrograde' | 'normal' | 'antinormal' | 'radialin' | 'radialout' | 'maneuver'
 //   hold.assist( steering, tgt, quat )       the ShipControl hook ( quat: the ship's orientation )
 //   hold.desired( basis, nodeDir )           the world direction a mode points at ( null: none / stability )
 import { Vector3, Quaternion } from '../engine/math/index.js';
-import { MAX_RATE } from '../ship/ShipControl.js';
+import { RATE_LIMIT, ALPHA } from '../ship/ShipControl.js';
 
 export const HOLDS = [
 	{ id: 'stability', label: 'Stability', short: 'Stab', title: 'Stability: hold the current heading', key: 'KeyT', glyph: 'T' },
@@ -18,7 +18,9 @@ export const HOLDS = [
 	{ id: 'maneuver', label: 'Maneuver', short: 'Node', title: 'Maneuver: point at the node, burn throttled', key: 'KeyP', glyph: 'P' },
 ];
 
-const RATE_GAIN = 2.2; // 1 / s: turn rate per radian of error
+const RATE_GAIN = 0.9; // 1 / s: turn rate per radian of error near the target ( overdamped against the jets' response )
+const BRAKE = 0.6; // fraction of the jets' torque the approach plans to brake with: the rest is margin
+const A_BRAKE = BRAKE * Math.min( ALPHA.x, ALPHA.y ); // rad / s^2
 const _d = new Vector3(), _q = new Vector3(), _qi = new Quaternion();
 
 // the world direction ( x, y, z ) in the ship's own axes ( the nose is -z, x right, y up ), written into out ( a Vector3 )
@@ -86,7 +88,7 @@ export class Hold {
 		this.error = angle;
 		const s = Math.hypot( _q.x, _q.y );
 		if ( angle < 1e-3 || s < 1e-9 ) { tgt.x = 0; tgt.y = 0; return; }
-		const rate = Math.min( MAX_RATE, RATE_GAIN * angle );
+		const rate = Math.min( RATE_LIMIT.x, RATE_GAIN * angle, Math.sqrt( 2 * A_BRAKE * angle ) ); // the stopping-distance profile: never faster than the jets can brake
 		tgt.x = rate * _q.y / s; // positive: nose up
 		tgt.y = - rate * _q.x / s; // positive: nose left
 

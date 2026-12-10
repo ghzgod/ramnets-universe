@@ -1,9 +1,9 @@
-// Mars voice tests in headless Chrome. Heavy ( a wasm model ): run it through the shared lock, one at a time:
+// TARS voice tests in headless Chrome. Heavy ( a wasm model ): run it through the shared lock, one at a time:
 //   python3 -c "import fcntl,subprocess,sys;f=open('/tmp/ru_browser.lock','w');fcntl.flock(f,fcntl.LOCK_EX);sys.exit(subprocess.call(sys.argv[1:]))" nice -n 15 node test/voice.mjs
-// Phase 1: test/voice.html ( sanitizer, worker PCM, routing, mute, ducking, queue ) in a persistent profile so the ~90 MB model
-// is fetched once ( VOICE_PROFILE, default /tmp/mv_profile ). Phase 2: the real app in a fresh profile: explore mode makes no
-// huggingface request and starts no voice worker, the first cockpit entry does, a click on Mars queues a line. Phase 3: the
-// model host is blocked: lines stay text, one loading line, no thrown errors.
+// Phase 1: test/voice.html ( sanitizer, manifest, readiness, audio start order, latency, suspended context, live model, failed
+// state, routing, mute, ducking, queue ). Phase 2: the real app: explore and chase load no voice, the cockpit loads the clips and
+// the live model from local files with no remote request, a click on TARS plays a reply. Phase 3: the manifest is blocked:
+// Voice offline, one retry, no thrown errors.
 import { createServer } from 'vite';
 import { chromium } from 'playwright';
 import { fileURLToPath } from 'node:url';
@@ -55,69 +55,80 @@ try {
 	}
 
 	// ---------------------------------------------------------------- phase 2
-	console.log( '\n== real app: explore never loads the model, cockpit does' );
+	console.log( '\n== real app: explore loads no voice, the cockpit loads the clips, the live model starts at idle from local files' );
 	const browser = await chromium.launch( { channel: 'chrome', headless: true, args: ARGS } );
 	const c2 = await browser.newContext( { viewport: { width: 1280, height: 800 } } );
 	const p2 = await c2.newPage();
-	const log2 = { hf: [], workers: [], errors: [] };
+	const log2 = { hf: [], workers: [], errors: [], remote: [], voiceReq: [] };
 	watch( p2, log2 );
+	p2.on( 'request', ( r ) => { const u = r.url(); if ( ! /^(http:\/\/127\.0\.0\.1|data:|blob:|https:\/\/api\.github\.com\/)/.test( u ) ) log2.remote.push( u ); if ( /\/voice\//.test( u ) ) log2.voiceReq.push( u ); } );
 	await p2.goto( `http://127.0.0.1:${ PORT }/?mode=explore` );
 	await p2.waitForFunction( () => window.__app && window.__app.revealed && window.__app.engine.frame > 60, null, { timeout: 120000 } );
-	await wait( 12000 );
-	const ex = await p2.evaluate( () => ( { mode: __app.mode, voice: __app.marsVoice ? __app.marsVoice.state : null, cockpit: !! __app.cockpit } ) );
-	check( 'explore: no huggingface request after 12 s', log2.hf.length === 0, log2.hf.length + ' requests' );
-	check( 'explore: no voice worker, no voice object, no cockpit', ! log2.workers.some( ( u ) => /marsVoice/.test( u ) ) && ex.voice === null && ! ex.cockpit && ex.mode === 'explore', JSON.stringify( ex ) );
+	await wait( 8000 );
+	const ex = await p2.evaluate( () => ( { mode: __app.mode, voice: __app.tarsVoice ? __app.tarsVoice.assets : null, cockpit: !! __app.cockpit } ) );
+	check( 'explore: no voice request, no voice worker, no voice object, no cockpit', log2.voiceReq.length === 0 && ! log2.workers.some( ( u ) => /tarsVoice/.test( u ) ) && ex.voice === null && ! ex.cockpit && ex.mode === 'explore', JSON.stringify( ex ) + ' ' + log2.voiceReq.length + ' voice requests' );
 	await p2.evaluate( () => __app.setMode( 'chase' ) );
-	await wait( 4000 );
-	check( 'chase: still no huggingface request and no voice worker', log2.hf.length === 0 && ! log2.workers.some( ( u ) => /marsVoice/.test( u ) ), log2.hf.length + ' requests' );
+	await wait( 3000 );
+	check( 'chase: still no voice request and no voice worker', log2.voiceReq.length === 0 && ! log2.workers.some( ( u ) => /tarsVoice/.test( u ) ), log2.voiceReq.length + ' requests' );
 	await p2.evaluate( () => __app.setMode( 'cockpit' ) );
-	await p2.waitForFunction( () => __app.marsVoice && __app.marsVoice.state !== 'idle', null, { timeout: 30000 } );
-	await wait( 1500 );
-	check( 'first cockpit entry starts the voice worker and the model fetch', log2.workers.some( ( u ) => /marsVoice/.test( u ) ) && log2.hf.length > 0, log2.workers.filter( ( u ) => /marsVoice/.test( u ) ).length + ' worker, ' + log2.hf.length + ' huggingface requests' );
-	check( 'the loading line shows on the Mars screen', await p2.evaluate( () => __app.cockpit.screens.mars.lines.some( ( l ) => /Voice module loading/.test( l.text ) ) ), 'ok' );
-	await p2.waitForFunction( () => __app.marsVoice.state === 'ready' || __app.marsVoice.state === 'failed', null, { timeout: 1500000 } );
-	const loaded = await p2.evaluate( () => ( { s: __app.marsVoice.state, ms: __app.marsVoice.loadMs, bytes: __app.marsVoice.modelBytes } ) );
-	check( 'model ready in the app', loaded.s === 'ready', `${ loaded.ms } ms, ${ loaded.bytes } onnx bytes` );
-	await p2.waitForFunction( () => __app.marsVoice.spoken >= 1, null, { timeout: 120000 } );
-	check( 'the greeting is spoken once the model is ready', true, 'spoken' );
+	await p2.waitForFunction( () => __app.tarsVoice && __app.tarsVoice.assets !== 'idle', null, { timeout: 30000 } );
+	await p2.waitForFunction( () => __app.tarsVoice.assets === 'ready' || __app.tarsVoice.assets === 'failed', null, { timeout: 60000 } );
+	const rd = await p2.evaluate( () => ( { a: __app.tarsVoice.assets, ms: __app.tarsVoice.loadMs, loading: __app.tarsVoice.loading, clips: __app.tarsVoice.clips.size } ) );
+	check( 'cockpit: the manifest and the greeting load and decode', rd.a === 'ready' && ! rd.loading && log2.voiceReq.some( ( u ) => /manifest\.json/.test( u ) ) && log2.voiceReq.some( ( u ) => /greeting\.(webm|m4a)/.test( u ) ), `${ rd.ms } ms, ${ rd.clips } clips decoded` );
+	await p2.waitForFunction( () => __app.tarsVoice.live !== 'idle', null, { timeout: 60000 } );
+	check( 'the live model worker starts at idle, after the first frame', log2.workers.some( ( u ) => /tarsVoice/.test( u ) ), log2.workers.filter( ( u ) => /tarsVoice/.test( u ) ).length + ' worker' );
+	await p2.waitForFunction( () => __app.tarsVoice.live === 'ready' || __app.tarsVoice.live === 'failed', null, { timeout: 600000 } );
+	const liveState = await p2.evaluate( () => __app.tarsVoice.live );
+	check( 'the live model loads from the local files', liveState === 'ready', liveState );
+	check( 'no request to huggingface.co, jsdelivr or any other host at runtime', log2.hf.length === 0 && log2.remote.length === 0, log2.hf.length + ' hf, remote: ' + log2.remote.slice( 0, 3 ).join( ' ' ) );
+	await p2.waitForFunction( () => __app.tarsVoice.spoken >= 1, null, { timeout: 120000 } ).catch( () => {} );
+	const gr = await p2.evaluate( () => ( { spoken: __app.tarsVoice.spoken, queued: __app.tarsVoice.queue.length + ( __app.tarsVoice.busy ? 1 : 0 ), started: __app.tarsVoice.started } ) );
+	check( 'the greeting plays or is held for the first gesture, never dropped', gr.spoken >= 1 || gr.queued >= 1, JSON.stringify( gr ) );
 
-	// click on Mars: a real pointer click with the pick forced onto Mars' body ( the pick maths is the cockpit's own )
-	const before = await p2.evaluate( () => ( { lines: __app.cockpit.screens.mars.lines.length, spoken: __app.marsVoice.spoken } ) );
-	await p2.evaluate( () => { __app.cockpit._pick = () => ( { name: 'mars', u: - 1, v: - 1, t: 1, body: true } ); } );
+	// a click on TARS: a real pointer click with the pick forced onto his body ( the pick maths is the cockpit's own )
+	await p2.waitForFunction( () => ! __app.tarsVoice.busy && __app.tarsVoice.queue.length === 0, null, { timeout: 60000 } );
+	const before = await p2.evaluate( () => ( { lines: __app.cockpit.screens.tars.lines.length, started: __app.tarsVoice.started } ) );
+	await p2.evaluate( () => { __app.cockpit._pick = () => ( { name: 'tars', u: - 1, v: - 1, t: 1, body: true } ); } );
 	await p2.mouse.move( 640, 400 );
+	const tClick = Date.now();
 	await p2.mouse.down();
 	await p2.mouse.up();
-	await wait( 400 );
-	const after = await p2.evaluate( () => ( { text: __app.cockpit.screens.mars.lines.slice( - 1 )[ 0 ].text, count: __app.cockpit.screens.mars.lines.length, busy: __app.marsVoice.queue.length + ( __app.marsVoice.pending ? 1 : 0 ) + ( __app.marsVoice._playing ? 1 : 0 ), last: __app.marsVoice.lastLine } ) );
-	check( 'a click on Mars in the cockpit queues a line', after.busy >= 1 && after.text === after.last && after.count === before.lines + 1, after.last.slice( 0, 70 ) );
-	await p2.waitForFunction( ( n ) => __app.marsVoice.spoken > n, before.spoken, { timeout: 120000 } );
-	check( 'the clicked line is spoken', true, 'spoken' );
-	await p2.evaluate( () => { __app.cockpit.screens.mars.say( 'Course laid in for a test world.' ); } );
-	check( 'a say() line in the cockpit is queued for speech', await p2.evaluate( () => __app.marsVoice.queue.length + ( __app.marsVoice.pending ? 1 : 0 ) + ( __app.marsVoice._playing ? 1 : 0 ) >= 1 ), 'queued' );
-	await p2.waitForFunction( () => ! __app.marsVoice._playing && ! __app.marsVoice.pending && __app.marsVoice.queue.length === 0, null, { timeout: 120000 } );
+	await p2.waitForFunction( ( n ) => __app.tarsVoice.started > n, before.started, { timeout: 20000 } );
+	const lag = Date.now() - tClick;
+	const after = await p2.evaluate( () => ( { text: __app.cockpit.screens.tars.lines.slice( - 1 )[ 0 ].text, count: __app.cockpit.screens.tars.lines.length, last: __app.tarsVoice.lastReply, speaking: __app.cockpit.screens.tars.speaking, shown: __app.cockpit.screens.tars.lineText } ) );
+	check( 'a click on TARS in the cockpit plays a pre-rendered reply and shows it on his display', after.text === after.last && after.count === before.lines + 1 && after.speaking && after.shown === after.last, after.last.slice( 0, 70 ) + ', ' + lag + ' ms from click' );
+	await p2.waitForFunction( () => ! __app.tarsVoice.busy && __app.tarsVoice.queue.length === 0, null, { timeout: 60000 } );
+	await p2.evaluate( () => { __app.cockpit.screens.tars.say( 'Horizon crossed. It is gentle here. It will not stay gentle.' ); } );
+	check( 'a say() line in the cockpit is queued for speech', await p2.evaluate( () => __app.tarsVoice.queue.length + ( __app.tarsVoice.busy ? 1 : 0 ) >= 1 ), 'queued' );
+	await p2.waitForFunction( () => ! __app.tarsVoice.busy && __app.tarsVoice.queue.length === 0, null, { timeout: 60000 } );
 	await p2.evaluate( () => __app.setMode( 'chase' ) );
 	await wait( 300 );
-	const gate = await p2.evaluate( () => { const v = __app.marsVoice, n = v.queue.length + ( v.pending ? 1 : 0 ); __app.cockpit.screens.mars.say( 'Chase view line that stays text only.' ); return v.queue.length + ( v.pending ? 1 : 0 ) - n; } );
+	const gate = await p2.evaluate( () => { const v = __app.tarsVoice, n = v.queue.length + ( v.busy ? 1 : 0 ); __app.cockpit.screens.tars.say( 'Chase view line that stays text only.' ); return v.queue.length + ( v.busy ? 1 : 0 ) - n; } );
 	check( 'say() outside the cockpit stays text only', gate === 0, 'queued ' + gate );
 	check( 'no page exceptions in the app', log2.errors.length === 0, log2.errors.join( ' | ' ) || 'none' );
 	await c2.close();
 
 	// ---------------------------------------------------------------- phase 3
-	console.log( '\n== model host blocked: text only' );
+	console.log( '\n== manifest blocked: Voice offline, one retry' );
 	const c3 = await browser.newContext( { viewport: { width: 1280, height: 800 } } );
-	await c3.route( HF, ( r ) => r.abort() );
+	let hits = 0;
+	await c3.route( /voice\/tars\/manifest\.json/, ( r ) => { hits ++; r.abort(); } );
 	const p3 = await c3.newPage();
 	const log3 = { hf: [], workers: [], errors: [] };
 	const infos = [];
-	p3.on( 'console', ( m ) => { if ( /Mars voice/.test( m.text() ) ) infos.push( m.type() + ': ' + m.text() ); } );
+	p3.on( 'console', ( m ) => { if ( /TARS voice/.test( m.text() ) ) infos.push( m.type() + ': ' + m.text() ); } );
 	watch( p3, log3 );
 	await p3.goto( `http://127.0.0.1:${ PORT }/?mode=cockpit` );
-	await p3.waitForFunction( () => window.__app && window.__app.revealed && window.__app.marsVoice, null, { timeout: 120000 } );
-	await p3.waitForFunction( () => __app.marsVoice.state === 'failed', null, { timeout: 120000 } );
-	await p3.evaluate( () => { __app.cockpit.screens.mars.say( 'Course laid in for another test world.' ); __app.cockpit.screens.mars.say( 'A second line, still text only.' ); } );
-	const off = await p3.evaluate( () => ( { loading: __app.cockpit.screens.mars.lines.filter( ( l ) => /Voice module loading/.test( l.text ) ).length, said: __app.cockpit.screens.mars.lines.filter( ( l ) => /test world|still text only/.test( l.text ) ).length, q: __app.marsVoice.queue.length, st: __app.marsVoice.state } ) );
-	check( 'offline: lines stay text, one loading line, queue empty', off.st === 'failed' && off.said === 2 && off.loading === 1 && off.q === 0, JSON.stringify( off ) );
-	check( 'offline: one quiet info log and no exceptions', log3.errors.length === 0 && infos.length === 1 && infos[ 0 ].startsWith( 'info' ), infos.join( ' | ' ) + ' / errors ' + log3.errors.length );
+	await p3.waitForFunction( () => window.__app && window.__app.revealed && window.__app.tarsVoice, null, { timeout: 120000 } );
+	await p3.waitForFunction( () => __app.tarsVoice.assets === 'failed', null, { timeout: 60000 } );
+	const off = await p3.evaluate( () => ( { offline: __app.cockpit.screens.tars.offline, loading: __app.tarsVoice.loading } ) );
+	check( 'a failed load shows Voice offline on the display and the pill is not stuck on Loading', off.offline === true && off.loading === false, JSON.stringify( off ) );
+	await p3.evaluate( () => { __app.tarsVoice.click(); } );
+	await wait( 800 );
+	await p3.evaluate( () => { __app.tarsVoice.click(); __app.tarsVoice.click(); } );
+	await wait( 800 );
+	check( 'the next E retries once, no more', hits === 2, 'manifest requests ' + hits );
+	check( 'quiet logs and no exceptions', log3.errors.length === 0 && infos.every( ( i ) => i.startsWith( 'info' ) ), infos.join( ' | ' ) + ' / errors ' + log3.errors.length );
 	await c3.close();
 	await browser.close();
 

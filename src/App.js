@@ -2,7 +2,7 @@ import { Engine } from './engine/Engine.js';
 import { GPU } from './engine/gpu/GPU.js';
 import { Texture } from './engine/gpu/Texture.js';
 import { FrameUniforms, G } from './engine/render/Frame.js';
-import { Vector2, Vector3, Euler, MathUtils } from './engine/math/index.js';
+import { Vector2, Vector3, Quaternion, Euler, MathUtils } from './engine/math/index.js';
 import { Input } from './core/Input.js';
 import { FlyCamera } from './player/FlyCamera.js';
 import { Starfield } from './render/Starfield.js';
@@ -15,14 +15,17 @@ import { ShipCamera } from './ship/ShipCamera.js';
 import { ShipControl } from './ship/ShipControl.js';
 import { World } from './world/World.js';
 import { ShipFlight } from './flight/ShipFlight.js';
+import { EarthClock } from './flight/earthClock.js';
 import { setTideUniforms } from './ship/ShipMaterials.js';
 import { SpaceAudio, TRACKS } from './audio/SpaceAudio.js';
-import { MarsVoice } from './audio/MarsVoice.js';
+import { TarsVoice } from './audio/TarsVoice.js';
+import { TARS_CALLS } from './audio/tarsLines.js';
 import { Cockpit } from './cockpit/Cockpit.js';
 import { plotRadius } from './cockpit/screens/NavScreen.js';
 import { formatTide } from './cockpit/screens/FlightScreen.js';
 import { startFeed } from './data/feed.js';
 import { loadHome } from './data/home.js';
+import { withSpecial } from './data/special.js';
 import { loadGalaxy, indexGraph, loadUncharted, registerSystem, rateLimitMessage } from './data/galaxy.js';
 import { UI } from './ui/UI.js';
 import { HudLayer } from './ui/HudLayer.js';
@@ -48,15 +51,18 @@ const GPU_WINDOW = 8; // samples per median ( about 32 frames )
 const floor05 = ( v ) => Math.floor( v * 20 + 1e-6 ) / 20;
 // the quality ladder, best first: output dpr D with scale 1 .. 0.5, then dpr 1.5 and dpr 1 ( where D is above them ) from the scale that
 // keeps the internal pixel count continuous, then a last rung at dpr 1, scale 0.5 with the trace's step budget cut. pinned ( ?dpr ): only D.
-export function buildLadder( D, pinned = false ) {
+// cockpit: the craft is drawn at output resolution whatever the scale, so the ladder gives up trace steps first ( one rung at full
+// scale with the step budget cut ) and only then render scale; every later rung keeps the cut.
+export function buildLadder( D, pinned = false, cockpit = false ) {
 
 	const L = [];
-	for ( let s = 20; s >= 10; s -- ) L.push( { dpr: D, scale: s / 20, cut: false } );
+	if ( cockpit ) L.push( { dpr: D, scale: 1, cut: false } );
+	for ( let s = 20; s >= 10; s -- ) L.push( { dpr: D, scale: s / 20, cut: cockpit } );
 	let last = D * 0.5;
 	for ( const d of pinned ? [] : [ 1.5, 1 ].filter( ( x ) => D > x ) ) {
 
 		const s0 = Math.round( Math.min( 1, Math.max( 0.5, floor05( last / d ) ) ) * 20 );
-		for ( let s = s0; s >= 10; s -- ) L.push( { dpr: d, scale: s / 20, cut: false } );
+		for ( let s = s0; s >= 10; s -- ) L.push( { dpr: d, scale: s / 20, cut: cockpit } );
 		last = d * 0.5;
 
 	}
@@ -70,6 +76,8 @@ const rungPixels = ( r ) => ( r.dpr * r.scale ) ** 2;
 const DT_MIN = 1 / 240, DT_MAX = 1 / 20, DT_EMA = 2 / ( 8 + 1 ); // the simulation's smoothed dt: an EMA over about 8 frames
 // simulation time in M per real second
 const TIME_RATE = 10;
+// the free views ( no ship ) run the world's coordinate time at a fixed, calm rate: a planet at the inner edge turns about 2 deg per second
+const FREE_TIME_RATE = 2;
 const FLY_SECONDS = 2.5; // the onFly glide
 const FLY_BODY_RADII = 6; // viewpoint distance from the body
 const CLICK_SLOP = 5; // px: less movement than this is a click, not a drag
@@ -85,7 +93,7 @@ const TRAVEL_DIVE = 1.6, TRAVEL_THROAT = 0.3, TRAVEL_EMERGE = 1.6, TRAVEL_ABORT 
 const TRAVEL_FOV = 0.45; // the field of view at the throat, as a fraction of the mode's own
 const TRAVEL_DIM = 0.35; // exposure at the midpoint
 const SPACE_REF_LUM = 0.012, SPACE_MAX_EXPOSURE = 2.0; // SpacePost's own auto exposure defaults
-const COCKPIT_REF_LUM = 0.02, CABIN_REF_LUM = 0.06, COCKPIT_MAX_EXPOSURE = 24; // the lit cabin meters like an interior
+const COCKPIT_REF_LUM = 0.05, CABIN_REF_LUM = 0.06, COCKPIT_MAX_EXPOSURE = 24; // the lit cabin meters like an interior
 const WORMHOLE_TRIGGER = 1.5; // body radii
 const LABELS_KEY = 'ru.labels';
 const FORECAST_BUDGET_MS = 1; // main-thread time per frame for the escape forecast ( a full one can take 10 ms )
@@ -105,7 +113,7 @@ async function homeData() {
 
 		const snap = await ( await fetch( './data/home.json' ) ).json();
 		for ( const r of snap.repos ) r.kind = r.fork ? 'fork' : 'planet';
-		return { account: snap.account, repos: snap.repos, built: snap.built, live: false };
+		return { account: snap.account, repos: withSpecial( snap.repos ), built: snap.built, live: false };
 
 	}
 
@@ -125,6 +133,8 @@ async function galaxyData() {
 
 }
 
+const _offQ = new Quaternion();
+const _offA = new Quaternion();
 const _tmp = new Vector3(), _tmp2 = new Vector3(), _tmp3 = new Vector3();
 
 // Ramnets Universe: engine, camera, input, sky, post chain and the interface. One frame is recorded like
@@ -163,7 +173,7 @@ export class App {
 		this._fwdA = [ 0, 0, 0 ];
 		this._upA = [ 0, 0, 0 ];
 		this._flightCtl = { forward: this._fwdA, up: this._upA, throttle: 0, afterburner: false };
-		this._shipS = { speedC: 0, radiusM: 0, rHorizon: 0, rPhoton: 0, rIsco: 0, thrust: 0, shipClock: 0, outsideClock: 0, warn: 'none', nearest: null, bearingDeg: 0, course: null, tide: null, fpm: null, cockpit: false };
+		this._shipS = { speedC: 0, radiusM: 0, rHorizon: 0, rPhoton: 0, rIsco: 0, thrust: 0, shipClock: 0, outsideClock: 0, earthRatio: 1, warn: 'none', nearest: null, bearingDeg: 0, course: null, tide: null, fpm: null, cockpit: false };
 		this._nearest = { name: '', dist: 0 };
 		this._fpm = { x: 0, y: 0 };
 		this._onGpuDone = () => {
@@ -189,7 +199,7 @@ export class App {
 		this.tags = [];
 		this.labels = readLabels(); // planet labels ( key L ), kept in localStorage 'ru.labels'
 		this.cockpit = null;
-		this.marsVoice = null;
+		this.tarsVoice = null;
 		this.course = null; // name of the laid-in course
 		this._courseIdx = - 1;
 		this._courseS = { name: '', bearingDeg: 0 };
@@ -205,7 +215,7 @@ export class App {
 		this.travelPhases = []; // the phases the last jump went through, in order
 		this._fovBase = null;
 		this._wormBlock = '';
-		this._jumps = []; // Mars lines for the jumps made, kept across a feed refresh
+		this._jumps = []; // Tars lines for the jumps made, kept across a feed refresh
 
 	}
 
@@ -256,17 +266,21 @@ export class App {
 		this.ship = new Ship( { blackbody: this.blackbody } );
 		this.ship.position.set( 0, 4, 40 );
 		this.ship.lookAt( new Vector3( 0, 0, 0 ) );
-		this.shipRenderer = new ShipRenderer( { engine, ship: this.ship, color: this.color, velocity: this.velocity, depth: this.depth } );
+		this.shipRenderer = new ShipRenderer( { engine, ship: this.ship, depth: this.depth } );
+		this.post.shipLayer = this.shipRenderer; // drawn at output resolution after the temporal upscale ( SpacePost )
 		this.shipControl = new ShipControl( this.ship, this.input );
 		// relativistic flight model: owns the craft's position in ship modes ( ShipControl keeps the steering )
 		this.flight = new ShipFlight( { startWorld: [ 0, 4, 40 ], timeRate: TIME_RATE } );
+		this.clocks = new EarthClock(); // the SHIP clock is the local time of day, the EARTH clock starts equal to it and runs at dtdtau; survives a respawn
 		this.shipCamera = new ShipCamera( camera, this.ship );
-		this.nav = new Nav( this ); // orbital navigation ( src/nav ): planet gravity, prediction, the ball, time warp, the map
+		this.nav = new Nav( this ); // orbital navigation ( src/nav ): planet gravity, prediction, the ball, the warp drive, the map
 		// the first-person cockpit: its screens are drawn by src/cockpit/screens and uploaded when they repaint
 		this.galaxy = galaxy;
 		// built only on entering cockpit mode ( _ensureCockpit ): nothing of the cockpit is made or uploaded before it is needed
 		this.mode = 'explore';
-		this.setMode( qs.get( 'mode' ) || 'explore' ); // a first visit opens in the free-fly view; ?mode=cockpit or ?mode=chase starts aboard
+		this.setMode( qs.get( 'mode' ) || 'explore' );
+		// a first visit opens in the free-fly view; ?mode=cockpit or ?mode=chase starts aboard
+		this._booted = true;
 		this._bindPointer( engine.canvas );
 		this._initAudio();
 		this.ui.setLabels( this.labels );
@@ -306,7 +320,7 @@ export class App {
 	_initAudio() {
 
 		const a = this.audio = new SpaceAudio();
-		if ( this.marsVoice ) this.marsVoice.audio = a; // a cockpit opened at boot ( ?mode=cockpit ) is built before the audio
+		if ( this.tarsVoice ) this.tarsVoice.audio = a; // a cockpit opened at boot ( ?mode=cockpit ) is built before the audio
 		this._audioS = { proximity: 0, thrust: 0, stress: 0, inside: false };
 		a.onMusicError( () => this.ui.setMusicError( true ) );
 		a.onTrackChange( ( t ) => this.ui.setTrack( Object.keys( TRACKS ).find( ( k ) => TRACKS[ k ].url === t.url ) ) ); // the Sound panel follows the playlist
@@ -335,8 +349,8 @@ export class App {
 		const f = this.flight, st = this._audioS, t = f.tide;
 		const r = shipMode ? f.radiusM : this.camera.position.length();
 		st.proximity = Math.min( 1, Math.max( 0, 1 - ( r - f.rHorizon ) / 30 ) );
-		// S, reverse thrust, is thrust too ( W without Shift reads 0.55 on the plume )
-		st.thrust = ! shipMode || ( this.cockpit && this.cockpit.walking ) ? 0 : ( this.input.down( 'ShiftLeft' ) || this.input.down( 'ShiftRight' ) ) ? 1 : Math.min( 1, Math.max( 0, this.ship.throttle, this.input.down( 'KeyS' ) ? 0.55 : 0 ) );
+		// S, reverse thrust, is thrust too ( W without Shift reads 0.55 on the plume ); a burn is heard as the engine spools, shift or not
+		st.thrust = ! shipMode || ( this.cockpit && this.cockpit.walking ) ? 0 : Math.min( 1, Math.max( 0, this.ship.throttle, - this.shipControl.engine * 0.55 ) ); // follows the spooled engine, not the key
 		st.stress = shipMode && t ? Math.min( 1, Math.max( 0, t.tideGPerM / 1e-4 ) ) : 0;
 		st.inside = shipMode && !! t && t.phase !== 'outside';
 		a.update( st );
@@ -370,7 +384,7 @@ export class App {
 	}
 
 	// the tide: the flight model's readouts drive the hull's vertex uniforms. At the first stretching frame the view goes to
-	// chase ( the cockpit would sit inside the stretching hull ), the throttle is cut and Mars speaks. Back outside, the intact ship.
+	// chase ( the cockpit would sit inside the stretching hull ), the throttle is cut and Tars speaks. Back outside, the intact ship.
 	// explore mode: the free camera inside the photon sphere region ( or crossing it between two frames ) becomes the ship. The flight
 	// model is placed at the camera with its velocity, the view switches to chase and the plunge, the tide, the lost screen and the
 	// respawn run as in a ship mode; onReturn goes back to explore.
@@ -425,7 +439,7 @@ export class App {
 			this._modeBeforeStretch = this._plungeFrom || this.mode;
 			if ( this.mode !== 'chase' ) this.setMode( 'chase' );
 			this.ship.throttle = 0;
-			if ( this.cockpit ) this.cockpit.screens.mars.say( 'Horizon crossed. It is gentle here. It will not stay gentle.', 'warn' );
+			if ( this.cockpit ) this.cockpit.screens.tars.say( TARS_CALLS.horizon, 'warn' );
 
 		}
 
@@ -476,14 +490,19 @@ export class App {
 	_ensureCockpit() {
 
 		if ( this.cockpit ) return this.cockpit;
-		this.cockpit = new Cockpit( { ship: this.ship, camera: this.camera } );
+		this.cockpit = new Cockpit( { ship: this.ship, camera: this.camera, dpr: this._displayDpr() } );
 		this.shipCamera.cockpit = this.cockpit;
 		this.cockpit.setActive( this.mode === 'cockpit' );
-		// Mars' voice: created with the cockpit, its model fetched only on the first cockpit entry or the first click on Mars
-		this.marsVoice = new MarsVoice( this.audio );
-		this.marsVoice.attach( this.cockpit.screens.mars );
-		this.cockpit.screens.mars.onSay = ( text ) => { if ( this.mode === 'cockpit' ) this.marsVoice.say( text ); };
-		this.cockpit.onMarsClick = () => { if ( this.mode === 'cockpit' ) this.marsVoice.click(); };
+		// Tars' voice: the pre-rendered clips load now ( the pill reads Loading until the greeting is decoded ); the live model for
+		// lines outside the manifest starts at idle after the first frame
+		this.tarsVoice = new TarsVoice( this.audio );
+		this.tarsVoice.attach( this.cockpit.screens.tars );
+		this.tarsVoice.preload();
+		this.cockpit.tarsLoading = () => this.tarsVoice.loading;
+		const idleT = window.requestIdleCallback || ( ( f ) => setTimeout( f, 1500 ) );
+		requestAnimationFrame( () => idleT( () => { if ( this.tarsVoice ) this.tarsVoice.warmLive(); if ( this.cockpit ) this.cockpit.loadTarsModel(); } ) );
+		this.cockpit.screens.tars.onSay = ( text ) => { if ( this.mode === 'cockpit' ) this.tarsVoice.say( text ); };
+		this.cockpit.onTarsClick = () => { if ( this.mode === 'cockpit' ) this.tarsVoice.click(); };
 		this.cockpit.screens.worlds.setWorlds( this._cockpitWorlds(), this.world.login );
 		this._galaxyScreen();
 		this.galaxy.onFull( () => this._galaxyScreen() );
@@ -496,7 +515,7 @@ export class App {
 
 		if ( this._feed || ! this.cockpit ) return;
 		const sc = this.cockpit.screens;
-		this._feed = startFeed( { home: this.home, galaxy: this.galaxy, onUpdate: ( items ) => { sc.mars.setFeed( items ); for ( const j of this._jumps ) sc.mars.push( j ); }, onPoll: ( s ) => sc.mars.setLastPoll( s ) } );
+		this._feed = startFeed( { home: this.home, galaxy: this.galaxy, onUpdate: ( items ) => { sc.tars.setFeed( items ); for ( const j of this._jumps ) sc.tars.push( j ); }, onPoll: ( s ) => sc.tars.setLastPoll( s ) } );
 
 	}
 
@@ -551,7 +570,7 @@ export class App {
 		if ( ! a ) return;
 		switch ( a.type ) {
 
-			case 'select': this.selectByName( a.name ); break;
+			case 'select': this.selectByName( a.name ); if ( this.tarsVoice ) this.tarsVoice.sayRepo( a.name, ( this._repoList().find( ( r ) => r.name === a.name ) || {} ).description ); break;
 			case 'fly': this.setCourse( a.name ); break;
 			case 'open': if ( /^https?:\/\//i.test( a.url || '' ) ) window.open( a.url, '_blank', 'noopener' ); break;
 			case 'chart': this.ui.openChart(); break;
@@ -560,7 +579,7 @@ export class App {
 
 	}
 
-	// lay in a course: the nav screen's course line, the HUD's heading cue, and Mars says so ( silent: no message )
+	// lay in a course: the nav screen's course line, the HUD's heading cue, and Tars says so ( silent: no message )
 	setCourse( name, silent ) {
 
 		const i = name ? this._bodyIndex( name ) : - 1;
@@ -568,7 +587,14 @@ export class App {
 		this._courseIdx = i;
 		if ( ! this.cockpit ) return;
 		this.cockpit.screens.nav.setCourse( this.course );
-		if ( this.course && ! silent ) this.cockpit.screens.mars.say( `Course laid in for ${ name }.` );
+		if ( this.course && ! silent ) {
+
+			// the call is assembled from clips with the live distance; the feed shows the plain line
+			const tars = this.cockpit.screens.tars, cb = this.world.bodies[ i ];
+			tars.push( `Course laid in for ${ name }.` );
+			if ( this.mode === 'cockpit' && this.tarsVoice ) this.tarsVoice.sayCourse( name, cb && this.camera ? cb.position.distanceTo( this.camera.position ) : NaN );
+
+		}
 
 	}
 
@@ -619,7 +645,7 @@ export class App {
 			q.warn = warn;
 			sc.flight.setFlight( q );
 			sc.flight.setAttitude( this.nav.attitude() ); // orbital navigation: the ball on the dash
-			sc.clocks.setClocks( f.shipClock, f.outsideClock );
+			{ const now = new Date(); sc.clocks.setClocks( this.clocks.ship( now ), this.clocks.earth( now ), this.clocks.ratio ); }
 
 		}
 
@@ -678,6 +704,7 @@ export class App {
 			onMusic: ( on ) => this._onMusic( on ),
 			onTrack: ( key ) => this._onTrack( key ),
 			onInteract: () => this._interact(),
+			onFreeLook: ( on ) => this.setFreeLook( on ),
 			onVolume: ( v ) => this._onVolume( v ),
 			onThemeChange: () => {}, // the scene does not change with the theme
 		} } );
@@ -697,9 +724,9 @@ export class App {
 		document.fonts?.ready.then( () => { this.hud._sig = null; } );
 
 		const taau = this.post.taau;
-		const proto = Object.getPrototypeOf( taau );
-		const resolved = Object.getOwnPropertyDescriptor( proto, 'texture' ).get;
-		const output = Object.getOwnPropertyDescriptor( proto, 'output' ).get;
+		// SpacePost's own getters: the resolved image, or scene + craft while the craft layer is drawn
+		const resolved = Object.getOwnPropertyDescriptor( taau, 'texture' ).get;
+		const output = Object.getOwnPropertyDescriptor( taau, 'output' ).get;
 		let comp = null;
 		const render = taau.render.bind( taau );
 		taau.render = () => {
@@ -781,6 +808,7 @@ export class App {
 		const r = b.params.orbitRadius;
 		if ( b.kind === 'moon' ) return 'branch';
 		if ( b.kind === 'wormhole' ) return 'wormhole';
+		if ( b.repo.special ) return 'r ' + r.toFixed( 1 ) + ' M, clock ' + ( 1 / circularClockRate( r, kerrParams.get( 'spin' ) ) ).toFixed( 1 ) + 'x slow';
 		return ( b.kind === 'fork' ? 'fork, ' : '' ) + 'r ' + r.toFixed( 1 ) + ' M';
 
 	}
@@ -798,7 +826,7 @@ export class App {
 		}
 
 		const r = this.world.bodies[ i ].params.orbitRadius, a = kerrParams.get( 'spin' );
-		this.ui.select( name, { orbitRadius: r, clockRate: circularClockRate( r, a ), orbitalSpeed: zamoOrbitalSpeed( r, a ) } );
+		this.ui.select( name, { orbitRadius: r, clockRate: circularClockRate( r, a ), dilation: 1 / circularClockRate( r, a ), orbitalSpeed: zamoOrbitalSpeed( r, a ) } );
 
 	}
 
@@ -978,8 +1006,8 @@ export class App {
 			const sc = this.cockpit.screens;
 			sc.worlds.setWorlds( this._cockpitWorlds(), this.world.login );
 			this._galaxyScreen();
-			sc.mars.say( `Arrived at ${ login }.` );
-			sc.mars.push( jump );
+			sc.tars.say( TARS_CALLS.arrived );
+			sc.tars.push( jump );
 
 		}
 
@@ -990,7 +1018,7 @@ export class App {
 		const e = T.failed;
 		const msg = e && e.code === 'rate_limited' ? rateLimitMessage( e ) : e && e.code === 'not_found' ? `${ T.login } is not on GitHub.` : `Could not reach ${ T.login }. Try again in a moment.`;
 		this.ui.setTravelError( msg );
-		if ( this.cockpit ) this.cockpit.screens.mars.say( msg, 'warn' );
+		if ( this.cockpit ) { this.cockpit.screens.tars.push( msg, 'warn' ); if ( this.mode === 'cockpit' && this.tarsVoice ) this.tarsVoice.say( TARS_CALLS.noRoute ); }
 		this._wormBlock = T.login;
 		T.phase = 'abort';
 		T.t = 0;
@@ -1084,7 +1112,10 @@ export class App {
 		this.flight.respawn();
 		this.ship.velocity.set( 0, 0, 0 );
 		this.ship.position.set( 0, 4, 40 );
-		this.ship.lookAt( new Vector3( 0, 0, 0 ) );
+		this.ship.lookAt( _tmp.set( 0, 4, 40 ).add( _tmp2.fromArray( this.flight.spawnForward ) ) ); // the nose along the orbit
+		const sc = this.shipControl; // nothing carries over from before the reset: no spin, stick, engine or hold
+		sc.omega.set( 0, 0, 0 ); sc.stick.set( 0, 0, 0 ); sc.rcs.set( 0, 0, 0 ); sc.accel.set( 0, 0, 0 ); sc.engine = 0;
+		this.nav.hold.mode = 'off';
 		this._lostShown = false;
 		this._hasPrevShip = false;
 		const back = this._modeBeforeStretch || this._plungeFrom || this.mode;
@@ -1100,6 +1131,7 @@ export class App {
 			this.fly.velocity.set( 0, 0, 0 );
 			this.fly.setPose( new Vector3( 0, 6, 38 ), 0, Math.atan2( - 6, 38 ) );
 			this._havePrevCam = false;
+			this._resetPose = true; // the next ship view keeps the reset heading instead of taking the free camera's
 
 		}
 
@@ -1233,7 +1265,8 @@ export class App {
 
 		const pinned = qs.has( 'dpr' );
 		const D = pinned ? Number( qs.get( 'dpr' ) ) || 1 : Math.min( window.devicePixelRatio || 1, 2 );
-		this._ladder = buildLadder( D, pinned );
+		this._ladders = { base: buildLadder( D, pinned ), cockpit: buildLadder( D, pinned, true ) };
+		this._ladder = this.mode === 'cockpit' ? this._ladders.cockpit : this._ladders.base;
 		let rung = 0;
 		// a touch device starts where output dpr x scale is about 1.0: it will not sit at a few fps while the controller finds that out
 		if ( ! qs.has( 'scale' ) && window.matchMedia && window.matchMedia( '(pointer: coarse)' ).matches ) {
@@ -1244,6 +1277,30 @@ export class App {
 		}
 
 		this._applyRung( rung );
+
+	}
+
+	// the ladder of a view: the cockpit's drops trace steps before scale. The rung with the same internal pixel count carries over.
+	_selectLadder( mode ) {
+
+		if ( ! this._ladders ) return;
+		const next = mode === 'cockpit' ? this._ladders.cockpit : this._ladders.base;
+		if ( next === this._ladder ) return;
+		const px = rungPixels( this._ladder[ this._rung ] );
+		this._ladder = next;
+		let i = next.findIndex( ( r ) => rungPixels( r ) <= px + 1e-9 );
+		if ( i < 0 ) i = next.length - 1;
+		this._applyRung( i );
+		this._lastScaleChange = performance.now();
+		this._overRun = 0; this._underSince = 0; this._winMeds.length = 0; this._winStart = 0;
+
+	}
+
+	// the output pixel ratio the dash screens match ( the pinned ?dpr, else the display's, at most 2 )
+	_displayDpr() {
+
+		const qs = new URLSearchParams( location.search );
+		return qs.has( 'dpr' ) ? Number( qs.get( 'dpr' ) ) || 1 : Math.min( window.devicePixelRatio || 1, 2 );
 
 	}
 
@@ -1277,23 +1334,62 @@ export class App {
 
 				const e = new Euler().setFromQuaternion( cam.quaternion, 'YXZ' );
 				this.fly.velocity.set( 0, 0, 0 );
-				this.fly.setPose( cam.position, e.y, e.x );
+				this.fly.setPose( cam.position, e.y, e.x, e.z ); // the roll too: an upside-down ship view stays upside down
 
 			}
 
-		} else this.shipCamera.setMode( mode );
+		} else {
+
+			// from the free camera into a ship view: the craft takes the free camera's heading and roll ( less the view's own
+			// pitch offset ), so what was ahead stays ahead; the rates of an earlier flight do not carry on turning it
+			if ( prev === 'explore' && this._booted && ! this._resetPose ) {
+
+				this.ship.quaternion.copy( cam.quaternion ).multiply( this.shipCamera.viewOffset( mode, _offQ ).invert() ).normalize();
+				this.shipControl.omega.set( 0, 0, 0 );
+
+			}
+
+			// chase <-> cockpit: the two views sit at different pitches off the craft's nose, so the craft turns by the difference and the
+			// view itself ( what is ahead, what is up ) stays where it was
+			if ( ( prev === 'chase' || prev === 'cockpit' ) && prev !== mode && this._booted ) {
+
+				this.shipCamera.viewOffset( prev, _offA );
+				this.shipCamera.viewOffset( mode, _offQ );
+				this.ship.quaternion.multiply( _offA ).multiply( _offQ.invert() ).normalize();
+				this.shipControl.omega.set( 0, 0, 0 );
+
+			}
+
+			this.shipCamera.setMode( mode );
+			this._resetPose = false; // a reset made in explore is spent by the first ship view: it shows the craft as the reset left it, nose along its orbit
+
+		}
 		this.fly.enabled = mode === 'explore';
+		this._selectLadder( mode );
 		this.shipRenderer.enabled = mode !== 'explore'; // the free camera has no ship: the craft is only drawn in chase and cockpit
 		if ( mode === 'explore' ) this._plungeFrom = null; // leaving a ship view by hand cancels the way back
 		this._havePrevCam = false;
 		this.shipControl.mouseSteer = mode !== 'cockpit'; // the cockpit moves the pilot's head with the mouse
 		if ( mode !== 'chase' && document.pointerLockElement ) document.exitPointerLock(); // only the chase view steers by a locked mouse: the cockpit drags to look
-		if ( mode === 'cockpit' ) { this._ensureCockpit(); this._startFeed(); this.marsVoice.enter(); }
+		if ( mode === 'cockpit' ) { this._ensureCockpit(); this._startFeed(); this.tarsVoice.enter(); }
 		if ( this.cockpit ) this.cockpit.setActive( mode === 'cockpit' );
 		this.input.consumeLook();
 		if ( this.ui ) this.ui.setView( mode );
 		if ( this.ui ) { this.ui.setWalking( !! this.cockpit && this.cockpit.walking ); this.ui.setInteract( null ); }
 		if ( this.ui && ( this.ui.mode === 'explore' || this.ui.mode === 'ship' ) ) this.ui.setMode( mode === 'explore' ? 'explore' : 'ship' );
+
+	}
+
+	// F in the chase view: free look. The camera orbits the hull, the craft takes no steering or thrust; F or Esc ease it back to the chase seat
+	setFreeLook( on ) {
+
+		const sc = this.shipCamera;
+		sc.setFreeLook( !! on && this.mode === 'chase' );
+		if ( sc.free.on ) this.shipControl.engine = 0; // the craft takes no thrust in free look: the spool is cut at once, not coasted down over a second
+		this.input.consumeLook();
+		this.input.consumeWheel();
+		this.input.consumeDolly();
+		if ( this.ui ) this.ui.setFreeLook( sc.free.on );
 
 	}
 
@@ -1362,12 +1458,25 @@ export class App {
 		this.fly.update( dt );
 		if ( this._fly ) this._flyStep();
 		this._plungeCheck();
+		// free look: F ( only the chase view, the chart and the map closed ) toggles it, Esc leaves it; the drag, wheel and pinch orbit the camera
+		const fl = this.shipCamera.free;
+		const canLook = this.mode === 'chase' && uiMode === 'ship' && ! this.nav.map.active && ! this._travel;
+		if ( fl.on && ! canLook ) this.setFreeLook( false );
+		else if ( canLook && ( this.input.hit( 'KeyF' ) || ( fl.on && this.input.hit( 'Escape' ) ) ) ) this.setFreeLook( ! fl.on );
+		if ( fl.on ) {
+
+			const l = this.input.consumeLook();
+			this.shipCamera.orbit( l.x, l.y, this.input.consumeWheel(), this.input.consumeDolly() );
+			this.input.consumePan();
+
+		}
+
 		if ( this.mode !== 'explore' && ! this.nav.map.active ) { this.input.consumeDolly(); this.input.consumePan(); } // touch gestures steer only the free camera
 		const shipMode = this.mode !== 'explore';
 		if ( shipMode ) this.ship.velocity.set( 0, 0, 0 ); // the placeholder Newtonian motion is replaced by the flight model
 		const walking = this.mode === 'cockpit' && !! this.cockpit && this.cockpit.walking; // on foot: the keys walk, the craft coasts
 		this.nav.beforeFlight( shipMode );
-		this.shipControl.update( dt, shipMode && ! walking && ! this.nav.map.active );
+		this.shipControl.update( dt, shipMode && ! walking && ! fl.on && ! this.nav.map.active ); // free look: no steering or thrust reaches the craft, physics runs on
 		if ( shipMode && ! this._travel ) this._flightStep( dt );
 		this._travelStep( dt );
 		if ( shipMode ) this._wormholeCheck();
@@ -1403,14 +1512,15 @@ export class App {
 		this.post.beginFrame();
 		const s = this.post.internalSize( this._v );
 		// in ship modes the outside universe runs at the distant observer's clock: it speeds up as the ship sinks
-		if ( ! this.clockPaused ) this.timeM += dt * TIME_RATE * ( shipMode ? this.flight.dtdtau * this.flight.warp : 1 );
+		this.clocks.advance( dt, shipMode ? this.flight.dtdtau : 1 );
+		if ( ! this.clockPaused ) this.timeM += dt * ( shipMode ? TIME_RATE * this.flight.dtdtau : FREE_TIME_RATE );
 		this.world.update( dt, this.timeM );
 		this.nav.afterWorld( dt, shipMode );
 		this.trace.render( s.x, s.y );
-		this.shipRenderer.render( this.camera, s.x, s.y );
+		this.shipRenderer.render( this.camera );
 		// after the craft is drawn: hit pixels under it ( nearer scene depth than the tracer's ) do not count for a body
 		this.tagPass.setSource( this.trace.hitTexture || null );
-		this.tagPass.setDepth( this.trace.depthStore, this.depth );
+		this.tagPass.setDepth( this.trace.depthStore, this.shipRenderer.tagSceneDepth() );
 		this.tagPass.record( s.x, s.y, this.world.bodies.length );
 		this._hoverStep();
 		this._hudFrame( dt, shipMode, s );
@@ -1567,7 +1677,7 @@ export class App {
 		this._prevShipPos.copy( pos );
 		this._hasPrevShip = true;
 
-		const target = this.input.down( 'KeyW' ) || this.input.down( 'KeyS' ) || ( this.shipControl.forced && this.shipControl.forced.throttle > 0 ) ? ( this.shipControl.forced ? this.shipControl.forced.throttle : 1 ) : 0;
+		const target = this.shipControl.forced ? Math.max( 0, this.shipControl.forced.throttle ) : Math.abs( this.shipControl.engine );
 		this._thrust += ( target - this._thrust ) * ( 1 - Math.exp( - dt * 5 ) );
 
 		// bearing of the hole relative to the nose, in the craft's horizontal plane ( degrees, right positive )
@@ -1617,7 +1727,7 @@ export class App {
 
 		const o = this._shipS;
 		o.speedC = f.speedC; o.radiusM = f.radiusM; o.rHorizon = f.rHorizon; o.rPhoton = f.rPhoton; o.rIsco = f.rIsco; o.thrust = this._thrust;
-		o.shipClock = f.shipClock; o.outsideClock = f.outsideClock; o.warn = f.warn; o.nearest = nearest; o.bearingDeg = bearingDeg; o.course = course; o.tide = f.state === 'stretching' ? f.tide : null; o.fpm = fpm; o.cockpit = this.mode === 'cockpit';
+		{ const now = new Date(); o.shipClock = this.clocks.ship( now ); o.outsideClock = this.clocks.earth( now ); } o.earthRatio = this.clocks.ratio; o.warn = f.warn; o.nearest = nearest; o.bearingDeg = bearingDeg; o.course = course; o.tide = f.state === 'stretching' ? f.tide : null; o.fpm = fpm; o.cockpit = this.mode === 'cockpit';
 		o.forecast = f.radiusM < 15 && f.state === 'flying' ? f.escapeForecast( FORECAST_BUDGET_MS ) : null;
 		return o;
 
@@ -1633,8 +1743,8 @@ export class App {
 		const forced = this.shipControl.forced;
 		const ctl = this._flightCtl;
 		const onFoot = this.mode === 'cockpit' && this.cockpit && this.cockpit.walking; // walking keys never fire the engines
-		ctl.throttle = forced ? forced.throttle : onFoot ? 0 : ( inp.down( 'KeyW' ) ? 1 : 0 ) - ( inp.down( 'KeyS' ) ? 1 : 0 ); // S: reverse thrust
-		ctl.afterburner = ! onFoot && ( inp.down( 'ShiftLeft' ) || inp.down( 'ShiftRight' ) );
+		ctl.throttle = forced ? forced.throttle : onFoot ? 0 : this.shipControl.engine; // W / S through the engine spool ( 2 s up, 1 s down ); S is reverse thrust
+		ctl.afterburner = ! onFoot && ! this.shipCamera.free.on && ( inp.down( 'ShiftLeft' ) || inp.down( 'ShiftRight' ) ); // free look: no afterburner either
 		const burn = ! forced && ! onFoot && ! ctl.throttle && ! ctl.afterburner ? this.nav.throttle( dt ) : null; // a maneuver burn: throttled and cut at zero; the pilot's keys rule otherwise
 		if ( burn !== null ) ctl.throttle = burn;
 		f.update( dt, ctl );
