@@ -286,6 +286,14 @@ def panel_cell(rng, k):
     elif kind == 'quilt':
         quilt_layout(3, 3, W - 3, H - 3, 192, 256)
         c.nstrength = 0.4
+        # panel-to-panel variation: a warm or cool tint per blanket, a faded wash, dark seam stains and a scuffed corner
+        tint = np.array([rng.uniform(-0.05, 0.05), rng.uniform(-0.04, 0.04), rng.uniform(-0.07, 0.03)], np.float32)
+        wash = noise(rng, H, W, 220, 220, 3)
+        stain = noise(rng, H, W, 40, 160, 3)
+        c.base = c.base * (1 + tint + 0.09 * (wash - 0.5)[..., None] - 0.16 * np.clip(stain - 0.62, 0, 1)[..., None] * 3.0)
+        if rng.random() < 0.35:
+            sc = disc(x, y, rng.uniform(0.2, 0.8) * W, rng.uniform(0.2, 0.8) * H, rng.uniform(30, 70), 40)
+            c.base = c.base * (1 - 0.22 * sc[..., None])
         # blanket seam where two panels meet along a cell edge
         sm = seam_lines(x, y, W, H, [2], [], 3.0)
         c.base *= (1 - 0.22 * sm)[..., None]

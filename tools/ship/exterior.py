@@ -107,6 +107,7 @@ def sphere(mb, c, r, mat, nu=10, nv=6):
 def build(root):
     hull = MB('hull', bevel=0.005, angle=34, max_edge=0.8)
     trim = MB('trim', bevel=0.004, angle=40, max_edge=1.2)
+    fine = MB('trim_fine', bevel=0, angle=45, max_edge=1.2)
     glass = MB('glass', bevel=0, angle=80)
     lights = {k: MB('light_' + k, bevel=0, angle=80) for k in ('port', 'starboard', 'strobe')}
     UPN, DOWN = (0, 1, 0), (0, -1, 0)
@@ -200,6 +201,25 @@ def build(root):
             trim.box((gx, gy, Z + P.LIP / 2), 0.035, 0.035, P.LIP / 2 + 0.01, 'alloy')
         for (sx_, sy_, hx_, hy_) in ((n['x'], y1 - 0.004, n['w'] / 2, 0.004), (n['x'], y0 + 0.004, n['w'] / 2, 0.004)):
             trim.box((sx_, sy_, Z + 0.03), hx_, hy_, 0.03, 'gasket')
+        # heat-discoloured lip band (the tempered duct material), then a row of segment plates and fasteners layered on the lip
+        zf = Z + P.LIP
+        for (cx_, cy_, hx_, hy_) in ((n['x'], y1 + t * 0.5, n['w'] / 2 + t, t * 0.38), (n['x'], y0 - t * 0.5, n['w'] / 2 + t, t * 0.38), (x0 - t * 0.5, n['y'], t * 0.38, n['h'] / 2), (x1 + t * 0.5, n['y'], t * 0.38, n['h'] / 2)):
+            fine.box((cx_, cy_, zf + 0.002), hx_, hy_, 0.004, 'duct')
+        for side, (yy, sgn_) in enumerate(((y1, 1), (y0, -1))):
+            for k in range(10):  # overlapping segment plates inside the top and bottom walls
+                xc = x0 + (x1 - x0) * (k + 0.5) / 10
+                fine.box((xc, yy - sgn_ * (0.008 + 0.004 * (k % 2)), Z - 0.05), (x1 - x0) / 20 - 0.004, 0.004, 0.05, 'alloy' if k % 2 else 'duct')
+        for side, xx in enumerate((x0, x1)):
+            sg_ = 1 if side == 0 else -1
+            for k in range(6):
+                yc = y0 + (y1 - y0) * (k + 0.5) / 6
+                fine.box((xx + sg_ * (0.008 + 0.004 * (k % 2)), yc, Z - 0.05), 0.004, (y1 - y0) / 12 - 0.004, 0.05, 'alloy' if k % 2 else 'duct')
+        for k in range(1, 12):
+            for (bx, by) in ((x0 + (x1 - x0) * k / 12, y1 + t * 0.5), (x0 + (x1 - x0) * k / 12, y0 - t * 0.5)):
+                fine.cyl((bx, by, zf + 0.004), (bx, by, zf + 0.014), 0.0085, 'alloy', 5)
+        for k in range(1, 6):
+            for (bx, by) in ((x0 - t * 0.5, y0 + (y1 - y0) * k / 6), (x1 + t * 0.5, y0 + (y1 - y0) * k / 6)):
+                fine.cyl((bx, by, zf + 0.004), (bx, by, zf + 0.014), 0.0085, 'alloy', 5)
 
     # tail RCS ports: recessed soot cups with a bright ring and a nozzle cone
     for h in P.STERN_HOLES:
@@ -209,6 +229,18 @@ def build(root):
         trim.cyl((h['x'], h['y'], Z + 0.012), (h['x'], h['y'], Z + 0.0), h['r'] + 0.025, 'alloy', 14, caps=(False, False))
         ringflat(trim, h['x'], h['y'], h['r'], h['r'] + 0.025, Z + 0.012, 14, 'alloy')
         ringflat(trim, h['x'], h['y'], h['r'] + 0.025, h['r'] + 0.12, Z + 0.006, 14, 'soot')  # scorched halo
+        ringflat(fine, h['x'], h['y'], h['r'] + 0.025, h['r'] + 0.05, Z + 0.016, 14, 'duct')  # heat-discoloured lip
+        ringflat(fine, h['x'], h['y'], h['r'] + 0.05, h['r'] + 0.075, Z + 0.011, 14, 'alloy')  # stepped retaining ring
+        for k in range(8):  # petals: overlapping segments round the throat
+            a0_, a1_ = TAU * k / 8 + 0.03, TAU * (k + 1) / 8 - 0.03
+            rr0, rr1 = h['r'] * (0.62 + 0.05 * (k % 2)), h['r'] * 0.97
+            zp = Z - 0.004 - 0.003 * (k % 2)
+            fine.poly([(h['x'] + rr0 * math.cos(a0_), h['y'] + rr0 * math.sin(a0_), zp), (h['x'] + rr1 * math.cos(a0_), h['y'] + rr1 * math.sin(a0_), zp),
+                       (h['x'] + rr1 * math.cos(a1_), h['y'] + rr1 * math.sin(a1_), zp), (h['x'] + rr0 * math.cos(a1_), h['y'] + rr0 * math.sin(a1_), zp)], 'alloy' if k % 2 else 'duct', n=(0, 0, 1))
+        for k in range(10):
+            ang = TAU * (k + 0.5) / 10
+            px_, py_ = h['x'] + (h['r'] + 0.0625) * math.cos(ang), h['y'] + (h['r'] + 0.0625) * math.sin(ang)
+            fine.cyl((px_, py_, Z + 0.012), (px_, py_, Z + 0.022), 0.0055, 'alloy', 5)
         trim.cyl((h['x'], h['y'], Z + 0.006), (h['x'], h['y'], Z + 0.016), h['r'] + 0.06, 'gasket', 14, caps=(False, False))
 
     # ---- dome: facets and crown with window openings, skirts to the deck
@@ -272,7 +304,21 @@ def build(root):
     sphere(lights['port'], (tips[0][0], tips[0][1] + 0.06, tips[0][2] - 0.1), 0.05, 'light_port')
     sphere(lights['starboard'], (tips[1][0], tips[1][1] + 0.06, tips[1][2] - 0.1), 0.05, 'light_starboard')
     sphere(lights['strobe'], (0, P.CROWN_PEAK + 0.04, 0.6), 0.07, 'light_strobe')
-    objs = [hull.make(root), trim.make(root), glass.make(root)] + [m.make(root) for m in lights.values()]
+    # ---- deck relief: raised cross battens with fastener rows over the blanket, outside the dome footprint
+    def in_foot(px_, pz_):
+        sg = [(P.FOOT[i][0] - px_) * (P.FOOT[(i + 1) % len(P.FOOT)][1] - pz_) - (P.FOOT[(i + 1) % len(P.FOOT)][0] - px_) * (P.FOOT[i][1] - pz_) for i in range(len(P.FOOT))]
+        return all(v > 0 for v in sg) or all(v < 0 for v in sg)
+    for zb_ in [-4.3 + 0.9 * k for k in range(11)]:
+        hwb = P.rim_half(zb_) - (P.RIM_R + P.CH_TOP) - 0.18
+        for k in range(-int(hwb / 0.5), int(hwb / 0.5) + 1):
+            xb_ = k * 0.5
+            if abs(xb_) + 0.25 > hwb or in_foot(xb_, zb_) or in_foot(xb_ - 0.25, zb_) or in_foot(xb_ + 0.25, zb_) or 5.0 < zb_ < 5.95 and abs(xb_) < 1.2:
+                continue
+            fine.box((xb_, P.DECK_Y + 0.012, zb_), 0.235, 0.012, 0.022, 'paint_grey')
+            if k % 2 == 0:
+                for sx_ in (-0.17, 0.0, 0.17):
+                    fine.cyl((xb_ + sx_, P.DECK_Y + 0.024, zb_), (xb_ + sx_, P.DECK_Y + 0.03, zb_), 0.009, 'alloy', 5)
+    objs = [hull.make(root), trim.make(root), glass.make(root), fine.make(root)] + [m.make(root) for m in lights.values()]
     objs[2].name = 'glass'
     return objs
 

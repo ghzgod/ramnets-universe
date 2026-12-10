@@ -130,10 +130,10 @@ def build(outdir, seed=3):
         return c
 
     C = {}
-    C['quilt_a'] = pad((0.4, 0.405, 0.41), False)
-    C['quilt_b'] = pad((0.37, 0.37, 0.37), True)
-    C['wall_panel'] = panel((0.4, 0.405, 0.41), 0.55, 0.06)
-    C['wall_panel_b'] = panel((0.3, 0.305, 0.31), 0.5, 0.06)
+    C['quilt_a'] = pad((0.27, 0.272, 0.277), False)
+    C['quilt_b'] = pad((0.25, 0.25, 0.25), True)
+    C['wall_panel'] = panel((0.27, 0.275, 0.28), 0.6, 0.06)
+    C['wall_panel_b'] = panel((0.21, 0.213, 0.22), 0.55, 0.06)
     C['grate'] = grate()
     # seat fabric: horizontal channel quilting (ribbed padding between stitched seams), fine weave on top
     sf = weave((0.16, 0.17, 0.2), 0.8, 0.12, 4)
@@ -167,7 +167,7 @@ def build(outdir, seed=3):
     sp.height = -1.2 * mk - 2.0 * pl + 0.5 * N(2, 2)
     A.fasteners(sp, x, y, [(26, 26), (486, 26), (26, 486), (486, 486)], 8.0)
     C['switch_plate'] = sp
-    bz = cell((0.3, 0.305, 0.31), 0.6, 0.3)
+    bz = cell((0.45, 0.455, 0.46), 0.6, 0.3)
     bz.height = 1.0 * N(1.5, 1.5, 2)
     C['bezel'] = bz
     cb = cell((0.022, 0.022, 0.024), 0.55)

@@ -451,12 +451,12 @@ def build(root):
     for kb in LAY['knobs']:
         avoid.append((kb['p'][0] - 0.03, kb['p'][1] - 0.03, kb['p'][0] + 0.03, kb['p'][1] + 0.03))
     KINDS = ('toggle', 'toggle', 'breaker', 'breaker', 'annun', 'rotary', 'guard')
-    AREAS = ((-0.93, xl - 0.015, -0.325, -1.32), (xl + 0.012, xr - 0.012, -0.5, -1.32), (xr + 0.015, 0.5, -0.325, -1.32))
+    AREAS = ((-0.93, xl - 0.015, -0.325, -1.32), (xl + 0.012, xr - 0.012, -0.5, -1.32), (xr + 0.015, 0.5, -0.325, -1.32), (xl + 0.012, xr - 0.012, -0.045, -0.37))
     nb = 0
     for (ax0, ax1, ay0, ay1) in AREAS:
         y = ay0
         while y > ay1 + 0.04:
-            rh = RNG.choice((0.06, 0.07, 0.08))
+            rh = RNG.choice((0.04, 0.05, 0.06)) if ay0 > -0.1 else RNG.choice((0.06, 0.07, 0.08))
             x = ax0
             while x < ax1 - 0.05:
                 bw = min(RNG.choice((0.07, 0.09, 0.115)), ax1 - x)
@@ -468,6 +468,34 @@ def build(root):
                     nb += 1
                 x += bw
             y -= rh
+    # ---- the screen stack's own faces: the top plate and both flanks above the dash lip
+    def flat_bays(cells):
+        nonlocal nb
+        for (c, n, bw, rh) in cells:
+            r_, u_ = basis_of(n)
+            bay(pn, c, r_, u_, n, bw - 0.004, rh - 0.004, RNG.choice(KINDS))
+            nb += 1
+    cells = []
+    xx = xl + 0.02
+    while xx + 0.09 < xr - 0.01:
+        bw = RNG.choice((0.08, 0.1))
+        dd = 0.02
+        while dd + 0.065 < depth - 0.01:
+            rh = RNG.choice((0.055, 0.065))
+            cells.append((E((xx + bw / 2, yt, face(xx + bw / 2, yt) - dd - rh / 2)), UP, bw, rh))
+            dd += rh
+        xx += bw
+    for xe, nx in ((xl, -1), (xr, 1)):
+        y = yt - 0.015
+        while y > -0.26:
+            rh = 0.05
+            dd = 0.02
+            while dd + 0.07 < depth - 0.01:
+                bw = 0.075
+                cells.append((E((xe, y - rh / 2, face(xe, y - rh / 2) - dd - bw / 2)), (nx, 0, 0), bw, rh))
+                dd += bw
+            y -= rh
+    flat_bays(cells)
     print('dash bays', nb)
     # ---- overhead panel on the crown plane over the pilot
     ox, oz = SX, SZ + 0.15
@@ -588,7 +616,20 @@ def build(root):
         # tall wall strips either side of the hatch, with housings
         fx.box((sgn * 1.0, -0.22, P.AFT_Z - 0.02), 0.022, 0.38, 0.005, 'i_lamp_warm')
         cab.box((sgn * 1.0, -0.22, P.AFT_Z - 0.012), 0.034, 0.4, 0.004, 'i_alloy')
-    strip_on_ceiling(0.0, 3.85, 5.05, 0.16, 0.03, 'i_lamp_warm', False)  # the soft fill: a wide diffuser panel
+    for xs_, hw_ in ((-0.3, 0.02), (0.3, 0.02), (-0.9, 0.02), (0.9, 0.02), (-1.3, 0.016), (1.3, 0.016)):
+        strip_on_ceiling(xs_, 2.8, 3.7, hw_, 0.012)
+        strip_on_ceiling(xs_, 3.75, 5.3, hw_, 0.012)
+    for zs_ in (3.2, 4.1, 4.9):  # cross strips, built from short segments that follow the dome
+        for xa_ in (-1.2, -0.6, 0.0, 0.6):
+            ya_, yb_ = top_y(xa_, zs_) - 0.012, top_y(xa_ + 0.6, zs_) - 0.012
+            ln2 = math.dist((xa_, ya_), (xa_ + 0.6, yb_))
+            ax2 = P.norm((0.6, yb_ - ya_, 0.0))
+            r2 = P.norm(P.cross(ax2, (0, -1, 0)))
+            n2 = P.cross(r2, ax2)
+            if n2[1] > 0:
+                n2 = P.mul(n2, -1)
+            obox(fx, ((xa_ + xa_ + 0.6) / 2, (ya_ + yb_) / 2, zs_), r2, n2, ax2, 0.014, 0.004, ln2 / 2 - 0.015, 'i_lamp_warm')
+    strip_on_ceiling(0.0, 3.85, 5.05, 0.09, 0.03, 'i_lamp_warm', False)  # the soft fill: a wide diffuser panel
     for sgn in (-1, 1):  # cove strips along the ledge, throwing light up the dome
         fx.box((sgn * (plan_x(4.5) - 0.12), P.LEDGE_Y + 0.03, 4.5), 0.03, 0.012, 1.0, 'i_lamp_warm')
         cab.box((sgn * (plan_x(4.5) - 0.12), P.LEDGE_Y + 0.012, 4.5), 0.04, 0.012, 1.02, 'i_alloy')
@@ -765,7 +806,7 @@ def seat(st, ck, sx, z0, pilot=False):
         st.box((sx + 0.038 * math.cos(ang), 0.158, z0 - 0.1 + 0.038 * math.sin(ang)), 0.008, 0.007, 0.008, 'i_alloy')
 
 
-GI_ALB = dict(i_quilt_a=0.5, i_quilt_b=0.46, i_wall_panel=0.26, i_wall_panel_b=0.3, i_ceiling=0.5, i_bezel=0.2, i_alloy=0.5, i_rubber=0.03,
+GI_ALB = dict(i_quilt_a=0.32, i_quilt_b=0.3, i_wall_panel=0.2, i_wall_panel_b=0.3, i_ceiling=0.5, i_bezel=0.2, i_alloy=0.5, i_rubber=0.03,
               i_seat_fabric=0.15, i_webbing=0.2, i_grate=0.12, i_floor_plate=0.07, i_stripe=0.3, i_switch_plate=0.2, i_handhold=0.42,
               i_hatch=0.2, i_locker=0.33, i_carbon=0.03, i_leather=0.08, i_screen=0.01, i_cable=0.03, i_placard=0.6, i_net=0.05)
 GI_EMIT = dict(i_lamp_cool=((0.85, 0.9, 1.0), 5.0), i_lamp_warm=((1.0, 0.9, 0.78), 45.0), i_lamp_amber=((1.0, 0.5, 0.1), 6.0))
@@ -846,9 +887,11 @@ def bake_ao(objs):
         bpy.ops.object.bake(type='DIFFUSE', target='VERTEX_COLORS')
         att = o.data.color_attributes['AO']
         k = 0.25
-        for d in att.data:
+        for vi, d in enumerate(att.data):
             c = d.color
-            d.color = (min(c[0] * k, 1.0), min(c[1] * k, 1.0), min(c[2] * k, 1.0), 1.0)
+            co = o.data.vertices[vi].co  # Blender Z-up: hull z = -y, hull y = z
+            lift_ = 0.8 * min(1.0, max(0.0, (-co.y - 2.6) / 0.3)) * (0.4 + 0.6 * min(1.0, max(0.0, (co.z - 0.2) / 0.6)))  # soft fill for the airlock
+            d.color = (min(c[0] * k + lift_, 1.0), min(c[1] * k + lift_ * 0.97, 1.0), min(c[2] * k + lift_ * 0.92, 1.0), 1.0)
     for o in bpy.data.objects:
         if o.type == 'MESH' and o.name in saved:
             for i, m in enumerate(saved[o.name]):
