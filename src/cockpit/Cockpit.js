@@ -39,6 +39,12 @@ const _m = new Matrix4();
 const _q = new Quaternion();
 const _dir = new Vector3();
 const _o = new Vector3();
+const _fw = new Vector3();
+const _n = new Vector3();
+
+// walking: what E can use. Within REACH metres and within VIEW_HALF of the view centre; the nearest one wins
+const REACH = 1.6, VIEW_HALF = 35 * DEG;
+const SCREEN_NAME = { worlds: 'Worlds', nav: 'Nav', flight: 'Flight', galaxy: 'Galaxy', clocks: 'Clocks' };
 
 const ease = ( k ) => k < 0.5 ? 4 * k * k * k : 1 - Math.pow( - 2 * k + 2, 3 ) / 2;
 
@@ -125,6 +131,8 @@ export class Cockpit {
 		this._buildLettering();
 
 		this._buildMarsSlabs();
+		const mm = ship.cockpitMaterials && ship.cockpitMaterials.mars;
+		if ( mm && mm.uploadStencil ) mm.uploadStencil(); // the stencilled name on his side
 		this._updateHead( 0 );
 
 	}
@@ -387,6 +395,94 @@ export class Cockpit {
 
 	}
 
+	// ---- walking: the proximity prompt ---------------------------------------------------------------
+
+	// the nearest thing the walking player can use now: Mars ( his body, aimed at his screen ) or a screen. Within REACH of the
+	// eye and within VIEW_HALF of the view centre. Returns { key, text, name } or null; allocates nothing but the result.
+	interactTarget() {
+
+		if ( ! this.active || ! this.walking ) return null;
+		const eye = this.eye;
+		_fw.set( 0, 0, - 1 ).applyQuaternion( this.headQuat );
+		const lim = Math.cos( VIEW_HALF );
+		let best = null, bd = REACH;
+		for ( const k of SCREEN_KEYS ) {
+
+			const q = this.quads[ k ];
+			if ( ! q ) continue;
+			// nearest point of the quad ( or of Mars' body box ) to the eye, and the point to aim at
+			let dist, cosA;
+			if ( k === 'mars' ) {
+
+				_v.copy( eye ).sub( MARS.base );
+				const lx = Math.max( - MARS.pitch * 2, Math.min( MARS.pitch * 2, _v.dot( MARS.right ) ) );
+				const ly = Math.max( 0, Math.min( MARS.h, _v.y ) );
+				const ln = Math.max( - MARS.d / 2, Math.min( MARS.d / 2, _v.dot( MARS.normal ) ) );
+				_n.copy( MARS.base ).addScaledVector( MARS.right, lx ).addScaledVector( MARS.normal, ln );
+				_n.y = MARS.base.y + ly;
+
+			} else {
+
+				_v.copy( eye ).sub( q.center );
+				const lx = Math.max( - q.w / 2, Math.min( q.w / 2, _v.dot( q.right ) ) ), ly = Math.max( - q.h / 2, Math.min( q.h / 2, _v.dot( q.up ) ) );
+				_n.copy( q.center ).addScaledVector( q.right, lx ).addScaledVector( q.up, ly );
+
+			}
+
+			dist = _n.distanceTo( eye );
+			if ( dist > bd ) continue;
+			// in view: the nearest point or the screen's centre is within the cone
+			_v.copy( _n ).sub( eye );
+			cosA = dist > 1e-4 ? _v.dot( _fw ) / dist : 1;
+			_v.copy( q.center ).sub( eye );
+			const cl = _v.length();
+			cosA = Math.max( cosA, cl > 1e-4 ? _v.dot( _fw ) / cl : 1 );
+			if ( cosA < lim ) continue;
+			bd = dist;
+			best = k;
+
+		}
+
+		if ( ! best ) return null;
+		const text = best === 'mars' ? 'Talk to Mars' : 'Use ' + ( SCREEN_NAME[ best ] || best );
+		return { key: best, text, name: best, dist: bd };
+
+	}
+
+	// E: use what interactTarget() names. Mars says a line; a screen gets a press where the view centre meets it ( its middle
+	// if the centre is beside it ). Returns { action } for the App ( null for none ), or null when nothing is in reach.
+	interact() {
+
+		const t = this.interactTarget();
+		if ( ! t ) return null;
+		if ( t.name === 'mars' ) {
+
+			if ( this.onMarsClick ) this.onMarsClick();
+			return { action: null, target: t };
+
+		}
+
+		const q = this.quads[ t.name ];
+		let u = 0.5, v = 0.5;
+		_fw.set( 0, 0, - 1 ).applyQuaternion( this.headQuat );
+		const dn = _fw.dot( q.normal );
+		if ( dn < - 1e-4 ) {
+
+			const tt = _v.copy( q.center ).sub( this.eye ).dot( q.normal ) / dn;
+			if ( tt > 0 ) {
+
+				_v.copy( this.eye ).addScaledVector( _fw, tt ).sub( q.center );
+				const lx = _v.dot( q.right ), ly = _v.dot( q.up );
+				if ( Math.abs( lx ) <= q.w / 2 && Math.abs( ly ) <= q.h / 2 ) { u = lx / q.w + 0.5; v = 0.5 - ly / q.h; }
+
+			}
+
+		}
+
+		return { action: this.screens[ t.name ].hit( u, v ) || null, target: t };
+
+	}
+
 	// ---- picking ------------------------------------------------------------------------------------
 
 	// ray through the pointer, ship space ( origin = the camera, direction unit )
@@ -480,6 +576,7 @@ export class Cockpit {
 
 		}
 
+		if ( this.walking ) { this._hover( null, 0, 0 ); this.cursor = ''; return { action: null, consumed: true, cursor: '' }; } // on foot the E prompt is the way in
 		const hit = this._pick( x, y, w, h );
 		if ( hit && ! hit.body ) this._hover( hit.name, hit.u, hit.v ); else this._hover( null, 0, 0 );
 		this.cursor = hit ? 'pointer' : this.zoomName ? 'default' : 'grab';
@@ -492,7 +589,7 @@ export class Cockpit {
 		const d = this.down;
 		this.down = null;
 		if ( ! this.active || ! d || button !== 0 ) return { action: null, consumed: !! d };
-		if ( d.moved >= CLICK_SLOP ) return { action: null, consumed: true };
+		if ( d.moved >= CLICK_SLOP || this.walking ) return { action: null, consumed: true }; // a click does not use things on foot: E does
 
 		const hit = this._pick( x, y, w, h );
 		if ( ! hit ) {

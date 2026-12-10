@@ -1,5 +1,5 @@
 // Ship sound: creaks under tidal stress and a cinematic engine thrust, plus music ( no constant rumble or drone ).
-// The default track is the Interstellar main theme through the SoundCloud widget; hosted CC BY files play through
+// The default is a four-piece SoundCloud playlist of the film score ( main theme, Cornfield Chase, No Time for Caution, Day One ), looping; hosted CC BY files play through
 // an HTMLAudioElement ( no bytes fetched until one plays ) and are the fallback when SoundCloud cannot play. The audio graph is built lazily on the first user gesture (start()).
 
 function musicUrl( file ) {
@@ -13,19 +13,21 @@ export const TRACKS = {
 	immersed: { label: 'Immersed', url: musicUrl( 'immersed.mp3' ), kind: 'file' },
 	mirage: { label: 'Mirage', url: musicUrl( 'mirage.mp3' ), kind: 'file' },
 	eternal_hope: { label: 'Eternal Hope', url: musicUrl( 'eternal_hope.mp3' ), kind: 'file' },
-	sc_main: { label: 'Interstellar main theme', url: 'https://soundcloud.com/ziad-a-mahmoud/interstellar-main-theme-extra-extended-soundtrack-by-hans-zimmer', kind: 'soundcloud' },
-	sc_alt1: { label: 'Lo-fi main theme', url: 'https://soundcloud.com/subestro/interstellar', kind: 'soundcloud' },
-	sc_alt2: { label: 'Stay', url: 'https://soundcloud.com/joonglemusic/interstellarstay', kind: 'soundcloud' }
+	sc_main: { label: 'Interstellar Main Theme', url: 'https://soundcloud.com/alexandr-kovalev/interstellar-ost-0-main-theme', kind: 'soundcloud' },
+	sc_cornfield: { label: 'Cornfield Chase', url: 'https://soundcloud.com/hans-zimmer-official/cornfield-chase', kind: 'soundcloud' },
+	sc_caution: { label: 'No Time for Caution', url: 'https://soundcloud.com/hans-zimmer-official/no-time-for-caution', kind: 'soundcloud' },
+	sc_dayone: { label: 'Day One', url: 'https://soundcloud.com/hans-zimmer-official/day-one', kind: 'soundcloud' }
 };
 
 // Aliases for older callers ( TRACKS.main is the default track ); hidden from enumeration.
-for ( const [ alias, key ] of [ [ 'main', 'sc_main' ], [ 'alt1', 'sc_alt1' ], [ 'alt2', 'sc_alt2' ] ] ) {
+for ( const [ alias, key ] of [ [ 'main', 'sc_main' ] ] ) {
 
 	Object.defineProperty( TRACKS, alias, { value: TRACKS[ key ], enumerable: false } );
 
 }
 
 const FILE_TRACKS = Object.values( TRACKS ).filter( ( t ) => t.kind === 'file' );
+const SC_TRACKS = Object.values( TRACKS ).filter( ( t ) => t.kind === 'soundcloud' ); // the default playlist, in order
 
 function asTrack( t ) {
 
@@ -37,6 +39,7 @@ function asTrack( t ) {
 
 const WIDGET_API = 'https://w.soundcloud.com/player/api.js';
 const EPS = 0.01;
+const CREAK_MIN_STRESS = 0.02; // below this tide stress the hull is silent
 const BODY_GAIN = 0.9;
 const SUB_GAIN = 0.45;
 const ROAR_GAIN = 0.4;
@@ -356,7 +359,9 @@ export class SpaceAudio {
 			const wait = ( 9 + Math.random() * 16 ) * ( 1 - 0.6 * k ) * 1000;
 			this._creakTimer = setTimeout( () => {
 
-				this._creak();
+				// the hull only groans while tide is working it: at rest ( stress ~ 0 ) a random falling groan reads as the
+				// ship thrusting down on its own
+				if ( this._state.stress >= CREAK_MIN_STRESS ) this._creak();
 				next();
 
 			}, wait );
@@ -544,14 +549,14 @@ export class SpaceAudio {
 
 	}
 
-	// the end of a track: the next hosted file, wrapping round ( the SoundCloud widget ends the same way )
+	// the end of a track: the next one in its own list ( the SoundCloud playlist or the hosted files ), wrapping round
 	_advance() {
 
 		if ( ! this._musicWanted ) return;
-		const files = FILE_TRACKS.filter( ( t ) => ! this._failed.has( t.url ) );
-		if ( ! files.length ) return;
-		const i = files.indexOf( this._track );
-		this._switch( files[ ( i + 1 ) % files.length ] );
+		const list = ( this._track.kind === 'soundcloud' ? SC_TRACKS : FILE_TRACKS ).filter( ( t ) => ! this._failed.has( t.url ) || t === this._track );
+		if ( ! list.length ) return;
+		const i = list.indexOf( this._track );
+		this._switch( list[ ( i + 1 ) % list.length ] );
 
 	}
 

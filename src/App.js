@@ -535,6 +535,16 @@ export class App {
 
 	}
 
+	// E on foot ( or a tap on the prompt ): use the nearest thing in reach
+	_interact() {
+
+		const c = this.cockpit;
+		if ( this.mode !== 'cockpit' || ! c || ! c.walking ) return;
+		const r = c.interact();
+		if ( r && r.action ) this._cockpitAction( r.action );
+
+	}
+
 	// what a screen's {action} asks for
 	_cockpitAction( a ) {
 
@@ -666,6 +676,7 @@ export class App {
 			onSound: ( on ) => this._onSound( on ),
 			onMusic: ( on ) => this._onMusic( on ),
 			onTrack: ( key ) => this._onTrack( key ),
+			onInteract: () => this._interact(),
 			onVolume: ( v ) => this._onVolume( v ),
 			onThemeChange: () => {}, // the scene does not change with the theme
 		} } );
@@ -1279,12 +1290,12 @@ export class App {
 		if ( this.cockpit ) this.cockpit.setActive( mode === 'cockpit' );
 		this.input.consumeLook();
 		if ( this.ui ) this.ui.setView( mode );
-		if ( this.ui ) this.ui.setWalking( !! this.cockpit && this.cockpit.walking );
+		if ( this.ui ) { this.ui.setWalking( !! this.cockpit && this.cockpit.walking ); this.ui.setInteract( null ); }
 		if ( this.ui && ( this.ui.mode === 'explore' || this.ui.mode === 'ship' ) ) this.ui.setMode( mode === 'explore' ? 'explore' : 'ship' );
 
 	}
 
-	// F in the cockpit: stand up and walk the cabin ( mouse look under pointer lock, a click uses what the centre dot is on ), or sit back down
+	// F in the cockpit: stand up and walk the cabin ( mouse look under pointer lock, E uses what is in reach ), or sit back down
 	setWalking( on ) {
 
 		const c = this.cockpit;
@@ -1292,7 +1303,7 @@ export class App {
 		c.setWalking( on );
 		if ( c.walking ) this.input.requestLock(); else if ( document.pointerLockElement ) document.exitPointerLock();
 		this.input.consumeLook();
-		if ( this.ui ) this.ui.setWalking( c.walking );
+		if ( this.ui ) { this.ui.setWalking( c.walking ); this.ui.setInteract( null ); }
 
 	}
 
@@ -1337,7 +1348,8 @@ export class App {
 		for ( const [ key, mode ] of VIEW_KEYS ) if ( this.input.hit( key ) && this.mode !== mode ) this.setMode( mode );
 		if ( ( this.input.hit( 'Digit0' ) || this.input.hit( 'Numpad0' ) ) && this.world.login !== HOME ) this.goHome();
 		let keyHeld = false;
-		for ( let i = 0; i < MOVE_KEYS.length; i ++ ) if ( this.input.down( MOVE_KEYS[ i ] ) ) { keyHeld = true; break; }
+		const onFoot = this.mode === 'cockpit' && !! this.cockpit && this.cockpit.walking; // on foot E interacts: it is not the free camera's Up
+		for ( let i = 0; i < MOVE_KEYS.length; i ++ ) if ( ! ( onFoot && MOVE_KEYS[ i ] === 'KeyE' ) && this.input.down( MOVE_KEYS[ i ] ) ) { keyHeld = true; break; }
 		if ( this._fly && ( keyHeld || Math.abs( this.input.look.x ) + Math.abs( this.input.look.y ) > 0 ) ) this._fly = null;
 		// moving: a movement key, a glide, the explore camera still coasting, or the ship's speed changing ( the scale never steps up then )
 		const spd = this.flight.speedC;
@@ -1367,11 +1379,13 @@ export class App {
 					const inp = this.input, l = inp.consumeLook();
 					this.cockpit.walkStep( dt, ( inp.down( 'KeyW' ) ? 1 : 0 ) - ( inp.down( 'KeyS' ) ? 1 : 0 ), ( inp.down( 'KeyD' ) ? 1 : 0 ) - ( inp.down( 'KeyA' ) ? 1 : 0 ),
 						inp.down( 'ShiftLeft' ) || inp.down( 'ShiftRight' ), inp.locked ? l.x : 0, inp.locked ? l.y : 0 );
+					if ( inp.hit( 'KeyE' ) ) this._interact();
 
 				}
 
 				this._cockpitFeed( dt );
 				this.cockpit.update( dt ); // before the camera: it reads the head pose
+				this.ui.setInteract( this.cockpit.walking ? this.cockpit.interactTarget() : null );
 
 			}
 			this.shipCamera.update( dt );

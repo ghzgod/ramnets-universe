@@ -8,6 +8,7 @@ import { PerspectiveCamera } from '../src/engine/scene/Camera.js';
 import { Vector3 } from '../src/engine/math/index.js';
 import * as K from '../src/physics/kerrCPU.js';
 import { TagPass } from '../src/render/TagPass.js';
+import { MARS } from '../src/cockpit/layout.js';
 
 const checks = [];
 const check = ( name, pass, detail ) => checks.push( { name, pass: !! pass, detail } );
@@ -395,6 +396,90 @@ async function run() {
 		keyEv( 'keyup', 'ShiftLeft' );
 		keyEv( 'keyup', 'KeyS' );
 		check( 'ship: S commands reverse thrust ( throttle -1 ), Shift adds the afterburner', thr === - 1 && shiftOn === true, `throttle ${ thr }, afterburner ${ shiftOn }` );
+		// walking: a proximity prompt near Mars, E talks, a click does not
+		{
+
+			app.setMode( 'cockpit' );
+			app.flight.setPose( { world: [ 0, 4, 40 ], beta: 0, dir: [ 0, 0, - 1 ] } );
+			await frames( 10 );
+			const ck = app.cockpit;
+			let talks = 0;
+			const realTalk = ck.onMarsClick;
+			ck.onMarsClick = () => { talks ++; };
+			app.setWalking( true );
+			const stand = ( dx, yaw ) => { ck.feet.set( MARS.base.x + dx, MARS.base.y, MARS.base.z ); ck.walkYaw = yaw; ck.walkPitch = 0; };
+			const pill = () => ( { on: app.ui.$.ix.dataset.show === 'on', text: app.ui.$.ixt.textContent } );
+			stand( - 1.0, - Math.PI / 2 ); // one metre in front of him, facing him
+			await frames( 12 );
+			const near = pill(), tgt = ck.interactTarget();
+			check( 'interact: near Mars and facing him the pill appears with "Talk to Mars"', tgt && tgt.name === 'mars' && near.on && near.text === 'Talk to Mars', `${ tgt && tgt.name } ${ tgt && tgt.dist.toFixed( 2 ) } m, pill ${ JSON.stringify( near ) }` );
+			const w = innerWidth / 2, h = innerHeight / 2;
+			pointer( app, 'pointerdown', w, h );
+			pointer( app, 'pointerup', w, h );
+			await frames( 6 );
+			check( 'interact: a click on the canvas does not talk to Mars', talks === 0, 'talks ' + talks );
+			stand( - 1.0, - Math.PI / 2 + 1.2 ); // the same spot, turned 69 degrees away
+			await frames( 12 );
+			const turned = ck.interactTarget();
+			check( 'interact: looking well away from him ( over 35 degrees ) hides the pill', ! turned && app.ui.$.ix.dataset.show === 'off', JSON.stringify( turned ) );
+			stand( - 2.2, - Math.PI / 2 ); // 2.2 m back, facing him: out of reach
+			await frames( 12 );
+			const far = ck.interactTarget();
+			check( 'interact: farther than 1.6 m the pill is gone', ! far && app.ui.$.ix.dataset.show === 'off', JSON.stringify( far ) );
+			stand( - 1.0, - Math.PI / 2 );
+			await frames( 12 );
+			const kd = app.ui.$.ix.dataset.show === 'on';
+			await tap( 'KeyE' );
+			check( 'interact: E opens his conversation', kd && talks === 1, 'talks ' + talks );
+			stand( - 2.2, - Math.PI / 2 );
+			await frames( 12 );
+			await tap( 'KeyE' );
+			check( 'interact: E with nothing in reach does nothing', talks === 1, 'talks ' + talks );
+			stand( - 1.0, - Math.PI / 2 );
+			keyEv( 'keydown', 'KeyE' );
+			await frames( 6 );
+			const heldFly = app.fly.velocity.lengthSq();
+			keyEv( 'keyup', 'KeyE' );
+			app.setWalking( false );
+			ck.onMarsClick = realTalk;
+			app.setMode( 'explore' );
+			await frames( 10 );
+			const y0 = app.camera.position.y;
+			keyEv( 'keydown', 'KeyE' );
+			await frames( 30 );
+			const y1 = app.camera.position.y;
+			keyEv( 'keyup', 'KeyE' );
+			check( 'interact: walking E is not the free camera\'s Up, and in explore E still lifts it', heldFly === 0 && y1 > y0 + 0.01, `walking E leaves the free camera at rest ( speed ${ heldFly } ), explore y ${ y0.toFixed( 3 ) } -> ${ y1.toFixed( 3 ) }` );
+
+		}
+
+		// regression: no input for 30 s in the ship view means no throttle, no RCS, no growing plume and no thrust sound
+		{
+
+			app.setMode( 'chase' );
+			app.flight.setPose( { world: [ 0, 4, 40 ], beta: 0, dir: [ 0, 0, - 1 ] } );
+			await frames( 20 );
+			const realAudio = app.audio, heard = [];
+			app.audio = { started: true, update: ( st ) => heard.push( st.thrust ) }; // the real _audioFrame feeds this stand-in
+			const rec = [], t0 = performance.now();
+			while ( performance.now() - t0 < 30000 ) {
+
+				await frames( 1 );
+				const p = app.ship.plumes;
+				rec.push( { t: ( performance.now() - t0 ) / 1000, thr: app.ship.throttle, rcs: Math.max( Math.abs( app.shipControl.rcs.x ), Math.abs( app.shipControl.rcs.y ), Math.abs( app.shipControl.rcs.z ) ), len: p.length ? Math.max( ...p.map( ( m ) => m.scale.z ) ) : 0, shown: p.filter( ( m ) => m.visible ).length + app.ship.throats.filter( ( m ) => m.visible ).length } );
+
+			}
+
+			app.audio = realAudio;
+			const maxThr = Math.max( ...rec.map( ( r ) => r.thr ) ), maxRcs = Math.max( ...rec.map( ( r ) => r.rcs ) ), maxHeard = Math.max( ...heard );
+			const lenEarly = Math.max( ...rec.filter( ( r ) => r.t < 5 ).map( ( r ) => r.len ) ), lenLate = Math.max( ...rec.filter( ( r ) => r.t > 25 ).map( ( r ) => r.len ) );
+			check( 'ship idle: 30 s with no input shows zero throttle and no RCS firing', maxThr === 0 && maxRcs < 0.01, `max throttle ${ maxThr }, max rcs ${ maxRcs }, ${ rec.length } frames` );
+			const maxShown = Math.max( ...rec.map( ( r ) => r.shown ) );
+			check( 'ship idle: plumes and throat glow are hidden at zero throttle for the whole 30 s', maxShown === 0 && lenLate <= lenEarly * 1.02 + 1e-6, `${ maxShown } plume or throat meshes visible, length ${ lenEarly.toFixed( 4 ) } -> ${ lenLate.toFixed( 4 ) }` );
+			check( 'ship idle: no thrust audio level is sent', heard.length > 100 && maxHeard === 0, `${ heard.length } audio frames, max thrust ${ maxHeard }` );
+
+		}
+
 		app.setMode( 'explore' );
 		app.clockPaused = true;
 		await frames( 5 );

@@ -26,8 +26,45 @@ async function run() {
 	const audio = new SpaceAudio();
 	check( 'constructs without a context', ! audio.ctx && ! audio.started );
 	const kinds = Object.values( TRACKS ).map( ( t ) => t.kind ).join( ',' );
-	check( 'TRACKS ordered: 3 hosted files then 3 SoundCloud', kinds === 'file,file,file,soundcloud,soundcloud,soundcloud' && Object.values( TRACKS ).every( ( t ) => t.label && t.url ), kinds );
-	check( 'default track is the Interstellar main theme on SoundCloud', TRACKS.main === TRACKS.sc_main && TRACKS.main.kind === 'soundcloud' && /interstellar/i.test( TRACKS.main.label ) && audio._track === TRACKS.main, TRACKS.main.label );
+	check( 'TRACKS ordered: 3 hosted files then 4 SoundCloud score pieces', kinds === 'file,file,file,soundcloud,soundcloud,soundcloud,soundcloud' && Object.values( TRACKS ).every( ( t ) => t.label && t.url ), kinds );
+	{
+
+		// the hull groans only under tide stress: at rest the random creak never fires
+		const cr = new SpaceAudio();
+		let fired = 0, cb = null;
+		cr._creak = () => { fired ++; };
+		const realSet = window.setTimeout;
+		window.setTimeout = ( f ) => { cb = f; return 1; };
+		cr._scheduleCreak();
+		cr._state.stress = 0;
+		cb();
+		cr._state.stress = 0.5;
+		cb();
+		window.setTimeout = realSet;
+		cr.dispose();
+		check( 'creak: silent at zero tide stress, sounds under stress', fired === 1, 'fired ' + fired );
+
+	}
+	check( 'default track is the Interstellar Main Theme on SoundCloud', TRACKS.main === TRACKS.sc_main && TRACKS.main.kind === 'soundcloud' && /interstellar main theme/i.test( TRACKS.main.label ) && audio._track === TRACKS.main, TRACKS.main.label );
+	check( 'SoundCloud playlist order: Main Theme, Cornfield Chase, No Time for Caution, Day One', Object.values( TRACKS ).filter( ( t ) => t.kind === 'soundcloud' ).map( ( t ) => t.label ).join( '|' ) === 'Interstellar Main Theme|Cornfield Chase|No Time for Caution|Day One' );
+	{
+
+		// the widget FINISH advances through the playlist and wraps; volume and ducking reach the widget
+		const pl = new SpaceAudio();
+		const vols = [];
+		pl._widget = { load() {}, play() {}, pause() {}, setVolume( v ) { vols.push( v ); } };
+		pl._widgetReady = true;
+		pl._musicWanted = true;
+		const seen = [ pl._track.label ];
+		for ( let i = 0; i < 4; i ++ ) { pl._advance(); seen.push( pl._track.label ); }
+		check( 'playlist advances in order and loops back to the first', seen.join( '|' ) === 'Interstellar Main Theme|Cornfield Chase|No Time for Caution|Day One|Interstellar Main Theme', seen.join( '|' ) );
+		pl.setMusicVolume( 0.5 );
+		pl._duck = 0.25;
+		pl._syncMusicVolume();
+		check( 'widget volume follows the slider and the duck', vols.at( - 1 ) === 13 || vols.at( - 1 ) === 12, String( vols.at( - 1 ) ) );
+		pl.dispose();
+
+	}
 
 	await new Promise( ( r ) => document.getElementById( 'go' ).addEventListener( 'click', r, { once: true } ) );
 	await audio.start();
@@ -129,7 +166,7 @@ async function run() {
 
 	// a SoundCloud failure ( the widget script is blocked ) falls back to a hosted track without the error note
 	for ( const t of Object.values( TRACKS ) ) if ( t.kind === 'soundcloud' ) audio._failed.add( t.url );
-	audio._track = TRACKS.sc_alt1;
+	audio._track = TRACKS.sc_cornfield;
 	audio._trackFailed();
 	await wait( 600 );
 	check( 'SoundCloud failure falls back to a hosted track', audio._track.kind === 'file' && audio._el && ! audio._el.paused && errors === 0, audio._track.label );

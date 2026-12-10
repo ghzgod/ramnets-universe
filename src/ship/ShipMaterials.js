@@ -4,9 +4,7 @@ import { commonModule } from '../engine/render/wgsl/common.js';
 import { surfaceModule, SceneLighting } from '../engine/render/wgsl/lighting.js';
 import { Color } from '../engine/math/index.js';
 import { TAIL_Z, NOSE_Z } from '../flight/tide.js';
-import { TOP_MAP, TILE_METRES, GRAD } from './ShipTextures.js';
-import { CABIN_LIGHTS } from './cabin.js';
-import { SEAT_X, SEAT_Y, SEAT_Z } from './seat.js';
+import { SHIP_CONSTANTS } from './shipConstants.js';
 
 // Materials of the survey craft: every look is a surface snippet reading the ship-space position
 // (`vL`, metres, passed down by the vertex snippet) so patterns stay glued to the hull.
@@ -156,194 +154,180 @@ export const tideActive = () => tidePrev.k > 0 || tidePrev.l0 !== 1 || tidePrev.
 
 const rgb = ( r, g, b ) => new Color().setRGB( r, g, b );
 
-// Upper surfaces: matte ceramic white from the baked plan-view map ( panel lines, seams, rivets, grime, scorch aft, ambient
-// occlusion ), sampled by ship-space x, z. Steep faces ( the canopy facets seen edge on, the sides ) fall back to a plain
-// panel grid in the same white so nothing smears.
-export function hullMaterial( tex ) {
+const fl = ( x ) => x.toFixed( 5 );
+const AT = SHIP_CONSTANTS.ATLAS;
+const CABIN_LIGHTS = SHIP_CONSTANTS.CABIN_LIGHTS;
 
+// ---- the craft model's materials: one WGSL surface per glTF material name. The Blender build stores metric box-projected
+// UVs ( metres in the hull frame ); the shader lays a cell library over them, one cell per tile, panel or swatch, so
+// nothing is stretched and no texture repeats by wrapping. Base colour, normal and ORM come from the atlases in the glb.
+const craftModule = new ShaderModule( {
+	name: 'craftHelpers',
+	deps: [ commonModule, shipModule ],
+	code: /* wgsl */`
+// tangent frame from derivatives ( B runs down the image ), the map is +y up the image
+fn crNormal( nt: vec3f, P: vec3f, N: vec3f, uv: vec2f ) -> vec3f {
+	let dp1 = dpdx( P ); let dp2 = dpdy( P ); let du1 = dpdx( uv ); let du2 = dpdy( uv );
+	let r1 = cross( dp2, N ); let r2 = cross( N, dp1 );
+	var T = r1 * du1.x + r2 * du2.x; var B = r1 * du1.y + r2 * du2.y;
+	let inv = inverseSqrt( max( max( dot( T, T ), dot( B, B ) ), 1e-20 ) );
+	T *= inv; B *= inv;
+	return normalize( T * nt.x - B * nt.y + N * nt.z );
+}
+// atlas uv of the cell rect ( x, y, w, h px ) at the fractional position f, inset three quarters of a texel
+fn crAtlas( rect: vec4f, f: vec2f, size: vec2f ) -> vec2f {
+	let e = 0.75 / rect.zw;
+	return ( rect.xy + mix( e, vec2f( 1.0 ) - e, f ) * rect.zw ) / size;
+}
+`,
+} );
+
+// the three cell layouts: tile ( a 12 x 10 library of 150 mm tiles, rows offset ), panel ( 15 cells of 900 x 600 mm ), part ( a swatch )
+function cellCode( cfg ) {
+
+	if ( cfg.mode === 'tile' ) {
+
+		return `
+	var q = uvm / ${ fl( AT.tile.m ) };
+	q.x += hash21( vec2f( floor( q.y ), 17.0 ) );
+	let id = floor( q );
+	let k = u32( hash21( id + vec2f( 3.0, 7.0 ) ) * ${ ( AT.tile.n - 0.01 ).toFixed( 2 ) } );
+	let rect = vec4f( f32( k % ${ AT.tile.cols }u ) * ${ AT.tile.px }.0, f32( k / ${ AT.tile.cols }u ) * ${ AT.tile.px }.0, ${ AT.tile.px }.0, ${ AT.tile.px }.0 );
+	let tone = 0.78 + 0.44 * hash21( id + vec2f( 11.0, 5.0 ) );`;
+
+	}
+
+	if ( cfg.mode === 'panel' ) {
+
+		return `
+	var q = uvm / vec2f( ${ fl( AT.panel.mw ) }, ${ fl( AT.panel.mh ) } );
+	q.x += hash21( vec2f( floor( q.y ), 23.0 ) );
+	let id = floor( q );
+	let k = u32( hash21( id + vec2f( 5.0, 9.0 ) ) * ${ ( AT.panel.n - 0.01 ).toFixed( 2 ) } );
+	let rect = vec4f( f32( k % ${ AT.panel.cols }u ) * ${ AT.panel.w }.0, ${ AT.panel.y0 }.0 + f32( k / ${ AT.panel.cols }u ) * ${ AT.panel.h }.0, ${ AT.panel.w }.0, ${ AT.panel.h }.0 );
+	let tone = 0.9 + 0.2 * hash21( id + vec2f( 2.0, 13.0 ) );`;
+
+	}
+
+	const cells = cfg.cells.map( ( n ) => AT.part[ n ] );
+	const v4 = ( c ) => `vec4f( ${ c.map( ( v ) => v.toFixed( 1 ) ).join( ', ' ) } )`;
+	const pick = cells.length === 1 ? v4( cells[ 0 ] ) : `select( ${ v4( cells[ 0 ] ) }, ${ v4( cells[ 1 ] ) }, hash21( id + vec2f( 1.0, 2.0 ) ) > 0.5 )`;
+	return `
+	let q = uvm / ${ fl( AT.partM ) };
+	let id = floor( q );
+	let rect = ${ pick };
+	let tone = 0.92 + 0.16 * hash21( id + vec2f( 7.0, 3.0 ) );`;
+
+}
+
+const SAMPLE = ( S ) => `
+	let f = fract( q );
+	let dq = dpdx( q ); let dr = dpdy( q );
+	let auv = crAtlas( rect, f, ${ S } );
+	let gx = dq * rect.zw / ${ S }; let gy = dr * rect.zw / ${ S };
+	let tb = textureSampleGrad( aBase, smpAnisoClamp, auv, gx, gy );
+	let tn = textureSampleGrad( aNrm, smpAnisoClamp, auv, gx, gy );
+	let to = textureSampleGrad( aOrm, smpAnisoClamp, auv, gx, gy );`;
+
+// the exterior ( lit, shadowed, environment lit ): one entry per material name in the glb
+const EXT = {
+	tile: { mode: 'tile', fill: 0.45 },
+	blanket: { mode: 'panel', fill: 0.6 },
+	carbon: { mode: 'part', cells: [ 'carbon_a', 'carbon_b' ], fill: 0.5 },
+	alloy: { mode: 'part', cells: [ 'alloy' ], fill: 0.1 },
+	duct: { mode: 'part', cells: [ 'duct' ], fill: 0.05, heat: true },
+	composite: { mode: 'part', cells: [ 'composite' ], fill: 0.2 },
+	gasket: { mode: 'part', cells: [ 'gasket' ], fill: 0.05 },
+	soot: { mode: 'part', cells: [ 'soot' ], fill: 0 },
+	throat: { mode: 'part', cells: [ 'throat' ], fill: 0 },
+	paint_grey: { mode: 'part', cells: [ 'paint_grey' ], fill: 0.3 },
+	paint_white: { mode: 'part', cells: [ 'paint_white' ], fill: 0.5 },
+};
+export const craftExteriorNames = Object.keys( EXT );
+
+export function craftExteriorMaterial( name, tex ) {
+
+	const cfg = EXT[ name ];
 	return tideMaterial( {
-		name: 'ship hull', modules: [ shipModule ], varyings: VARY, vertex: VERT, roughness: 0.6, metalness: 0,
-		textures: { topAlb: tex.topAlb, topNrm: tex.topNrm },
+		name: 'craft ' + name, modules: [ craftModule ], varyings: VARY, vertex: VERT, roughness: 0.6, metalness: 0, vertexColors: true,
+		textures: { aBase: tex.base, aNrm: tex.nrm, aOrm: tex.orm },
+		uniforms: cfg.heat ? { heat: [ 'f32', 0 ] } : {},
 		surface: /* wgsl */`
-	let p = in.vs.vL;
+	let uvm = vec2f( in.uv.x, 1.0 - in.uv.y );
+	${ cellCode( cfg ) }
+	${ SAMPLE( `vec2f( ${ AT.size.toFixed( 1 ) } )` ) }
+	let N0 = normalize( in.N );
+	s.normal = crNormal( tn.xyz * 2.0 - 1.0, in.P, N0, uvm );
+	var alb = tb.rgb * tone;
+	${ name === 'tile' ? 'alb *= 1.0 + 0.3 * mx_fractal_noise_float3( in.vs.vL * 0.42, 3, 2.0, 0.5 );' : '' }
+	s.albedo = alb;
+	s.roughness = to.g;
+
+	s.metalness = to.b;
+	s.ao = to.r * in.color.r;
+	${ name === 'tile' ? 's.specularIntensity = 0.7;' : '' }
+	let key = sat( dot( frame.sunColor, vec3f( 0.3, 0.59, 0.11 ) ) / 3.0 );
 	let ln = normalize( in.vs.vLN );
-	let uvT = vec2f( ( p.x - ${ TOP_MAP.x0.toFixed( 4 ) } ) / ${ ( TOP_MAP.x1 - TOP_MAP.x0 ).toFixed( 4 ) }, ( p.z - ${ TOP_MAP.z0.toFixed( 4 ) } ) / ${ ( TOP_MAP.z1 - TOP_MAP.z0 ).toFixed( 4 ) } );
-	let ta = textureSample( topAlb, smpAnisoClamp, uvT );
-	let tn = textureSample( topNrm, smpAnisoClamp, uvT );
-	let up = smoothstep( 0.45, 0.7, ln.y );
-	// fallback for steep faces
-	let q = shPlane( p, ln );
-	let panels = shGrid( q, vec2f( 1.9, 1.35 ), 0.007 );
-	let grime = mx_fractal_noise_float3( p * vec3f( 0.8, 1.6, 0.22 ), 3, 2.0, 0.5 );
-	var alb2 = vec3f( 0.6 ) * ( 1.0 - 0.07 * sat( grime * 1.4 + 0.25 ) );
-	alb2 = mix( alb2, alb2 * vec3f( 0.25, 0.25, 0.27 ), panels.x * 0.6 );
-	let g = ( tn.xy - 0.5 ) / ${ GRAD.toFixed( 3 ) };
-	let nc = normalize( ln - vec3f( g.x, 0.0, g.y ) * up );
-	s.normal = shRot( draw.model ) * nc;
-	s.albedo = mix( alb2, ta.rgb, up );
-	s.roughness = mix( 0.6, ta.a, up );
-	s.metalness = 0.0;
-	s.ao = mix( 1.0 - 0.3 * panels.x, tn.z, up );
-	// a small scattered-glow fill on upward faces, scaled by the key light, so the white deck reads white from behind
-	let key = sat( dot( frame.sunColor, vec3f( 0.3, 0.59, 0.11 ) ) / 3.0 );
-	s.emissive = s.albedo * 0.6 * sat( ln.y ) * key * s.ao + shRim( in.N, in.V, frame.sunDir, key );
+	s.emissive = alb * ${ fl( cfg.fill ) } * ( sat( ln.y ) * 0.8 + 0.2 ) * key * s.ao + shRim( in.N, in.V, frame.sunDir, key );
+	${ cfg.heat ? `{
+		let p = in.vs.vL;
+		let deep = sat( ( 7.4 - p.z ) / 0.6 );
+		let nz = mx_fractal_noise_float3( p * 6.0, 2, 2.0, 0.5 );
+		s.emissive += vec3f( 1.0, 0.45, 0.16 ) * ( 0.12 + 0.88 * mat.heat ) * 0.7 * deep * deep * ( 0.8 + 0.4 * nz );
+	}` : '' }
 `,
 	} );
 
 }
 
-// Black heat-shield tiles: a baked 8 x 8 patch ( 0.3 m tiles, offset rows, bevel, gaps, char, soot, scratches ) repeated
-// every 2.4 m on the dominant plane of the face. Albedo about 0.05, a little lighter than pure black.
-export function tileMaterial( tex ) {
-
-	return tideMaterial( {
-		name: 'ship tiles', modules: [ shipModule ], varyings: VARY, vertex: VERT, roughness: 0.7, metalness: 0,
-		textures: { tileAlb: tex.tileAlb, tileNrm: tex.tileNrm },
-		surface: /* wgsl */`
-	let p = in.vs.vL;
-	let ln = normalize( in.vs.vLN );
-	let a = abs( ln );
-	let useY = a.y >= a.x && a.y >= a.z;
-	let useX = a.x >= a.z;
-	let q = shPlane( p, ln ) / ${ TILE_METRES.toFixed( 2 ) };
-	let ta = textureSample( tileAlb, smpAnisoRepeat, q );
-	let tn = textureSample( tileNrm, smpAnisoRepeat, q );
-	let eu = select( select( vec3f( 1.0, 0.0, 0.0 ), vec3f( 0.0, 0.0, 1.0 ), useX ), vec3f( 1.0, 0.0, 0.0 ), useY );
-	let ev = select( select( vec3f( 0.0, 1.0, 0.0 ), vec3f( 0.0, 1.0, 0.0 ), useX ), vec3f( 0.0, 0.0, 1.0 ), useY );
-	let g = ( tn.xy - 0.5 ) / ${ GRAD.toFixed( 3 ) };
-	let nc = normalize( ln - ( eu * g.x + ev * g.y ) );
-	s.normal = shRot( draw.model ) * nc;
-	// the 2.4 m patch repeats, so every 1.2 m panel gets its own tone and gloss from its world position, plus a slow drift
-	let salt = dot( a, vec3f( 7.0, 13.0, 29.0 ) );
-	let pid = floor( q * 2.0 );
-	let h1 = hash21( pid + vec2f( salt, salt * 0.37 ) );
-	let h2 = hash21( pid.yx * 1.31 + vec2f( salt * 0.61, 4.0 ) );
-	let drift = mx_fractal_noise_float3( p * 0.42, 3, 2.0, 0.5 );
-	s.albedo = ta.rgb * ( 0.8 + 0.4 * h1 ) * ( 1.0 + 0.3 * drift );
-	s.roughness = clamp( ta.a + ( h2 - 0.5 ) * 0.28 + 0.1 * drift, 0.3, 0.95 );
-	s.metalness = 0.0;
-	s.ao = tn.z;
-	s.specularIntensity = 0.7;
-	let key = sat( dot( frame.sunColor, vec3f( 0.3, 0.59, 0.11 ) ) / 3.0 );
-	s.emissive = shRim( in.N, in.V, frame.sunDir, key );
-`,
-	} );
-
-}
-
-// Reinforced carbon: the wing and fin leading edges, the canopy frames, the thruster blocks. Dark grey, albedo ~0.12.
-export function carbonMaterial() {
-
-	return tideMaterial( {
-		name: 'ship carbon', modules: [ shipModule ], varyings: VARY, vertex: VERT, roughness: 0.5, metalness: 0,
-		surface: /* wgsl */`
-	let p = in.vs.vL;
-	let n = mx_fractal_noise_float3( p * 9.0, 2, 2.0, 0.5 );
-	let big = mx_fractal_noise_float3( p * 0.6, 2, 2.0, 0.5 );
-	s.albedo = vec3f( 0.15, 0.152, 0.158 ) * ( 0.9 + 0.14 * sat( n + 0.5 ) ) * ( 1.0 + 0.2 * big );
-	s.roughness = 0.5 + 0.1 * n;
-	s.metalness = 0.0;
-	let key = sat( dot( frame.sunColor, vec3f( 0.3, 0.59, 0.11 ) ) / 3.0 );
-	s.emissive = s.albedo * ( 0.5 * key + 0.1 * sat( in.N.y * 0.5 + 0.5 ) ) + shRim( in.N, in.V, frame.sunDir, key );
-`,
-	} );
-
-}
-
-// The lit white leading edge of the wing blades: matte ceramic white, so the swept shape reads against the black sky.
-export function edgeMaterial() {
-
-	return tideMaterial( {
-		name: 'ship wing edge', modules: [ shipModule ], varyings: VARY, vertex: VERT, roughness: 0.5, metalness: 0,
-		surface: /* wgsl */`
-	let p = in.vs.vL;
-	let n = mx_fractal_noise_float3( p * 14.0, 2, 2.0, 0.5 );
-	s.albedo = vec3f( 0.74, 0.74, 0.72 ) * ( 0.94 + 0.08 * n );
-	s.roughness = 0.5;
-	s.metalness = 0.0;
-	let key = sat( dot( frame.sunColor, vec3f( 0.3, 0.59, 0.11 ) ) / 3.0 );
-	s.emissive = s.albedo * 0.35 * key + shRim( in.N, in.V, frame.sunDir, key ) + vec3f( 0.01, 0.012, 0.016 );
-`,
-	} );
-
-}
-
-// ---- the cabin: lit by its own lamps ( ShipGeometry CABIN_LIGHTS ) plus a soft fill, so it reads at the default exposure
-// while the sky outside stays bright. Unlit materials: the colour is albedo x ( fill + the sum of the lamps ), in the eye frame.
-const fl = ( x ) => x.toFixed( 4 );
-const cabinLightWgsl = CABIN_LIGHTS.map( ( L ) => {
-
-	const a = L.a, b = L.b;
-	return `{
-		let a = vec3f( ${ a.map( fl ).join( ', ' ) } ); let b = vec3f( ${ b.map( fl ).join( ', ' ) } );
+// the interior: lit by the cabin lamps ( CABIN_LIGHTS ) and a soft fill, in the hull frame, with the cell normal map,
+// the baked per-vertex occlusion ( vertex colour red ) times the cell occlusion, and the cell emissive.
+const lampWgsl = CABIN_LIGHTS.map( ( L ) => `{
+		let a = vec3f( ${ L.a.map( fl ).join( ', ' ) } ); let b = vec3f( ${ L.b.map( fl ).join( ', ' ) } );
 		let ab = b - a; let t = clamp( dot( p - a, ab ) / max( dot( ab, ab ), 1e-4 ), 0.0, 1.0 );
 		let d = a + ab * t - p; let l2 = dot( d, d ); let Ld = d * inverseSqrt( l2 + 1e-4 );
-		let lam = 0.3 + 0.7 * max( dot( n, Ld ), 0.0 );
-		acc += vec3f( ${ L.col.map( fl ).join( ', ' ) } ) * ${ fl( L.k * 0.8 ) } * lam / ( 1.0 + l2 * ${ L.glow ? '0.8' : '1.6' } );
-	}`;
+		let lam = max( dot( nl, Ld ), 0.0 ) * 0.85 + 0.15 * sat( dot( n0, Ld ) * 0.5 + 0.5 );
+		let att = ${ fl( L.k * 0.8 ) } / ( 1.0 + l2 * ${ L.glow ? '0.8' : '1.6' } );
+		let c = vec3f( ${ L.col.map( fl ).join( ', ' ) } ) * att;
+		acc += c * lam;
+		let hh = normalize( Ld + vl );
+		spec += c * pow( max( dot( nl, hh ), 0.0 ), shin ) * ( 0.08 + 0.9 * metal );
+	}` ).join( '\n' );
 
-} ).join( '\n' );
+export function craftInteriorMaterial( name, tex ) {
 
-// kind: panel | quilt | seat. eye: the mesh is in the pilot's eye frame ( the dash seat ), not the hull frame
-export function cabinMaterial( kind, eye = false ) {
-
-	const quilt = kind === 'quilt', seat = kind === 'seat', frame = kind === 'frame';
-	const mk = eye ? ( o ) => new Material( o ) : tideMaterial;
-	return mk( {
-		name: 'ship cabin ' + kind, modules: [ shipModule ], varyings: VARY, vertex: VERT, lit: false, receiveShadows: false, vertexColors: seat,
-		surface: /* wgsl */`
-	let p = in.vs.vL${ eye ? ` + vec3f( ${ fl( SEAT_X ) }, ${ fl( SEAT_Y ) }, ${ fl( SEAT_Z ) } )` : '' };
-	let n = normalize( in.vs.vLN );
-	var acc = vec3f( 0.0 );
-	${ cabinLightWgsl }
-	let fill = vec3f( 0.33, 0.325, 0.33 ) + vec3f( 0.03, 0.045, 0.07 ) * ( 0.5 + 0.5 * n.y );
-	let q = shPlane( p, n );
-	let fine = mx_noise_float3( p * 40.0 );
-	${ seat ? `
-	let variant = in.color.r;
-	var alb = mix( vec3f( 0.13, 0.125, 0.12 ), vec3f( 0.07, 0.07, 0.075 ), step( 4.5, variant ) );
-	alb = mix( alb, vec3f( 0.5, 0.48, 0.45 ), step( 5.5, variant ) ) * ( 0.94 + 0.06 * fine );
-	` : frame ? `
-	var alb = vec3f( 0.06, 0.062, 0.066 ) * ( 0.94 + 0.06 * fine );
-	` : quilt ? `
-	let c = q / 0.36;
-	let da = abs( fract( c.x + c.y ) - 0.5 );
-	let db = abs( fract( c.x - c.y ) - 0.5 );
-	let st = 1.0 - smoothstep( 0.012, 0.03, min( da, db ) );
-	let puff = sat( 1.0 - 2.0 * length( vec2f( da, db ) - 0.25 ) );
-	var alb = vec3f( 0.07, 0.075, 0.085 ) * ( 0.8 + 0.2 * puff ) * ( 0.97 + 0.03 * fine );
-	alb = mix( alb, vec3f( 0.045, 0.05, 0.058 ), st * 0.7 );
-	` : `
-	let g = shGrid( q, vec2f( 0.9, 0.6 ), 0.006 );
-	var alb = vec3f( 0.36, 0.365, 0.375 ) * ( 0.93 + 0.07 * fine );
-	alb = mix( alb, alb * 0.35, g.x * 0.8 );
-	alb *= mix( 1.0, 0.6, smoothstep( 0.8, 0.95, n.y ) ); // the floor is darker
-	alb *= mix( 1.0, 0.66, smoothstep( 0.8, 0.95, - n.y ) ); // the ceiling a touch darker, light grey
-	` }
-	s.albedo = vec3f( 0.0 );
-	s.emissive = alb * ( fill + acc );
-`,
-	} );
-
-}
-
-// pod lids: frosted pale glass, a soft cool glow brightest at the lid centre and fading to its edges ( hull frame, pods at x +-1.38, z 1.75 )
-export function lidMaterial() {
-
+	const cell = AT.int.cells[ name ];
+	const S = `vec2f( ${ AT.int.w.toFixed( 1 ) }, ${ AT.int.h.toFixed( 1 ) } )`;
 	return tideMaterial( {
-		name: 'ship cabin lid', modules: [ shipModule ], varyings: VARY, vertex: VERT, lit: false, receiveShadows: false,
+		name: 'craft int ' + name, modules: [ craftModule ], varyings: VARY, vertex: VERT, lit: false, receiveShadows: false, vertexColors: true,
+		textures: { aBase: tex.base, aNrm: tex.nrm, aOrm: tex.orm, aEmi: tex.emi },
 		surface: /* wgsl */`
+	let uvm = vec2f( in.uv.x, 1.0 - in.uv.y );
+	let q = uvm / ${ fl( cell.m ) };
+	let id = floor( q );
+	let rect = vec4f( ${ cell.x }.0, ${ cell.y }.0, ${ AT.int.cell }.0, ${ AT.int.cell }.0 );
+	${ SAMPLE( S ) }
+	let te = textureSampleGrad( aEmi, smpAnisoClamp, auv, gx, gy );
 	let p = in.vs.vL;
-	let u = ( p.x - sign( p.x ) * 1.38 ) / 0.3;
-	let v = ( p.z - 1.75 ) / 0.83;
-	let glow = 1.0 - smoothstep( 0.0, 1.1, length( vec2f( u, v ) ) );
-	let base = vec3f( 0.6, 0.66, 0.72 ) * ( 0.97 + 0.03 * mx_noise_float3( p * 30.0 ) );
+	let n0 = normalize( in.vs.vLN );
+	let nl = crNormal( tn.xyz * 2.0 - 1.0, p, n0, uvm );
+	let vl = normalize( transpose( shRot( draw.model ) ) * in.V );
+	let metal = to.b;
+	let shin = 4.0 + 120.0 * ( 1.0 - to.g ) * ( 1.0 - to.g );
+	var acc = vec3f( 0.0 );
+	var spec = vec3f( 0.0 );
+	${ lampWgsl }
+	let fill = vec3f( 0.5, 0.495, 0.5 ) + vec3f( 0.03, 0.045, 0.07 ) * ( 0.5 + 0.5 * nl.y );
+	let ao = to.r * in.color.r;
+	let alb = tb.rgb * ( 0.92 + 0.16 * hash21( id + vec2f( 4.0, 8.0 ) ) );
 	s.albedo = vec3f( 0.0 );
-	s.emissive = base * 0.45 + vec3f( 0.35, 0.55, 0.9 ) * glow * 1.6;
+	s.emissive = alb * ( 1.0 - 0.6 * metal ) * ( fill * ao + acc * mix( 1.0, ao, 0.7 ) ) + spec * mix( vec3f( 1.0 ), alb, metal ) * ao + te.rgb * 6.0;
 `,
 	} );
 
 }
+
+
 
 // the glowing ceiling strips, footwell and pod lids, and the amber lamps: unlit, one colour each
 export function cabinLightMaterial( name, col ) {
@@ -353,76 +337,6 @@ export function cabinLightMaterial( name, col ) {
 		surface: /* wgsl */`
 	s.albedo = vec3f( 0.0 );
 	s.emissive = vec3f( ${ col.map( fl ).join( ', ' ) } );
-`,
-	} );
-
-}
-
-// Cockpit interior: charcoal soft-touch console (albedo ~0.07, roughness 0.7), one recessed panel, two rows of six
-// switch guards and two dim display strips, all on a grid and symmetric about the centre line; the lip catches the disk.
-export function cockpitMaterial() {
-
-	return tideMaterial( {
-		name: 'ship cockpit', modules: [ shipModule ], varyings: VARY, vertex: VERT, roughness: 0.7, metalness: 0,
-		surface: /* wgsl */`
-	let p = in.vs.vL;
-	let ln = normalize( in.vs.vLN );
-	let top = smoothstep( 0.55, 0.8, ln.y );
-	let ax = abs( p.x );
-	var alb = vec3f( 0.07, 0.072, 0.078 );
-	var rough = 0.7;
-	var emi = vec3f( 0.0 );
-	// switch guards: 6 per row, at x = +-0.12, 0.36, 0.6, rows at z -5.5 and -5.3
-	let gx = abs( ax - 0.36 ) - 0.24; // distance pattern: 0.12, 0.36, 0.6
-	let gxs = abs( fract( ( ax - 0.12 ) / 0.24 + 0.5 ) - 0.5 ) * 0.24;
-	let inRow = step( ax, 0.66 );
-	let rowA = 1.0 - smoothstep( 0.036, 0.042, abs( p.z + 5.5 ) );
-	let rowB = 1.0 - smoothstep( 0.036, 0.042, abs( p.z + 5.3 ) );
-	let guard = ( 1.0 - smoothstep( 0.056, 0.064, gxs ) ) * max( rowA, rowB ) * inRow * top;
-	alb = mix( alb, vec3f( 0.16, 0.165, 0.175 ), guard );
-	rough = mix( rough, 0.4, guard );
-	// recessed central panel
-	let rec = shBox( p, vec3f( 0.0, 0.4, -4.85 ), vec3f( 0.14, 0.05, 0.1 ) ) * top;
-	let recRim = shBox( p, vec3f( 0.0, 0.4, -4.85 ), vec3f( 0.155, 0.05, 0.115 ) ) * top * ( 1.0 - rec );
-	alb = mix( alb, vec3f( 0.03, 0.03, 0.033 ), rec );
-	alb = mix( alb, vec3f( 0.12, 0.125, 0.135 ), recRim );
-	emi += vec3f( 1.0, 0.82, 0.55 ) * 0.02 * rec * step( 0.5, fract( p.x * 35.0 ) );
-	// two display strips, dim warm white
-	let disp = max( shBox( p, vec3f( -0.45, 0.4, -5.05 ), vec3f( 0.2, 0.05, 0.07 ) ), shBox( p, vec3f( 0.45, 0.4, -5.05 ), vec3f( 0.2, 0.05, 0.07 ) ) ) * top;
-	alb = mix( alb, vec3f( 0.01 ), disp );
-	emi += vec3f( 1.0, 0.82, 0.55 ) * 0.045 * disp * ( 0.7 + 0.3 * sin( p.z * 260.0 ) );
-	// the lip and rails catch the key light: smoother
-	let lip = step( p.z, -5.6 ) + step( 1.1, ax );
-	rough = mix( rough, 0.38, sat( lip ) );
-
-	s.albedo = alb;
-	s.roughness = rough;
-	s.metalness = 0.0;
-	s.emissive = emi;
-`,
-	} );
-
-}
-
-// Window pane in front of the pilot: only a faint Fresnel reflection of the console displays (an additive ghost).
-export function paneMaterial() {
-
-	return tideMaterial( {
-		name: 'ship cockpit pane', modules: [ shipModule ], varyings: VARY, vertex: VERT,
-		lit: false, transparent: true, blending: 'additive', side: 'double', depthWrite: false, velocityWeight: 0,
-		surface: /* wgsl */`
-	let p = in.vs.vL;
-	let eye = vec3f( 0.0, 1.2, -4.2 );
-	let d = p - eye;
-	let c = abs( dot( normalize( d ), vec3f( 0.0, 0.0, -1.0 ) ) );
-	let fres = 0.04 + 0.96 * pow( 1.0 - c, 5.0 );
-	// where the mirrored ray lands on the console top (y 0.4)
-	let r = vec3f( d.x, d.y, - d.z );
-	let t = ( 0.4 - p.y ) / min( d.y, -1e-3 );
-	let h = p + r * t;
-	let disp = max( shBox( vec3f( h.x, 0.4, h.z ), vec3f( -0.45, 0.4, -5.05 ), vec3f( 0.2, 0.05, 0.07 ) ), shBox( vec3f( h.x, 0.4, h.z ), vec3f( 0.45, 0.4, -5.05 ), vec3f( 0.2, 0.05, 0.07 ) ) );
-	s.albedo = vec3f( 0.0 );
-	s.emissive = vec3f( 1.0, 0.82, 0.55 ) * 0.045 * disp * clamp( fres * 6.0, 0.0, 1.0 ) * step( 0.0, t );
 `,
 	} );
 
@@ -442,41 +356,6 @@ export function glassMaterial() {
 	s.albedo = vec3f( 0.0 );
 	s.emissive = select( vec3f( 0.0 ), outside, in.front );
 	s.alpha = select( 0.04, 0.62, in.front );
-`,
-	} );
-
-}
-
-// Dark nickel alloy struts and fittings, brushed.
-export function metalMaterial() {
-
-	return tideMaterial( {
-		name: 'ship metal', modules: [ shipModule ], varyings: VARY, vertex: VERT, roughness: 0.4, metalness: 1,
-		surface: /* wgsl */`
-	let p = in.vs.vL;
-	let brush = mx_noise_float3( p * vec3f( 30.0, 30.0, 4.0 ) );
-	s.albedo = vec3f( 0.26, 0.27, 0.29 ) * ( 0.9 + 0.1 * brush );
-	s.metalness = 0.95;
-	s.roughness = 0.38 + 0.08 * brush;
-`,
-	} );
-
-}
-
-// The engine ducts: dark alloy walls that glow orange toward the throat, scaled by `heat` ( 0..1 ).
-export function nozzleMaterial() {
-
-	return tideMaterial( {
-		name: 'ship duct', modules: [ shipModule ], varyings: VARY, vertex: VERT, roughness: 0.4, metalness: 1,
-		uniforms: { heat: [ 'f32', 0 ] },
-		surface: /* wgsl */`
-	let p = in.vs.vL;
-	let n = mx_fractal_noise_float3( p * 6.0, 2, 2.0, 0.5 );
-	s.albedo = vec3f( 0.11, 0.115, 0.125 ) * ( 0.92 + 0.12 * n );
-	s.metalness = 0.9;
-	s.roughness = 0.42 + 0.08 * n;
-	let deep = sat( ( ${ ( 7.4 ).toFixed( 3 ) } - p.z ) / 0.6 );
-	s.emissive = vec3f( 1.0, 0.45, 0.16 ) * ( 0.12 + 0.88 * mat.heat ) * 0.7 * deep * deep * ( 0.8 + 0.4 * n );
 `,
 	} );
 

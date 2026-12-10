@@ -159,6 +159,16 @@
 .ru-ui .confirm[hidden] { display: none; }
 .ru-ui .reticle { display: none; position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: rgba(255, 255, 255, .85); box-shadow: 0 0 0 1px rgba(0, 0, 0, .5); pointer-events: none; }
 .ru-ui[data-walk="on"] .reticle { display: block; }
+/* walking prompt: a pill centred at the bottom ( outside the fade layer ), key cap and panel as the cockpit legend. 150 ms fade. */
+.ru-ui .interact { position: absolute; left: 50%; bottom: 76px; transform: translateX(-50%); z-index: 3; opacity: 0; visibility: hidden; transition: opacity .15s ease, visibility 0s linear .15s; pointer-events: none; }
+.ru-ui .interact[data-show="on"] { opacity: 1; visibility: visible; transition: opacity .15s ease, visibility 0s; }
+.ru-ui .interact button { display: flex; align-items: center; gap: 10px; height: 38px; padding: 0 16px 0 10px; border: 1px solid var(--hair); border-radius: 999px; background: rgba(10, 11, 12, .55); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); color: var(--ink); font: 400 14px/1 var(--body); white-space: nowrap; pointer-events: none; }
+.ru-ui .interact[data-show="on"] button { pointer-events: auto; }
+.ru-ui .interact kbd { font: 400 11px/1 var(--num); color: var(--ink); border: 1px solid var(--hair); border-radius: 4px; padding: 4px 6px; min-width: 22px; text-align: center; background: var(--panel); }
+.ru-ui[data-touch="on"] .interact { bottom: 24px; }
+.ru-ui[data-touch="on"] .interact button { height: 44px; padding: 0 20px; }
+.ru-ui[data-touch="on"] .interact kbd { display: none; }
+.ru-ui .sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .ru-ui .confirm h3 { font: 600 18px/24px var(--body); }
 .ru-ui .confirm p { font: 400 14px/20px var(--body); color: var(--ink2); margin-top: 8px; }
 .ru-ui .confirm .acts { display: flex; gap: 10px; margin-top: 20px; }
@@ -255,5 +265,5 @@
 	.ru-ui .lostc { top: 50%; width: 92%; }
 }
 @media (prefers-reduced-motion: reduce) {
-	.ru-ui .layer { transition: none; }
+	.ru-ui .layer, .ru-ui .interact, .ru-ui .interact[data-show="on"] { transition: none; }
 }
