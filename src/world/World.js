@@ -4,6 +4,7 @@ import * as K from '../physics/kerrCPU.js';
 import { blackbodyRGB } from '../render/Blackbody.js';
 import { BODY_KIND, MAX_BODIES, LIGHT_COUNT, BODY_BINS } from '../render/bodies.wgsl.js';
 import { bodyParams, moonParams, planSystem, fnv1a } from '../data/seed.js';
+import { orbitOmega, orbitPosition } from '../nav/bodies.js';
 
 // The world of orbiting bodies: the home system's planets and forks, the focused planet's moons, and
 // the wormholes to other accounts. Positions come from the circular-orbit model: every body circles
@@ -37,6 +38,7 @@ const LIGHT_TOTAL = 2200; // sum of the ring's intensities: a planet at r = 20 g
 const GOLDEN = 2.399963229728653;
 
 const TAU = Math.PI * 2;
+const _pos = [ 0, 0, 0 ];
 const fract = ( x ) => x - Math.floor( x );
 
 export class World {
@@ -213,11 +215,10 @@ export class World {
 
 			const p = b.params;
 			if ( b.kind === 'moon' ) continue;
-			const omega = b.kind === 'wormhole' ? 0 : 1 / ( Math.pow( p.orbitRadius, 1.5 ) + a );
+			const omega = b.kind === 'wormhole' ? 0 : orbitOmega( p.orbitRadius, a );
 			// disk sense: phi_KS = atan2( Y, X ) with ( X, Y ) = ( x, - z ) grows with t
-			const th = p.orbitPhase + omega * t;
-			const x = p.orbitRadius * Math.cos( th ), zp = - p.orbitRadius * Math.sin( th );
-			b.position.set( x, - Math.sin( p.orbitTilt ) * zp, Math.cos( p.orbitTilt ) * zp );
+			orbitPosition( p.orbitRadius, p.orbitPhase, p.orbitTilt, omega, t, _pos );
+			b.position.set( _pos[ 0 ], _pos[ 1 ], _pos[ 2 ] );
 
 		}
 

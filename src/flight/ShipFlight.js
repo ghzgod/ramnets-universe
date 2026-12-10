@@ -24,6 +24,7 @@ export const TIME_RATE = 10; // M per wall second, the same constant as App.js
 export const THRUST = 0.05; // c per M at full throttle
 export const AFTERBURNER = 15; // multiplier: 0.75 c/M, above the hover threshold at 1.1 r_photon ( ZAMO rest, a = 0.9 ), about 0.65 c/M
 export const START_WORLD = [ 0, 4, 40 ];
+export const RAILS_ABOVE = 10; // time warp factors above this carry the ship on rails: no thrust, larger substeps
 const CROSS_R = 1.02; // x r+: crossing starts, the outgoing chart is singular below
 const WARN_HORIZON = 1.15;
 const CROSS_SECONDS = 1.2;
@@ -42,6 +43,7 @@ const GAMMA_AFTERBURNER = 1 / Math.sqrt( 1 - BETA_AFTERBURNER * BETA_AFTERBURNER
 const FORECAST_NEAR = 15; // M: the escape forecast exists only this close to the hole
 const FORECAST_EVERY = 250; // ms between forecast recomputes
 const FORECAST_TAU = 300; // M of proper time before a burn that has not failed counts as escaped
+const RAILS_STEP = 0.5, RAILS_MAX = 4; // on rails ( time warp, prediction ): the substep is this fraction of K.stepSize, at most RAILS_MAX M
 
 const norm3 = ( v ) => {
 
@@ -64,6 +66,15 @@ export function shipBasis( forward, up = [ 0, 1, 0 ] ) {
 
 }
 
+// the substep of the integrator: at most 0.1 M and a tenth of the local step scale; on rails ( warp above 10x, the prediction ) larger, the same stepper
+export function substepSize( P, left, rails = false ) {
+
+	const k = K.stepSize( P, 1, sp );
+	if ( rails ) return Math.min( left, RAILS_MAX, Math.max( 0.004, RAILS_STEP * k ) );
+	return Math.min( left, Math.min( 0.1, Math.max( 0.004, 0.1 * k ) ) );
+
+}
+
 const finiteState = ( s ) => Number.isFinite( s.pt ) && Number.isFinite( s.t ) && s.P.every( Number.isFinite ) && s.p.every( Number.isFinite );
 const save = ( to, from ) => {
 
@@ -79,6 +90,9 @@ export class ShipFlight {
 		this.timeRate = timeRate;
 		this.thrust = THRUST;
 		this.afterburner = AFTERBURNER;
+		this.field = null; // orbital navigation: the planets' pull ( nav/field.js ), applied after every substep; null: none
+		this.timeOffset = 0; // world time minus the outgoing-chart time of the state, so the field finds the planets where they are
+		this.warp = 1; // time warp factor; above RAILS_ABOVE the ship is on rails
 		this.startWorld = startWorld;
 		this.reset();
 
@@ -106,6 +120,8 @@ export class ShipFlight {
 		this.state = 'flying';
 		this.crossT = 0; // seconds into the crossing
 		this.lostT = 0; // seconds since lost
+		this.crash = - 1; // index of the body the ship hit, or -1
+		this.lostReason = null; // 'Crashed into <name>' when the flight ended on a surface
 		this.stretchT = 0; // ship proper seconds since the horizon crossing ( the 'stretching' phase clock )
 		this.fade = 1;
 		this.dtdtau = 1;
@@ -149,7 +165,7 @@ export class ShipFlight {
 	// advance by proper time dtau ( M ). controls: { forward, throttle -1..1, afterburner }, world axes. A negative throttle
 	// pushes along -forward ( reverse thrust ). Thrust is applied only when the state is 'flying' unless opts.force.
 	// A step that leaves a non-finite state is undone: the last finite state stays. Returns this.
-	advanceProper( dtau, controls = null, { force = false } = {} ) {
+	advanceProper( dtau, controls = null, { force = false, rails = false } = {} ) {
 
 		const s = this.s;
 		let A = 0, fwd = null, cap = GAMMA_MAX;
@@ -169,11 +185,12 @@ export class ShipFlight {
 
 			const r = K.radius( s.P, sp );
 			if ( r < R_STOP || ! Number.isFinite( r ) ) break;
-			const h = Math.min( left, Math.min( 0.1, Math.max( 0.004, 0.1 * K.stepSize( s.P, 1, sp ) ) ) );
-			this._substep( s, h, A, fwd, cap );
+			const h = this.field ? Math.min( substepSize( s.P, left, rails ), this.field.cap ) : substepSize( s.P, left, rails );
+			this.substep( s, h, A, fwd, cap );
 			if ( ! finiteState( s ) ) { save( s, good ); break; }
 			save( good, s );
 			left -= h;
+			if ( this.crash >= 0 ) break;
 
 		}
 
@@ -181,11 +198,30 @@ export class ShipFlight {
 
 	}
 
-	// one RK4 step of the geodesic, then the engine kick
-	_substep( s, h, A, fwd, cap = GAMMA_MAX ) {
+	// one RK4 step of the geodesic, then the engine kick, then the planets' pull ( the same place the engine force enters )
+	substep( s, h, A, fwd, cap = GAMMA_MAX ) {
 
 		K.shipStep( s, null, h, sp );
 		if ( A > 0 ) this._kick( s, A * h, fwd, cap );
+		if ( this.field ) this._pull( s, h );
+
+	}
+
+	// Newtonian pull of the bodies as a 4-force in the ship's local frame: magnitude m / d^2 toward each body ( summed ), the bodies where
+	// they are at the world time of the state. Touching a body's surface is a crash ( field.hit ).
+	_pull( s, h ) {
+
+		const o = pointToOut( s.t, s.P, sp );
+		const a = this.field.pull( o.t + this.timeOffset, K.fromKS( o.P ) );
+		if ( this.field.hit >= 0 && this.crash < 0 && s === this.s ) this.crash = this.field.hit; // not the escape forecast's clone
+		if ( a > 0 ) this._kick( s, a * h, this.field.acc, GAMMA_MAX );
+
+	}
+
+	// tell the flight what world time it is now ( the clock the planets run on ); call before the frame's update
+	syncWorldTime( timeM ) {
+
+		this.timeOffset = timeM - pointToOut( this.s.t, this.s.P, sp ).t;
 
 	}
 
@@ -248,7 +284,7 @@ export class ShipFlight {
 			else {
 
 				const h = Math.min( 0.25, Math.max( 0.01, 0.12 * K.stepSize( j.c.P, 1, sp ) ) );
-				this._substep( j.c, h, this.thrust * ( j.ab ? this.afterburner : 1 ), j.out, j.ab ? GAMMA_AFTERBURNER : GAMMA_CRUISE );
+				this.substep( j.c, h, this.thrust * ( j.ab ? this.afterburner : 1 ), j.out, j.ab ? GAMMA_AFTERBURNER : GAMMA_CRUISE );
 				j.tau += h;
 				const rn = finiteState( j.c ) ? K.radius( j.c.P, sp ) : NaN;
 				if ( ! ( rn >= j.rFail ) ) verdict = false;
@@ -290,9 +326,16 @@ export class ShipFlight {
 
 		}
 
-		this.advanceProper( dtWall * this.timeRate, ctl.forward ? { forward: this.forward, throttle: ctl.throttle || 0, afterburner: !! ctl.afterburner } : null );
+		const rails = this.warp > RAILS_ABOVE;
+		this.advanceProper( dtWall * this.timeRate * this.warp, ctl.forward && ! rails ? { forward: this.forward, throttle: ctl.throttle || 0, afterburner: !! ctl.afterburner } : null, { rails } );
 		const r = K.radius( this.s.P, sp );
-		if ( this.state === 'flying' && r <= CROSS_R * this.rHorizon ) {
+		if ( this.crash >= 0 && this.state === 'flying' ) {
+
+			this.state = 'lost';
+			this.lostReason = this.field.reason( this.crash );
+			this.lostT = 0;
+
+		} else if ( this.state === 'flying' && r <= CROSS_R * this.rHorizon ) {
 
 			this.state = 'crossing';
 			this.crossT = 0;
