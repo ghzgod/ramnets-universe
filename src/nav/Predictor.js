@@ -4,9 +4,11 @@
 //   p.tick( now, () => request )   // every frame; calls the request builder only when it sends ( the snapshot is the whole cost )
 //   p.refresh()                    // the next tick sends at once
 //   p.result                       // the last prediction ( predict.js ), p.version counts them
-import { predict } from './predict.js';
+import { predictIter } from './predict.js';
 
 export const PREDICT_EVERY = 250; // ms: 4 Hz
+const SLICE_MS = 3; // the main-thread fallback ( no worker ) works at most this long per task, the rest waits for an idle moment
+const later = ( f ) => ( typeof requestIdleCallback === 'function' ? requestIdleCallback( f, { timeout: 100 } ) : setTimeout( f, 8 ) );
 
 export class Predictor {
 
@@ -51,8 +53,26 @@ export class Predictor {
 		this.dirty = false;
 		this.sentAt = now;
 		if ( this.worker ) this.worker.postMessage( req );
-		else setTimeout( () => this._done( predict( req ) ), 0 );
+		else this._runHere( req );
 		return true;
+
+	}
+
+	// no worker: the prediction in slices of SLICE_MS, dropped when a newer request or a clear has made it stale
+	_runHere( req ) {
+
+		const it = predictIter( req );
+		const step = () => {
+
+			if ( req.id !== this.id ) { this.busy = false; return; }
+			const stop = performance.now() + SLICE_MS;
+			let r;
+			do r = it.next(); while ( ! r.done && performance.now() < stop );
+			if ( r.done ) this._done( r.value ); else later( step );
+
+		};
+
+		later( step );
 
 	}
 

@@ -167,6 +167,8 @@ export class SpaceAudio {
 		this._errorCbs = [];
 		this._errorFired = false;
 		this._failed = new Set();
+		this._trackCbs = [];
+		this._widgetUrl = null; // the url the widget has loaded
 		this._disposed = false;
 
 	}
@@ -484,6 +486,7 @@ export class SpaceAudio {
 
 		if ( ! this._iframe ) return;
 		const url = this._track.url;
+		this._widgetUrl = url;
 
 		if ( this._widget ) {
 
@@ -537,13 +540,14 @@ export class SpaceAudio {
 
 	}
 
-	// a track that cannot play ( blocked, removed, a file that 404s ) moves on to the next track not yet tried, hosted
-	// first; the error shows only when every track has failed, hosted files included
+	// a track that cannot play ( blocked, removed, a file that 404s ) is skipped: the next untried track of its own list
+	// plays, and the other list only takes over when every track of this one has failed; the error shows when none plays
 	_trackFailed() {
 
 		if ( this._disposed ) return;
 		this._failed.add( this._track.url );
-		const next = Object.values( TRACKS ).find( ( t ) => ! this._failed.has( t.url ) );
+		const own = this._track.kind === 'soundcloud' ? SC_TRACKS : FILE_TRACKS;
+		const next = [ ...own, ...Object.values( TRACKS ) ].find( ( t ) => ! this._failed.has( t.url ) );
 		if ( next ) this._switch( next );
 		else this._fireError( 'no track plays' );
 
@@ -614,6 +618,7 @@ export class SpaceAudio {
 
 		this._track = track;
 		this._trackUrl = track.url;
+		for ( const cb of this._trackCbs ) cb( track );
 		if ( this._musicWanted ) { this._musicPlaying = true; this._apply( false ); }
 
 		if ( track.kind === 'file' ) {
@@ -653,6 +658,13 @@ export class SpaceAudio {
 
 	}
 
+	// cb( track ) after every change of the playing track: a click, the end of a track, a skip past a failed one
+	onTrackChange( cb ) {
+
+		if ( typeof cb === 'function' ) this._trackCbs.push( cb );
+
+	}
+
 	onMusicError( cb ) {
 
 		if ( typeof cb !== 'function' ) return;
@@ -677,9 +689,13 @@ export class SpaceAudio {
 		else {
 
 			if ( ! this._iframe ) return;
-			this._scLoad();
-			if ( this._widget && this._widgetReady ) this._widget.play();
-			else this._bindWidget();
+			if ( this._widget && this._widgetReady && this._widgetUrl === this._track.url ) this._widget.play(); // the loaded track resumes
+			else {
+
+				this._scLoad();
+				this._bindWidget();
+
+			}
 
 		}
 
@@ -733,7 +749,7 @@ export class SpaceAudio {
 	setTrack( track ) {
 
 		const t = asTrack( track );
-		if ( t.url === this._track.url && ( t.kind === 'file' || ! this._widget ) ) return;
+		if ( t.url === this._track.url ) return;
 		this._failed.delete( t.url ); // an explicit choice gets another try
 		this._switch( t );
 

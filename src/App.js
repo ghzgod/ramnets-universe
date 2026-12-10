@@ -311,6 +311,7 @@ export class App {
 		this._audioS = { proximity: 0, thrust: 0, stress: 0, inside: false };
 		a.mountMusic( this.ui.$.sndhost );
 		a.onMusicError( () => this.ui.setMusicError( true ) );
+		a.onTrackChange( ( t ) => this.ui.setTrack( Object.keys( TRACKS ).find( ( k ) => TRACKS[ k ].url === t.url ) ) ); // the Sound panel follows the playlist
 		// music is on by default: try now ( browsers that allow autoplay start it at once ), the first gesture starts it otherwise
 		if ( this.ui.musicOn ) a.playMusic();
 		const idle = window.requestIdleCallback || ( ( f ) => setTimeout( f, 1500 ) );
@@ -320,8 +321,7 @@ export class App {
 			window.removeEventListener( 'pointerdown', first, true );
 			window.removeEventListener( 'keydown', first, true );
 			a.start().catch( () => {} );
-			a.setTrack( TRACKS[ this.ui.track ] || TRACKS.main );
-			if ( this.ui.musicOn ) a.playMusic();
+			if ( this.ui.musicOn ) a.playMusic(); // resumes the playing track: the playlist may already have moved on
 
 		};
 
@@ -1132,7 +1132,7 @@ export class App {
 
 		canvas.addEventListener( 'click', () => { if ( this.mode === 'chase' && ! this.nav.map.active ) this.input.requestLock(); } );
 		// the cockpit owns the pointer in cockpit mode: drag looks around the cabin, a click works the screen under it, the wheel scrolls it
-		const ck = () => this.mode === 'cockpit' && this.cockpit;
+		const ck = () => this.mode === 'cockpit' && ! this.nav.map.active && this.cockpit; // the map owns the pointer while it is open
 		canvas.addEventListener( 'pointerdown', ( e ) => {
 
 			const c = ck();
@@ -1346,7 +1346,7 @@ export class App {
 		const ae = document.activeElement;
 		const typing = !! ae && ( ae.tagName === 'INPUT' && ae.type !== 'range' || ae.tagName === 'TEXTAREA' || ae.isContentEditable );
 		const uiMode = this.ui.mode;
-		this.input.enabled = ! typing && uiMode !== 'galaxy' && uiMode !== 'lost' && ! this._travel;
+		this.input.enabled = ! typing && uiMode !== 'galaxy' && uiMode !== 'lost' && ! this._travel && ! this.ui.resetOpen;
 		if ( this.input.hit( 'KeyC' ) ) this.cycleMode();
 		if ( this.input.hit( 'KeyL' ) ) this.setLabels( ! this.labels );
 		for ( const [ key, mode ] of VIEW_KEYS ) if ( this.input.hit( key ) && this.mode !== mode ) this.setMode( mode );
@@ -1385,13 +1385,13 @@ export class App {
 					const inp = this.input, l = inp.consumeLook();
 					this.cockpit.walkStep( dt, ( inp.down( 'KeyW' ) ? 1 : 0 ) - ( inp.down( 'KeyS' ) ? 1 : 0 ), ( inp.down( 'KeyD' ) ? 1 : 0 ) - ( inp.down( 'KeyA' ) ? 1 : 0 ),
 						inp.down( 'ShiftLeft' ) || inp.down( 'ShiftRight' ), inp.locked ? l.x : 0, inp.locked ? l.y : 0 );
-					if ( inp.hit( 'KeyE' ) ) this._interact();
+					if ( ! this.nav.map.active && inp.hit( 'KeyE' ) ) this._interact(); // the map owns the screen while open
 
 				}
 
 				this._cockpitFeed( dt );
 				this.cockpit.update( dt ); // before the camera: it reads the head pose
-				this.ui.setInteract( this.cockpit.walking ? this.cockpit.interactTarget() : null );
+				this.ui.setInteract( this.cockpit.walking && ! this.nav.map.active ? this.cockpit.interactTarget() : null );
 
 			}
 			this.shipCamera.update( dt );

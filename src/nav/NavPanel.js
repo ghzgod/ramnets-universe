@@ -133,7 +133,6 @@ export class NavPanel {
 
 		}
 
-		this._W = W;
 		this.labels.hidden = ! d.map || d.labels.length === 0;
 		if ( d.map ) this._labels( d.labels );
 
@@ -149,8 +148,7 @@ export class NavPanel {
 			if ( ! l ) { if ( ! e.hidden ) e.hidden = true; continue; }
 			e.hidden = false;
 			this._set( 'lab' + i, e, l.text );
-			const flip = l.x + 12 + l.w > this._W - 8; // a label that would leave the screen hangs to the left of its marker
-			e.style.transform = `translate(${ Math.round( flip ? l.x - 12 : l.x + 12 ) }px, ${ Math.round( l.y - 8 ) }px)${ flip ? ' translateX(-100%)' : '' }`;
+			e.style.transform = `translate(${ Math.round( l.lx ) }px, ${ Math.round( l.ly ) }px)`; // placed on screen by the overlay
 
 		}
 

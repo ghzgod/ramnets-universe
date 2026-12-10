@@ -4,7 +4,8 @@
 //   hold.mode            'off' | 'stability' | 'prograde' | 'retrograde' | 'normal' | 'antinormal' | 'radialin' | 'radialout' | 'maneuver'
 //   hold.assist( steering, tgt, quat )       the ShipControl hook ( quat: the ship's orientation )
 //   hold.desired( basis, nodeDir )           the world direction a mode points at ( null: none / stability )
-import { Vector3 } from '../engine/math/index.js';
+import { Vector3, Quaternion } from '../engine/math/index.js';
+import { MAX_RATE } from '../ship/ShipControl.js';
 
 export const HOLDS = [
 	{ id: 'stability', label: 'Stability', short: 'Stab', title: 'Stability: hold the current heading', key: 'KeyT', glyph: 'T' },
@@ -18,8 +19,10 @@ export const HOLDS = [
 ];
 
 const RATE_GAIN = 2.2; // 1 / s: turn rate per radian of error
-const RATE_MAX = 1.4; // ShipControl's MAX_RATE
-const _d = new Vector3(), _q = new Vector3();
+const _d = new Vector3(), _q = new Vector3(), _qi = new Quaternion();
+
+// the world direction ( x, y, z ) in the ship's own axes ( the nose is -z, x right, y up ), written into out ( a Vector3 )
+export const toShipAxes = ( quat, x, y, z, out ) => out.set( x, y, z ).applyQuaternion( _qi.copy( quat ).invert() );
 
 export class Hold {
 
@@ -72,29 +75,21 @@ export class Hold {
 
 		} else {
 
-			if ( steering || ! this._want ) return;
+			if ( steering || ! this._want ) { this.error = Math.PI; return; } // not on the way to a direction: the burn gate must not keep an old angle
 			_d.set( this._want[ 0 ], this._want[ 1 ], this._want[ 2 ] );
 
 		}
 
 		// the desired direction in ship axes: the nose is -z, x right, y up
-		_q.copy( _d ).applyQuaternion( quatInverse( quat ) );
+		toShipAxes( quat, _d.x, _d.y, _d.z, _q );
 		const angle = Math.acos( Math.min( 1, Math.max( - 1, - _q.z ) ) );
 		this.error = angle;
 		const s = Math.hypot( _q.x, _q.y );
 		if ( angle < 1e-3 || s < 1e-9 ) { tgt.x = 0; tgt.y = 0; return; }
-		const rate = Math.min( RATE_MAX, RATE_GAIN * angle );
+		const rate = Math.min( MAX_RATE, RATE_GAIN * angle );
 		tgt.x = rate * _q.y / s; // positive: nose up
 		tgt.y = - rate * _q.x / s; // positive: nose left
 
 	}
-
-}
-
-const _inv = { x: 0, y: 0, z: 0, w: 1 };
-function quatInverse( q ) {
-
-	_inv.x = - q.x; _inv.y = - q.y; _inv.z = - q.z; _inv.w = q.w;
-	return _inv;
 
 }

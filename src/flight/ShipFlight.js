@@ -93,6 +93,7 @@ export class ShipFlight {
 		this.field = null; // orbital navigation: the planets' pull ( nav/field.js ), applied after every substep; null: none
 		this.timeOffset = 0; // world time minus the outgoing-chart time of the state, so the field finds the planets where they are
 		this.warp = 1; // time warp factor; above RAILS_ABOVE the ship is on rails
+		this.maneuver = false; // set by orbital navigation before a frame's update: that frame's thrust is a maneuver burn, held to GAMMA_MAX instead of the cruise cap ( the prediction applies the burn the same way ); one frame only
 		this.startWorld = startWorld;
 		this.reset();
 
@@ -174,9 +175,11 @@ export class ShipFlight {
 			const th = Math.max( - 1, Math.min( 1, controls.throttle ) );
 			A = this.thrust * Math.abs( th ) * ( controls.afterburner ? this.afterburner : 1 );
 			fwd = norm3( controls.forward ).map( ( x ) => x * Math.sign( th ) );
-			cap = controls.afterburner ? GAMMA_AFTERBURNER : GAMMA_CRUISE;
+			cap = controls.afterburner ? GAMMA_AFTERBURNER : this.maneuver ? GAMMA_MAX : GAMMA_CRUISE;
 
 		}
+
+		this.maneuver = false;
 
 		const good = this._good || ( this._good = { P: [ 0, 0, 0 ], p: [ 0, 0, 0 ], pt: 0, t: 0, tau: 0 } );
 		save( good, s );

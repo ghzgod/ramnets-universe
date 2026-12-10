@@ -105,7 +105,7 @@
 
 /* hotkey legend: bottom left, stacked above the dock. Hidden while the sound panel is open, on the phone, and with the interface ( it lives in the fade layer ). */
 .ru-ui .hotkeys { position: absolute; left: 32px; bottom: 68px; display: grid; grid-template-columns: max-content max-content; column-gap: 12px; row-gap: 3px; align-items: center; font: 400 13px/1 var(--body); color: var(--ink2); white-space: nowrap; pointer-events: none; z-index: 2; }
-.ru-ui[data-camera="cockpit"]:not([data-touch="on"]) .hotkeys { padding: 10px 12px; margin: 0 0 -10px -12px; background: rgba(10, 11, 12, .55); border: 1px solid var(--hair); border-radius: var(--r); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); } /* the lit cabin wall sits behind the legend */
+.ru-ui[data-camera="cockpit"]:not([data-touch="on"]) .hotkeys { padding: 10px 12px; margin: 0 0 -4px -12px; background: rgba(10, 11, 12, .55); border: 1px solid var(--hair); border-radius: var(--r); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); } /* the lit cabin wall sits behind the legend */
 .ru-ui .hotkeys .k { display: flex; gap: 4px; justify-self: end; }
 .ru-ui .hotkeys kbd { font: 400 11px/1 var(--num); color: var(--ink); border: 1px solid var(--hair); border-radius: 4px; padding: 4px 6px; min-width: 22px; text-align: center; background: var(--panel); }
 .ru-ui[data-keys="off"] .hotkeys, .ru-ui[data-mode="lost"] .hotkeys, .ru-ui[data-mode="galaxy"] .hotkeys { display: none; }
@@ -224,6 +224,8 @@
 @media (max-width: 767px) {
 	.ru-ui .mark { left: 14px; top: 14px; }
 	.ru-ui .mark p { display: none; }
+	.ru-ui .mark .mrow { flex-direction: column; align-items: flex-start; gap: 0; } /* the label stacks under the title: beside it, it runs into the dock */
+	.ru-ui .mark .modename { font-size: 12px; line-height: 16px; padding-left: 0; border-left: 0; pointer-events: none; }
 	.ru-ui .topright { right: 14px; top: 10px; gap: 0; }
 	.ru-ui .reads .r { display: none; }
 	.ru-ui .main .hidebtn .txt, .ru-ui .main .hidebtn kbd { display: none; }
@@ -270,19 +272,19 @@
    The ball itself is drawn by the HUD layer; .navhud is a box the size of the ball, bottom centre, so everything hangs off its edges. */
 .ru-ui .ctlbtn .short { display: none; }
 .ru-ui .navhud { position: absolute; left: 50%; bottom: 10px; width: calc(var(--R, 44px) * 2); height: calc(var(--R, 44px) * 2); transform: translateX(-50%); pointer-events: none; z-index: 2; }
-.ru-ui .nb-read { position: absolute; left: 50%; bottom: calc(100% + 3px); transform: translateX(-50%); display: flex; gap: 8px; align-items: baseline; white-space: nowrap; font: 300 11px/12px var(--num); font-variant-numeric: tabular-nums; color: var(--ink); text-shadow: 0 0 3px rgba(0, 0, 0, .9), 0 1px 6px rgba(0, 0, 0, .8); }
+.ru-ui .nb-read { position: absolute; right: calc(100% + 192px); bottom: calc(50% - 18px); display: flex; flex-direction: column; align-items: flex-end; gap: 2px; white-space: nowrap; font: 300 11px/12px var(--num); font-variant-numeric: tabular-nums; color: var(--ink); text-shadow: 0 0 3px rgba(0, 0, 0, .9), 0 1px 6px rgba(0, 0, 0, .8); }
 .ru-ui .nb-frame { font: 400 10px/12px var(--body); color: var(--ink3); }
 .ru-ui .nb-warp { color: var(--ink3); }
 .ru-ui .nb-warp[data-on="1"] { color: var(--amber); }
 .ru-ui .nb-holds { position: absolute; top: 50%; display: grid; grid-template-columns: repeat(2, 86px); gap: 4px; transform: translateY(-50%); }
 .ru-ui .nb-hold .short { display: none; }
 /* the cockpit: the ball is on the dash, only a row of hold buttons and the warp stay in the HUD */
-.ru-ui .navhud[data-compact="1"] { width: auto; height: auto; display: flex; align-items: center; gap: 6px; }
+.ru-ui .navhud[data-compact="1"] { top: 64px; bottom: auto; width: auto; height: auto; display: flex; align-items: center; gap: 6px; }
 .ru-ui .navhud[data-compact="1"] .nb-holds { position: static; display: flex; transform: none; padding: 0; }
 .ru-ui .navhud[data-compact="1"] .nb-hold { min-width: 0; padding: 0 10px; background: rgba(10, 11, 12, .82); }
 .ru-ui .navhud[data-compact="1"] .nb-hold .long { display: none; }
 .ru-ui .navhud[data-compact="1"] .nb-hold .short { display: inline; }
-.ru-ui .navhud[data-compact="1"] .nb-read { position: static; transform: none; padding: 4px 8px; background: rgba(10, 11, 12, .82); border-radius: 999px; }
+.ru-ui .navhud[data-compact="1"] .nb-read { position: static; transform: none; flex-direction: row; align-items: center; padding: 4px 8px; background: rgba(10, 11, 12, .82); border-radius: 999px; }
 .ru-ui .navhud[data-compact="1"] .nb-speed, .ru-ui .navhud[data-compact="1"] .nb-frame, .ru-ui .navhud[data-compact="1"] .nb-spacer { display: none; }
 .ru-ui .navhud[data-compact="1"] { flex-direction: row; }
 .ru-ui .nb-l { right: calc(100% + 8px); }
@@ -312,7 +314,8 @@
 	.ru-ui .nb-hold { min-width: 52px; height: 28px; }
 	.ru-ui .nb-hold .long { display: none; }
 	.ru-ui .nb-hold .short { display: inline; }
-	.ru-ui .navhud[data-compact="1"] { left: 14px; right: 124px; bottom: 14px; transform: none; flex-wrap: wrap; justify-content: flex-start; }
+	.ru-ui .nb-read { left: 50%; right: auto; bottom: calc(100% + 3px); transform: translateX(-50%); flex-direction: row; align-items: baseline; gap: 8px; }
+	.ru-ui .navhud[data-compact="1"] { left: 14px; right: 14px; top: 100px; transform: none; flex-wrap: wrap; justify-content: flex-start; }
 	.ru-ui .nodepanel { left: 14px; right: 14px; bottom: 14px; width: auto; }
 }
 @media (prefers-reduced-motion: reduce) {

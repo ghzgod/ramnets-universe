@@ -5,19 +5,21 @@
 //   nav.beforeFlight( dt, shipMode ) before the ship steers and flies: world time, warp, the hold's target
 //   nav.cameraFrame( dt )            map view poses the camera
 //   nav.afterWorld( dt, shipMode )   after the world moved: prediction, drawing, the panel
-import { Hold, HOLDS } from './hold.js';
+import { Hold, HOLDS, toShipAxes } from './hold.js';
 import { MapView } from './MapView.js';
 import { Predictor } from './Predictor.js';
-import { NavOverlay, INK, AMBER } from './NavOverlay.js';
+import { NavOverlay, AMBER } from './NavOverlay.js';
 import { NavPanel } from './NavPanel.js';
 import { PlanetField } from './field.js';
 import { buildNavModel } from './bodies.js';
 import { shipMotion, makeMotion, orbitBasis, unit3 } from './frame.js';
 import { stepWarp, warpAllowed } from './warp.js';
-import { newNode, dragHandle, describe, dvMagnitude, burnWindow } from './maneuver.js';
+import { newNode, dragHandle, describe, dvMagnitude, nodeTotal, burnWindow, formatSpeed } from './maneuver.js';
 import { THRUST } from '../flight/ShipFlight.js';
+import { hullRect, legendRect } from './layout.js';
 import { STRIDE } from './predict.js';
 import { BODY_SLOTS } from './LinePass.js';
+import { Vector3 } from '../engine/math/index.js';
 import * as K from '../physics/kerrCPU.js';
 
 export const NAV_KEY = 'ru.orbitnav';
@@ -26,7 +28,7 @@ const PICK_PX = 16;
 const BURN_ALIGN = 0.2; // rad: the engine fires only with the nose this close to the burn direction
 const GREEN = [ 0.5, 0.9, 0.6 ], VIOLET = [ 0.72, 0.6, 0.95 ], CYAN = [ 0.43, 0.78, 0.9 ];
 const MARKS = [ [ 'prograde', GREEN, 'pro', 1 ], [ 'retrograde', GREEN, 'pro', - 1 ], [ 'normal', VIOLET, 'nrm', 1 ], [ 'antinormal', VIOLET, 'nrm', - 1 ], [ 'radialout', CYAN, 'rad', 1 ], [ 'radialin', CYAN, 'rad', - 1 ] ];
-const _inv = { x: 0, y: 0, z: 0, w: 1 };
+const _s = new Vector3();
 
 const readEnabled = () => { try { return localStorage.getItem( NAV_KEY ) !== '0'; } catch { return true; } };
 
@@ -50,6 +52,7 @@ export class Nav {
 		this.motion = makeMotion();
 		this.basis = { pro: [ 0, 0, 1 ], nrm: [ 0, 1, 0 ], rad: [ 1, 0, 0 ] };
 		this._key = '';
+		this._idle = false;
 		this._lastTau = 0;
 		this._drag = null;
 		this._ballData = { radS: [ 0, 1, 0 ], northS: [ 0, 0, - 1 ], eastS: [ 1, 0, 0 ], marks: [] };
@@ -89,7 +92,7 @@ export class Nav {
 			app.shipControl.assist = null;
 			this.predictor.clear();
 			this.overlay.clear();
-			this.hud.navClear = false;
+			this.hud.hull = this.hud.keepOut = null;
 
 		} else {
 
@@ -181,17 +184,25 @@ export class Nav {
 
 		const node = this.node, f = this.flight;
 		if ( ! this.enabled || ! node || this.hold.mode !== 'maneuver' || f.state !== 'flying' || f.warp > 1 ) return null;
-		const total = node.total0 || dvMagnitude( node.dv );
 		const { bm, start, end } = burnWindow( node, f.timeRate );
-		if ( node.total0 && f.s.tau > end ) { this.node = null; this.predictor.refresh(); return null; } // the burn is over
+		if ( node.total0 && f.s.tau > end ) { this.deleteNode(); return null; } // the burn is over
 		if ( f.s.tau < start || f.s.tau > end ) return null;
 		if ( this.hold.error > BURN_ALIGN ) return 0; // the nose is not on the burn yet
+		f.maneuver = true; // the burn is held to the same Lorentz cap the prediction applies, not the cruise cap
+		return this._burnTick( node, bm, dt );
+
+	}
+
+	// one frame of the burn: the throttle that spreads the whole delta-v over the window, and the node's delta-v reduced by what it delivers
+	_burnTick( node, bm, dt ) {
+
+		const total = nodeTotal( node );
 		node.total0 = total;
-		const left = dvMagnitude( node.dv ), step = THRUST * dt * f.timeRate; // c a full throttle delivers this frame
+		const left = dvMagnitude( node.dv ), step = THRUST * dt * this.flight.timeRate; // c a full throttle delivers this frame
 		const th = Math.min( total / bm / THRUST, left / step );
 		const k = Math.max( 0, left - th * step ) / left;
 		for ( let i = 0; i < 3; i ++ ) node.dv[ i ] *= k;
-		if ( k < 1e-6 ) { this.node = null; this.predictor.refresh(); }
+		if ( k < 1e-6 ) this.deleteNode();
 		return th;
 
 	}
@@ -207,7 +218,7 @@ export class Nav {
 		f.syncWorldTime( this.app.timeM );
 		let w = f.state === 'flying' ? this.warpReq : 1;
 		const info = this.result && this.result.node, node = this.node;
-		const burnStart = node ? node.tau - ( info ? info.burnM : 0 ) / 2 : Infinity;
+		const burnStart = node ? burnWindow( node, f.timeRate ).start : Infinity;
 		const ok = warpAllowed( { warp: w, r: f.radiusM, rHorizon: f.rHorizon, events: this.result ? this.result.events : null, tau: f.s.tau, burnStart, timeRate: f.timeRate } );
 		if ( ok < w ) { w = ok; this.warpReq = ok; }
 		f.warp = w;
@@ -234,20 +245,36 @@ export class Nav {
 		const flying = shipMode && f.state === 'flying';
 		if ( flying ) this.predictor.tick( performance.now(), () => this._request() );
 		else if ( this.result ) this.predictor.clear();
-		if ( hidden && ! map ) { this.overlay.clear(); this.panel.hide(); return; }
 		const res = flying ? this.result : null;
 		const inShip = shipMode && ! map && ui.mode === 'ship';
 		const showBall = inShip && app.mode === 'chase', compact = inShip && app.mode === 'cockpit' && ! ( app.cockpit && app.cockpit.walking );
-		this.hud.navClear = showBall; // the chase HUD's clocks stand clear of the ball's readout
+		if ( ( hidden && ! map ) || ( ! map && ! res && ! showBall && ! compact ) ) { this._rest(); return; } // nothing to draw: clear once, then no per-frame work
+		this._idle = false;
 		this.overlay.update( { camera: app.camera, map, res, tau: f.s.tau, timeRate: f.timeRate, ship: map && shipMode ? app.ship.position : null, ball: showBall ? this._ball() : null } );
+		// the chase HUD lays its tapes and clocks out around the hull and the key list
+		this.hud.hull = showBall ? hullRect( ( x, y, z, q ) => this.overlay.project( x, y, z, q ), app.ship ) : null;
+		this.hud.keepOut = showBall ? legendRect( ui ) : null;
 		this._updatePanel( map, showBall, compact, res );
+
+	}
+
+	// nothing is drawn: the overlay and panel are cleared on the first such frame only
+	_rest() {
+
+		this.hud.hull = this.hud.keepOut = null;
+		if ( this._idle ) return;
+		this._idle = true;
+		this.overlay.clear();
+		this.panel.hide();
 
 	}
 
 	_request() {
 
-		const s = this.flight.s;
-		return { state: { P: s.P.slice(), p: s.p.slice(), pt: s.pt, t: s.t, tau: s.tau }, timeOffset: this.flight.timeOffset, model: this.model, spin: K.cpuParams.spin, node: this.node };
+		const f = this.flight, s = f.s, node = this.node;
+		// a burn under way keeps its remaining delta-v in the prediction, applied as an impulse now, once its node time has passed
+		const live = node && ( node.total0 || s.tau <= burnWindow( node, f.timeRate ).end ) && node.tau <= s.tau;
+		return { state: { P: s.P.slice(), p: s.p.slice(), pt: s.pt, t: s.t, tau: s.tau }, timeOffset: f.timeOffset, model: this.model, spin: K.cpuParams.spin, node: live ? { ...node, tau: s.tau + 1e-6 } : node };
 
 	}
 
@@ -255,8 +282,7 @@ export class Nav {
 	_ball() {
 
 		const q = this.app.ship.quaternion, d = this._ballData;
-		_inv.x = - q.x; _inv.y = - q.y; _inv.z = - q.z; _inv.w = q.w;
-		const toShip = ( v ) => rot( v, _inv );
+		const toShip = ( v ) => toShipAxes( q, v[ 0 ], v[ 1 ], v[ 2 ], _s ).toArray();
 		const rad = unit3( this.motion.rel, [ 0, 1, 0 ] );
 		let north = [ - rad[ 0 ] * rad[ 1 ], 1 - rad[ 1 ] * rad[ 1 ], - rad[ 2 ] * rad[ 1 ] ];
 		if ( Math.hypot( ...north ) < 1e-3 ) north = [ 1 - rad[ 0 ] * rad[ 0 ], - rad[ 1 ] * rad[ 0 ], - rad[ 2 ] * rad[ 0 ] ];
@@ -284,7 +310,7 @@ export class Nav {
 		if ( ! this.enabled || this.flight.state !== 'flying' ) return null;
 		const d = this._ball(), p = this._panel;
 		this._texts( p );
-		return { rad: d.radS, north: d.northS, marks: d.marks, text: `${ p.speedText }  ${ p.frameText }  x${ this.flight.warp }` };
+		return { rad: d.radS, north: d.northS, marks: d.marks, text: `${ this.motion.frame >= 0 ? p.speedText + '  ' : '' }${ p.frameText }  x${ this.flight.warp }` }; // the dash prints the ZAMO speed itself
 
 	}
 
@@ -292,7 +318,7 @@ export class Nav {
 	_texts( p ) {
 
 		const m = this.motion, body = m.frame >= 0 ? this.model.bodies[ m.frame ] : null;
-		p.speedText = body ? `${ ( m.speed * 299792.458 ).toFixed( 0 ) } km/s` : `${ m.speed.toFixed( 3 ) } c`;
+		p.speedText = formatSpeed( m.speed, !! body );
 		p.frameText = body ? `vs ${ body.name }` : 'vs ZAMO';
 
 	}
@@ -390,14 +416,3 @@ export class Nav {
 	}
 
 }
-
-// rotate v ( [ x, y, z ] ) by the quaternion q = { x, y, z, w }
-function rot( v, q ) {
-
-	const [ x, y, z ] = v;
-	const ix = q.w * x + q.y * z - q.z * y, iy = q.w * y + q.z * x - q.x * z, iz = q.w * z + q.x * y - q.y * x, iw = - q.x * x - q.y * y - q.z * z;
-	return [ ix * q.w + iw * - q.x + iy * - q.z - iz * - q.y, iy * q.w + iw * - q.y + iz * - q.x - ix * - q.z, iz * q.w + iw * - q.z + ix * - q.y - iy * - q.x ];
-
-}
-
-export { INK };

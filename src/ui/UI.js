@@ -3,6 +3,7 @@ import { icon, esc } from './icons.js';
 import { GalaxyChart } from './GalaxyChart.js';
 import { formatDate, formatClock } from './format.js';
 import { TRACKS } from '../audio/SpaceAudio.js';
+import { HOLDS } from '../nav/hold.js';
 
 const THEME_KEY = 'ru-theme';
 
@@ -245,7 +246,7 @@ export class UI {
 		if ( this._touch ) {
 
 			// gestures, not keys. The tap rule mirrors App._bindPointer: a tap opens a planet in the explore view with the planet list available
-			const lines = this._nav && this._map ? [ 'Drag: orbit the map', 'Pinch: zoom', 'Tap the path: add a node' ] : v === 'explore' ? [ 'Drag: look around', 'Pinch: fly forward or back', 'Two fingers: slide', this.mode === 'explore' ? 'Tap a planet: open it' : null ]
+			const lines = this._nav && this._map ? [ 'Drag: orbit the map', 'Pinch: zoom', v === 'explore' ? null : 'Tap the path: add a node' ] : v === 'explore' ? [ 'Drag: look around', 'Pinch: fly forward or back', 'Two fingers: slide', this.mode === 'explore' ? 'Tap a planet: open it' : null ]
 				: [ v === 'chase' ? 'Drag: steer' : 'Drag: look around', 'Hold Thrust, Boost or Reverse to fly' ];
 			this.$.hotkeys.replaceChildren();
 			for ( const t of lines.filter( Boolean ) ) {
@@ -263,7 +264,8 @@ export class UI {
 
 		const nav = this._nav;
 		const rows = ( nav && this._map ? [
-			[ [ 'Drag' ], 'Orbit' ], [ [ 'Wheel' ], 'Zoom' ], [ [ 'Tab' ], 'Next focus' ], [ [ 'Click' ], 'Path: add a node' ], [ [ 'Del' ], 'Delete the node' ],
+			[ [ 'Drag' ], 'Orbit' ], [ [ 'Wheel' ], 'Zoom' ], [ [ 'Tab' ], 'Next focus' ],
+			...( v === 'explore' ? [] : [ [ [ 'Click' ], 'Path: add a node' ], [ [ 'Del' ], 'Delete the node' ] ] ), // nodes sit on the ship's path: the free camera has none
 			[ [ 'M' ], 'Back to flight' ], [ [ 'H' ], hk ], [ [ 'K' ], 'Hide keys' ],
 		] : this._walking && v === 'cockpit' ? [
 			[ [ 'WASD' ], 'Walk' ], [ [ 'Shift' ], 'Run' ], [ [ 'Mouse' ], 'Look' ], [ [ 'E' ], 'Interact' ], [ [ 'F' ], 'Sit down' ],
@@ -274,7 +276,7 @@ export class UI {
 		] : [
 			[ [ 'W' ], 'Thrust' ], [ [ 'S' ], 'Reverse thrust' ], [ [ 'Shift' ], 'Afterburner' ],
 			v === 'chase' ? [ [ 'Arrows', 'Mouse' ], 'Steer' ] : [ [ 'Arrows' ], 'Steer' ], v === 'cockpit' ? [ [ 'Drag' ], 'Look around' ] : null, v === 'cockpit' ? [ [ 'F' ], 'Stand up and walk' ] : null,
-			[ [ 'A', 'D' ], 'Roll' ], nav ? [ [ 'T' ], 'Attitude hold' ] : null, nav ? [ [ 'M' ], 'Map' ] : null, nav ? [ [ ',', '.' ], 'Time warp' ] : null, [ [ 'L' ], 'Labels', 'labels' ], v === 'cockpit' ? null : [ [ '1', '2', '3' ], 'Views' ], [ [ 'G' ], 'Galaxy chart' ], [ [ 'R' ], 'Reset' ], [ [ 'H' ], hk ], [ [ 'K' ], 'Hide keys' ],
+			[ [ 'A', 'D' ], 'Roll' ], nav ? [ HOLDS.map( ( h ) => h.glyph ), 'Attitude holds' ] : null, nav ? [ [ 'M' ], 'Map' ] : null, nav ? [ [ ',', '.' ], 'Time warp' ] : null, [ [ 'L' ], 'Labels', 'labels' ], v === 'cockpit' ? null : [ [ '1', '2', '3' ], 'Views' ], [ [ 'G' ], 'Galaxy chart' ], [ [ 'R' ], 'Reset' ], [ [ 'H' ], hk ], [ [ 'K' ], 'Hide keys' ],
 		] ).filter( Boolean );
 		const el = this.$.hotkeys;
 		el.replaceChildren();

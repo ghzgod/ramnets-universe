@@ -474,6 +474,44 @@ async function run() {
 
 		}
 
+		// regression: the map owns the pointer, and the reset dialog owns the keys; the mode label names every mode
+		{
+
+			const label = () => app.ui.$.modename.textContent;
+			const seen = {};
+			app.setMode( 'explore' ); await frames( 6 ); seen.explore = label();
+			app.setMode( 'chase' ); await frames( 6 ); seen.chase = label();
+			app.setMode( 'cockpit' ); await frames( 6 ); seen.cockpit = label();
+			app.setWalking( true ); await frames( 6 ); seen.walking = label();
+			const ck = app.cockpit;
+			let locks = 0, ups = 0;
+			const realLock = app.input.requestLock, realUp = ck.pointerUp;
+			app.input.requestLock = () => { locks ++; };
+			ck.pointerUp = ( ...a ) => { ups ++; return realUp.apply( ck, a ); };
+			const canvas = app.engine.canvas;
+			const mouse = ( type ) => canvas.dispatchEvent( new PointerEvent( type, { clientX: 200, clientY: 200, button: 0, pointerType: 'mouse', bubbles: true, pointerId: 7 } ) );
+			mouse( 'pointerdown' ); mouse( 'pointerup' );
+			const openLocks = locks, openUps = ups;
+			app.nav.toggleMap(); await frames( 6 ); seen.map = label();
+			locks = 0; ups = 0;
+			mouse( 'pointerdown' ); mouse( 'pointerup' );
+			check( 'map: cockpit pointer handlers are idle while the map is open ( no screen click, no pointer lock )', app.nav.map.active && locks === 0 && ups === 0 && openLocks === 1 && openUps === 1, `closed: ${ openLocks } lock, ${ openUps } up; map open: ${ locks } lock, ${ ups } up` );
+			app.nav.toggleMap(); await frames( 6 );
+			app.input.requestLock = realLock; ck.pointerUp = realUp;
+			app.setWalking( false );
+			check( 'mode label: Explore, Chase, Cockpit, Walking, Map', seen.explore === 'Explore' && seen.chase === 'Chase' && seen.cockpit === 'Cockpit' && seen.walking === 'Walking' && seen.map === 'Map', JSON.stringify( seen ) );
+			app.setMode( 'chase' ); await frames( 6 );
+			app.ui.openReset(); await frames( 2 );
+			await tap( 'KeyM' ); await tap( 'KeyT' ); await tap( 'Period' );
+			const under = { map: app.nav.map.active, hold: app.nav.hold.mode, warp: app.nav.warpReq };
+			app.ui.closeReset( false ); await frames( 2 );
+			await tap( 'KeyM' );
+			const after = app.nav.map.active;
+			await tap( 'KeyM' );
+			check( 'reset dialog: M, T and the warp keys are dead under it and live again after', ! under.map && under.hold === 'off' && under.warp === 1 && after === true && ! app.nav.map.active, `under ${ JSON.stringify( under ) }, M after close opens the map: ${ after }` );
+
+		}
+
 		// regression: no input for 30 s in the ship view means no throttle, no RCS, no growing plume and no thrust sound
 		{
 

@@ -38,7 +38,15 @@ class Rec {
 	constructor( mctx ) {
 
 		this.ops = [];
+		this.rects = []; // [ name, x0, y0, x1, y1 ] in CSS px: the text and the tapes of this pass ( HudLayer.rects )
 		this.m = mctx;
+
+	}
+
+	// a named area the pass occupies that is not text ( a tape )
+	area( name, x0, y0, x1, y1 ) {
+
+		this.rects.push( [ name, x0, y0, x1, y1 ] );
 
 	}
 
@@ -85,6 +93,8 @@ class Rec {
 		let cx = align === 'right' ? x - w : align === 'center' ? x - w / 2 : x;
 		for ( const r of runs ) { r.x = cx; cx += r.w; }
 		this.ops.push( { k: 'text', runs, y } );
+		const px = Math.max( ...runs.map( ( r ) => parseFloat( /([\d.]+)px/.exec( r.font )[ 1 ] ) ) );
+		this.rects.push( [ runs.map( ( r ) => r.s ).join( '' ), runs[ 0 ].x, y - 0.6 * px, cx, y + 0.6 * px ] );
 
 	}
 
@@ -122,7 +132,9 @@ export class HudLayer {
 		this.height = height;
 		this.dpr = dpr;
 		this.hidden = false;
-		this.navClear = false; // set by orbital navigation while the ball is up in the chase view
+		this.hull = null; // [ x0, y0, x1, y1 ] CSS px, set by orbital navigation while the ball is up in the chase view: the craft on screen
+		this.keepOut = null; // the same, for the keys legend: the tapes and readouts stay clear of it
+		this._rects = [];
 		this._sig = null; // mode of what is drawn ( null: redraw everything )
 		this._lastDraw = 0;
 		this._lastShade = 0;
@@ -275,6 +287,7 @@ export class HudLayer {
 		const t = now / 1000;
 		const rec = this.rec;
 		rec.ops = [];
+		rec.rects = [];
 		if ( wantHidden ) { this._tags( rec, state.tags || [] ); this._tagSnapshot( state.tags || [], null ); } else {
 
 			if ( state.mode === 'explore' ) { this._tags( rec, state.tags || [] ); if ( state.chevron ) this._chevron( rec, state.chevron ); this._tagSnapshot( state.tags || [], state.chevron ); }
@@ -284,6 +297,7 @@ export class HudLayer {
 
 		if ( ! rec.ops.length && ! this._drawn ) return;
 		this._ops = rec.ops;
+		this._rects = rec.rects;
 		this._renderLight( rec.ops );
 		this._drawn = rec.ops.length > 0;
 		this._drawnHidden = wantHidden; // only labels in the layers: they may composite while the interface is hidden
@@ -334,6 +348,13 @@ export class HudLayer {
 
 	}
 
+	// the text and tape rects ( [ name, x0, y0, x1, y1 ], CSS px ) of the last ship HUD pass; the layout tests read them
+	rects() {
+
+		return this._rects;
+
+	}
+
 	// what the ship HUD shows, as displayed ( rounded the way the readouts and tapes round it )
 	_shipKey( sh, t ) {
 
@@ -347,6 +368,7 @@ export class HudLayer {
 			sh.tide ? sh.tide.tau.toFixed( 1 ) + sh.tide.stretchNose.toFixed( 1 ) + Math.round( sh.tide.noseAheadM ) + sh.tide.toSingularityS.toFixed( 1 ) : '',
 			sh.course ? sh.course.name + Math.round( ( sh.course.bearingDeg || 0 ) * 4 ) : '',
 			f ? Math.round( f.x ) + ',' + Math.round( f.y ) : '', sh.warn, pulse, sh.forecast || '',
+			this.hull ? this.hull.map( Math.round ).join( ',' ) : '', this.keepOut ? this.keepOut.map( Math.round ).join( ',' ) : '',
 		].join( '|' );
 
 	}
@@ -553,13 +575,24 @@ export class HudLayer {
 		const s = Math.min( 1.25, Math.max( 0.62, Math.min( W / 1440, H / 900 ) ) );
 		const cx = W / 2, cy = H / 2;
 		const hx = Math.min( 420 * s, cx - 90 );
-		const L = cx - hx, R = cx + hx;
+		const phone = W < 640, hull = this.hull, keep = this.keepOut;
 		const ink = ( a ) => rgba( INK, a );
 		const warn = sh.warn === 'photon' || sh.warn === 'horizon';
 		const dng = rgba( DANGER, 1 );
 		const lbl = ( str, x, y, align = 'left' ) => rec.text( [ { s: str, font: LBL_FONT( s ), col: ink( 0.55 ), ls: 0.63 * s } ], x, y, align );
 		const mid = ( str, x, y, align = 'left', col = ink( 0.92 ) ) => rec.text( [ { s: str, font: MID_FONT( s ), col } ], x, y, align );
 		const big = ( num, unit, x, y, align, col ) => rec.text( [ { s: num, font: BIG_FONT( s ), col }, { s: unit, font: UNIT_FONT( s ), col: warn && col === dng ? dng : ink( 0.6 ) } ], x, y, align );
+
+		// the tapes: at the edges on a phone, otherwise a margin in from the keys legend on the left, and as far right as the critical-radii
+		// labels need to stand clear of the hull
+		const critStr = [ sh.rIsco, sh.rPhoton, sh.rHorizon ].map( ( v, i ) => `${ ( phone ? [ 'ISCO', 'photon', 'horizon' ] : [ 'innermost stable orbit', 'photon orbit', 'event horizon' ] )[ i ] } ${ v.toFixed( 2 ) }` );
+		let L = cx - hx, R = cx + hx;
+		if ( phone ) { L = 16; R = W - 16; } else {
+
+			if ( keep ) L = Math.max( L, keep[ 2 ] + 16 );
+			if ( hull ) R = Math.min( W - 24, Math.max( R, hull[ 2 ] + 8 + 20 * s + Math.max( ...critStr.map( ( t ) => rec.width( [ { s: t, font: MID_FONT( s ) } ] ) ) ) ) );
+
+		}
 
 		// the cockpit has its own screens: only the small centre reticle and, with a course set, a heading cue
 		if ( sh.cockpit ) {
@@ -607,6 +640,7 @@ export class HudLayer {
 		// heading tape with the bearing marker of the hole
 		const ty = cy - 358 * s;
 		rec.line( [ [ cx - 200 * s, ty ], [ cx + 200 * s, ty ] ], ink( 0.35 ) );
+		rec.area( 'heading tape', cx - 200 * s, ty - 2, cx + 200 * s, ty + 8 * s );
 		for ( let i = 0; i < 10; i ++ ) {
 
 			const x = cx + ( - 180 + i * 40 ) * s;
@@ -653,6 +687,7 @@ export class HudLayer {
 		const v0 = sh.speedC || 0;
 		const PXC = 2000 * s;
 		rec.line( [ [ L, cy - 220 * s ], [ L, cy + 220 * s ] ], ink( 0.35 ) );
+		rec.area( 'velocity tape', L - 2, cy - 220 * s, L + 12 * s, cy + 220 * s );
 		lbl( 'Velocity', L, cy - 245 * s );
 		const first = Math.ceil( Math.max( 0, v0 - 210 * s / PXC ) / 0.025 - 1e-9 );
 		for ( let n = first; n * 0.025 <= v0 + 210 * s / PXC; n ++ ) {
@@ -673,6 +708,7 @@ export class HudLayer {
 		const K = 110 * s;
 		const ptr = warn ? dng : ink( 0.9 );
 		rec.line( [ [ R, cy - 220 * s ], [ R, cy + 220 * s ] ], ink( 0.35 ) );
+		rec.area( 'radius tape', R - 12 * s, cy - 220 * s, R + 2, cy + 220 * s );
 		lbl( 'Radius', R, cy - 245 * s, 'right' );
 		for ( let n = - 4; n < 30; n ++ ) {
 
@@ -696,41 +732,63 @@ export class HudLayer {
 		if ( ys[ 2 ] > cap ) { ys[ 2 ] = cap; ys[ 1 ] = Math.min( ys[ 1 ], cap - gap ); ys[ 0 ] = Math.min( ys[ 0 ], ys[ 1 ] - gap ); }
 		crit.forEach( ( c, i ) => {
 
-			mid( `${ c[ 0 ] } ${ c[ 1 ].toFixed( 2 ) }`, R - 20 * s, ys[ i ], 'right', c[ 2 ] );
+			mid( critStr[ i ], R - 20 * s, ys[ i ], 'right', c[ 2 ] );
 			const half = ( i === 2 ? 12 : 8 ) * s;
 			rec.line( [ [ R - half, ys[ i ] ], [ R + half, ys[ i ] ] ], c[ 3 ], c[ 4 ] );
 
 		} );
 
-		// bottom row
+		// bottom row: the thrust bar, then the three clocks
 		const by = cy + 292 * s;
 		const th = Math.max( 0, Math.min( 1, sh.thrust || 0 ) );
-		const tby = W < 640 ? by - 64 * s : by; // a phone: the thrust bar takes its own row above the clocks
+		const tby = phone ? by - 64 * s : by; // a phone: the thrust bar takes its own row above the clocks
+		const barEnd = hull ? Math.min( L + 180 * s, hull[ 0 ] - 12 ) : L + 180 * s; // short of the hull
 		lbl( 'Thrust', L, tby - 16 * s + 7 );
 		const barY = tby - 16 * s + 24;
-		rec.line( [ [ L, barY ], [ L + 180 * s, barY ] ], ink( 0.3 ) );
-		if ( th > 0 ) rec.line( [ [ L, barY ], [ L + 180 * s * th, barY ] ], ink( 0.92 ), 3 );
+		rec.line( [ [ L, barY ], [ barEnd, barY ] ], ink( 0.3 ) );
+		rec.area( 'thrust bar', L, barY - 2, barEnd, barY + 2 );
+		if ( th > 0 ) rec.line( [ [ L, barY ], [ L + ( barEnd - L ) * th, barY ] ], ink( 0.92 ), 3 );
 		mid( `${ Math.round( th * 100 ) }%`, L, barY + 19 * s );
-		const nx = this.navClear ? 120 * s : 0; // orbital navigation: the clocks stand clear of the ball's readout
-		lbl( 'Ship clock', cx - 160 * s - nx, by + 7 );
-		mid( formatClock( sh.shipClock ), cx - 160 * s - nx, by + 30 * s );
-		// Outside and Nearest sit on measured widths, at least 32 px apart; Nearest moves right to make room
 		const nearStr = sh.nearest ? `${ sh.nearest.name } ${ sh.nearest.dist.toFixed( 1 ) } M` : 'none';
 		const outStr = formatClock( sh.outsideClock ), shipStr = formatClock( sh.shipClock );
 		const wLbl = ( str ) => rec.width( [ { s: str, font: LBL_FONT( s ), ls: 0.63 * s } ] ), wMid = ( str ) => rec.width( [ { s: str, font: MID_FONT( s ) } ] );
-		const wOut = Math.max( wLbl( 'Outside' ), wMid( outStr ) ), wNear = Math.max( wLbl( 'Nearest' ), wMid( nearStr ) );
 		const edge = W < 640 ? 14 : 32, gapX = 32;
-		let outR = cx + 160 * s + nx, nearR = R;
-		const shipRight = cx - 160 * s - nx + Math.max( wLbl( 'Ship clock' ), wMid( shipStr ) );
-		if ( outR - wOut < shipRight + gapX ) outR = shipRight + gapX + wOut;
-		nearR = Math.max( nearR, outR + gapX + wNear );
-		if ( nearR > W - edge ) { const back = nearR - ( W - edge ); nearR -= back; outR = Math.max( shipRight + gapX + wOut, outR - back ); }
-		lbl( 'Outside', outR, by + 7, 'right' );
-		mid( outStr, outR, by + 30 * s, 'right' );
-		let ny = by;
-		if ( nearR - wNear < outR + 12 ) { nearR = W < 640 ? Math.min( L + wNear, W - edge - 100 - 12 ) : W - edge; ny = by + 62 * s; } // a phone: left-aligned, clear of the thrust buttons on the right // no room beside Outside: Nearest gets a row of its own
-		lbl( 'Nearest', nearR, ny + 7, 'right' );
-		mid( nearStr, nearR, ny + 30 * s, 'right' );
+		const clocks = [ [ 'Ship clock', shipStr ], [ 'Outside', outStr ], [ 'Nearest', nearStr ] ].map( ( [ l, v ] ) => ( { l, v, w: Math.max( wLbl( l ), wMid( v ) ) } ) );
+		const putClock = ( c, x, y, align = 'left' ) => { lbl( c.l, x, y + 7, align ); mid( c.v, x, y + 30 * s, align ); };
+		if ( hull && phone ) {
+
+			// the hull fills the middle of a phone: Ship clock left, Outside right, Nearest on a row of its own
+			putClock( clocks[ 0 ], L, by );
+			putClock( clocks[ 1 ], W - edge, by, 'right' );
+			putClock( clocks[ 2 ], L, by + 62 * s );
+
+		} else if ( hull ) {
+
+			// beside the hull, to its right, wrapping to a second row when they run out of width
+			let x = hull[ 2 ] + 16, y = by;
+			for ( const c of clocks ) {
+
+				if ( x + c.w > W - edge && x > hull[ 2 ] + 16 ) { x = hull[ 2 ] + 16; y += 62 * s; }
+				putClock( c, x, y );
+				x += c.w + gapX;
+
+			}
+
+		} else {
+
+			putClock( clocks[ 0 ], cx - 160 * s, by );
+			// Outside and Nearest sit on measured widths, at least 32 px apart; Nearest moves right to make room
+			let outR = cx + 160 * s, nearR = R;
+			const shipRight = cx - 160 * s + clocks[ 0 ].w;
+			if ( outR - clocks[ 1 ].w < shipRight + gapX ) outR = shipRight + gapX + clocks[ 1 ].w;
+			nearR = Math.max( nearR, outR + gapX + clocks[ 2 ].w );
+			if ( nearR > W - edge ) { const back = nearR - ( W - edge ); nearR -= back; outR = Math.max( shipRight + gapX + clocks[ 1 ].w, outR - back ); }
+			putClock( clocks[ 1 ], outR, by, 'right' );
+			let ny = by;
+			if ( nearR - clocks[ 2 ].w < outR + 12 ) { nearR = W < 640 ? Math.min( L + clocks[ 2 ].w, W - edge - 100 - 12 ) : W - edge; ny = by + 62 * s; } // a phone: left-aligned, clear of the thrust buttons on the right; no room beside Outside: Nearest drops a row
+			putClock( clocks[ 2 ], nearR, ny, 'right' );
+
+		}
 
 		// warning banner
 		if ( warn ) {

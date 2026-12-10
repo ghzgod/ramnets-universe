@@ -1,6 +1,8 @@
 // The attitude ball painted on a 2D canvas, for the cockpit dash's Flight screen ( the chase view's ball is the GPU one, NavBall.js ).
 // The same picture: a sphere seen from behind the ship, sky above and ground below the local horizontal, a horizon line, a pitch ladder
 // every 15 degrees, and the markers. att: { rad, north ( unit vectors in ship axes ), marks: [ { id, col, s } ] }.
+import { TAU } from './bodies.js';
+
 const SKY = [ 29, 95, 134 ], GROUND = [ 107, 74, 40 ];
 const SS = 4; // canvas px per ctx unit ( the screen painters scale by 4 )
 
@@ -49,11 +51,11 @@ function glyph( ctx, id, x, y, col, a, r ) {
 	ctx.strokeStyle = css( col, a );
 	ctx.fillStyle = css( col, a );
 	ctx.lineWidth = 0.7;
-	const ring = () => { ctx.beginPath(); ctx.arc( x, y, r, 0, 6.2832 ); ctx.stroke(); };
+	const ring = () => { ctx.beginPath(); ctx.arc( x, y, r, 0, TAU ); ctx.stroke(); };
 	const poly = ( pts ) => { ctx.beginPath(); pts.forEach( ( p, i ) => ( i ? ctx.lineTo( x + p[ 0 ], y + p[ 1 ] ) : ctx.moveTo( x + p[ 0 ], y + p[ 1 ] ) ) ); ctx.closePath(); ctx.stroke(); };
 	switch ( id ) {
 
-		case 'prograde': ring(); ctx.beginPath(); ctx.arc( x, y, 0.7, 0, 6.2832 ); ctx.fill(); break;
+		case 'prograde': ring(); ctx.beginPath(); ctx.arc( x, y, 0.7, 0, TAU ); ctx.fill(); break;
 		case 'retrograde': ring(); poly( [ [ - r * 0.6, - r * 0.6 ], [ r * 0.6, r * 0.6 ] ] ); poly( [ [ r * 0.6, - r * 0.6 ], [ - r * 0.6, r * 0.6 ] ] ); break;
 		case 'normal': poly( [ [ 0, - r - 0.4 ], [ r, r * 0.7 ], [ - r, r * 0.7 ] ] ); break;
 		case 'antinormal': poly( [ [ 0, r + 0.4 ], [ r, - r * 0.7 ], [ - r, - r * 0.7 ] ] ); break;
@@ -71,7 +73,7 @@ export function paintBall( ctx, cx, cy, R, att, cache ) {
 	ctx.drawImage( shade( cache, R, att ), cx - R, cy - R, 2 * R, 2 * R );
 	ctx.strokeStyle = 'rgba(160, 215, 240, 0.8)';
 	ctx.lineWidth = 0.7;
-	ctx.beginPath(); ctx.arc( cx, cy, R, 0, 6.2832 ); ctx.stroke();
+	ctx.beginPath(); ctx.arc( cx, cy, R, 0, TAU ); ctx.stroke();
 	for ( const m of att.marks ) {
 
 		const front = m.s[ 2 ] < 0;

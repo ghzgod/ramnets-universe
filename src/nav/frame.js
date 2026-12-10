@@ -1,8 +1,9 @@
 // The ship's velocity as navigation reads it, and the six directions built from it. World axes throughout.
 //
-//   shipMotion( s, field, out )  out = { dir, speed, rel, dist, frame, pos, T }: the velocity direction and speed against the ZAMO
-//                                 there, or against the planet inside its frame; rel is the position relative to the frame centre
-//                                 ( the hole at the origin, or the planet ), frame the body index or -1
+//   shipMotion( s, field, timeOffset, out )  out = { dir, speed, rel, frame }: the velocity direction and speed against the ZAMO there,
+//                                 or against the planet inside its frame; rel is the position relative to the frame centre ( the hole
+//                                 at the origin, or the planet ), frame the body index or -1. Outside every frame rel is always the
+//                                 position about the hole, even with a planet in pull range ( field.rel is then about that planet )
 //   orbitBasis( dir, rel, out )  out = { pro, nrm, rad }: prograde, normal ( rel x velocity, the orbit's angular momentum ) and
 //                                 radial out, an orthonormal right-handed triple
 import * as K from '../physics/kerrCPU.js';
@@ -13,10 +14,9 @@ const sp = K.shipParams, op = K.cpuParams;
 const WORLD = [ [ 1, 0, 0 ], [ 0, 1, 0 ], [ 0, 0, 1 ] ];
 const _v = [ 0, 0, 0 ], _pv = [ 0, 0, 0 ];
 
-export const makeMotion = () => ( { dir: [ 0, 0, 1 ], speed: 0, rel: [ 0, 0, 0 ], dist: 0, frame: - 1, pos: [ 0, 0, 0 ], T: 0 } );
+export const makeMotion = () => ( { dir: [ 0, 0, 1 ], speed: 0, rel: [ 0, 0, 0 ], frame: - 1 } );
 
 export const cross3 = ( a, b ) => [ a[ 1 ] * b[ 2 ] - a[ 2 ] * b[ 1 ], a[ 2 ] * b[ 0 ] - a[ 0 ] * b[ 2 ], a[ 0 ] * b[ 1 ] - a[ 1 ] * b[ 0 ] ];
-export const dot3 = ( a, b ) => a[ 0 ] * b[ 0 ] + a[ 1 ] * b[ 1 ] + a[ 2 ] * b[ 2 ];
 export const unit3 = ( a, fallback = [ 0, 1, 0 ] ) => {
 
 	const l = Math.hypot( a[ 0 ], a[ 1 ], a[ 2 ] );
@@ -32,12 +32,9 @@ export function shipMotion( s, field, timeOffset, out = makeMotion() ) {
 	const pos = K.fromKS( o.P );
 	field.pull( T, pos );
 	const uOut = mulMV( jacobianToOut( s.P, sp ), uFromState( s.P, s.p, s.pt, sp ) );
-	out.T = T;
-	out.pos[ 0 ] = pos[ 0 ]; out.pos[ 1 ] = pos[ 1 ]; out.pos[ 2 ] = pos[ 2 ];
 	out.frame = field.frame;
-	out.rel[ 0 ] = field.rel[ 0 ]; out.rel[ 1 ] = field.rel[ 1 ]; out.rel[ 2 ] = field.rel[ 2 ];
-	out.dist = field.dist;
-	if ( field.frame < 0 ) out.dist = Math.hypot( pos[ 0 ], pos[ 1 ], pos[ 2 ] );
+	const rel = field.frame < 0 ? pos : field.rel; // outside every frame field.rel is about the nearest body, not the hole
+	out.rel[ 0 ] = rel[ 0 ]; out.rel[ 1 ] = rel[ 1 ]; out.rel[ 2 ] = rel[ 2 ];
 
 	let v;
 	if ( field.frame >= 0 ) {

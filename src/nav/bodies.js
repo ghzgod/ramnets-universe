@@ -2,6 +2,7 @@
 // Pure functions and plain data only, so the prediction worker and the main thread share them.
 // Units: G = c = M = 1 ( lengths and times in M ).
 
+export const TAU = Math.PI * 2;
 export const MASS_LO = 2e-5; // planet mass in M, a repo with no stars
 export const MASS_HI = 2e-4; // and one with STARS_HI stars
 const STARS_HI = 1000;

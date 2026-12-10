@@ -10,6 +10,9 @@ export const newNode = ( tau ) => ( { tau, dv: [ 0, 0, 0 ] } );
 
 export const dvMagnitude = ( dv ) => Math.hypot( dv[ 0 ], dv[ 1 ], dv[ 2 ] );
 
+// the whole burn: node.total0 once it began ( node.dv is then what is left ), else the node's delta-v
+export const nodeTotal = ( node ) => node.total0 || dvMagnitude( node.dv );
+
 // move handle k by `amount` c: the even axes push their component up, the odd ones down
 export function dragHandle( node, k, amount ) {
 
@@ -43,10 +46,13 @@ export function formatDv( c ) {
 
 }
 
+// a speed in c: as a fraction of light, or in km/s ( against a planet )
+export const formatSpeed = ( c, kms = false ) => ( kms ? formatDv( c ) : `${ c.toFixed( 3 ) } c` );
+
 // The burn window in proper time: centred on the node, as long as burnM says
 export function burnWindow( node, timeRate = TIME_RATE ) {
 
-	const bm = burnM( [ node.total0 || dvMagnitude( node.dv ), 0, 0 ], timeRate );
+	const bm = burnM( [ nodeTotal( node ), 0, 0 ], timeRate );
 	return { bm, start: node.tau - bm / 2, end: node.tau + bm / 2 };
 
 }
@@ -55,7 +61,7 @@ export function burnWindow( node, timeRate = TIME_RATE ) {
 // to the burn start ( node time minus half the burn ), in ship seconds.
 export function describe( node, tau, timeRate ) {
 
-	const total = node.total0 || dvMagnitude( node.dv );
+	const total = nodeTotal( node );
 	const { bm, start, end } = burnWindow( node, timeRate );
 	const burning = tau >= start && tau <= end;
 	return { total, remaining: tau > end ? 0 : dvMagnitude( node.dv ), burnS: toSeconds( bm, timeRate ), startIn: toSeconds( start - tau, timeRate ), burning, burnStart: start };
