@@ -205,7 +205,7 @@ function cellCode( cfg ) {
 	let id = floor( q );
 	let k = u32( hash21( id + vec2f( 5.0, 9.0 ) ) * ${ ( AT.panel.n - 0.01 ).toFixed( 2 ) } );
 	let rect = vec4f( f32( k % ${ AT.panel.cols }u ) * ${ AT.panel.w }.0, ${ AT.panel.y0 }.0 + f32( k / ${ AT.panel.cols }u ) * ${ AT.panel.h }.0, ${ AT.panel.w }.0, ${ AT.panel.h }.0 );
-	let tone = 0.9 + 0.2 * hash21( id + vec2f( 2.0, 13.0 ) );`;
+	let tone = 0.97 + 0.06 * hash21( id + vec2f( 2.0, 13.0 ) );`;
 
 	}
 
@@ -259,7 +259,8 @@ export function craftExteriorMaterial( name, tex ) {
 	let N0 = normalize( in.N );
 	s.normal = crNormal( tn.xyz * 2.0 - 1.0, in.P, N0, uvm );
 	var alb = tb.rgb * tone;
-	${ name === 'tile' ? 'alb *= 1.0 + 0.3 * mx_fractal_noise_float3( in.vs.vL * 0.42, 3, 2.0, 0.5 );' : '' }
+	${ name === 'tile' ? 'let sk = mx_fractal_noise_float3( vec3f( in.vs.vL.x * 9.0, in.vs.vL.y * 9.0, in.vs.vL.z * 0.5 ), 2, 2.0, 0.5 ); alb *= ( 1.0 - 0.12 * sat( sk * 2.0 + 0.3 ) * sat( ( in.vs.vL.z + 2.0 ) / 8.0 ) ) * ( 1.0 + 0.04 * mx_fractal_noise_float3( in.vs.vL * 0.42, 3, 2.0, 0.5 ) );' : '' }
+	${ name === 'blanket' ? 'let gm = sat( smoothstep( 0.6, 1.5, abs( in.vs.vL.x ) ) * 0.6 + smoothstep( 1.0, 7.0, in.vs.vL.z ) * 0.5 ); alb *= mix( vec3f( 1.0 ), vec3f( 0.9, 0.85, 0.74 ), gm * 0.65 );' : '' }
 	s.albedo = alb;
 	s.roughness = to.g;
 
@@ -268,7 +269,9 @@ export function craftExteriorMaterial( name, tex ) {
 	${ name === 'tile' ? 's.specularIntensity = 0.7;' : '' }
 	let key = sat( dot( frame.sunColor, vec3f( 0.3, 0.59, 0.11 ) ) / 3.0 );
 	let ln = normalize( in.vs.vLN );
-	s.emissive = alb * ${ fl( cfg.fill ) } * ( sat( ln.y ) * 0.8 + 0.2 ) * key * s.ao + shRim( in.N, in.V, frame.sunDir, key );
+	// environment term: the starfield's average light, leaning toward the disk, so the side away from the disk is not pure black
+	let sky = vec3f( 0.30, 0.33, 0.42 ) * ( 0.03 + 0.03 * sat( dot( normalize( in.N ), frame.sunDir ) * 0.5 + 0.5 ) );
+	s.emissive = alb * ( ${ fl( cfg.fill ) } * ( sat( ln.y ) * 0.8 + 0.2 ) * key + sky ) * s.ao + shRim( in.N, in.V, frame.sunDir, key );
 	${ cfg.heat ? `{
 		let p = in.vs.vL;
 		let deep = sat( ( 7.4 - p.z ) / 0.6 );
@@ -294,6 +297,8 @@ const lampWgsl = CABIN_LIGHTS.map( ( L ) => `{
 		spec += c * pow( max( dot( nl, hh ), 0.0 ), shin ) * ( 0.08 + 0.9 * metal );
 	}` ).join( '\n' );
 
+const CABIN_IRR = 4.0;
+
 export function craftInteriorMaterial( name, tex ) {
 
 	const cell = AT.int.cells[ name ];
@@ -317,11 +322,14 @@ export function craftInteriorMaterial( name, tex ) {
 	var acc = vec3f( 0.0 );
 	var spec = vec3f( 0.0 );
 	${ lampWgsl }
-	let fill = vec3f( 0.5, 0.495, 0.5 ) + vec3f( 0.03, 0.045, 0.07 ) * ( 0.5 + 0.5 * nl.y );
-	let ao = to.r * in.color.r;
-	let alb = tb.rgb * ( 0.92 + 0.16 * hash21( id + vec2f( 4.0, 8.0 ) ) );
+	// in.color is the baked cabin irradiance / 4 (lamps and window light, bounced); the analytic lamps only add normal-map detail
+	let irr = in.color.rgb * ${ fl( CABIN_IRR ) };
+	let ir = irr / ( vec3f( 1.0 ) + 1.1 * irr );
+	let fill = vec3f( 0.2, 0.198, 0.2 ) + vec3f( 0.01, 0.015, 0.025 ) * ( 0.5 + 0.5 * nl.y );
+	let ao = to.r;
+	let alb = tb.rgb * ( 0.96 + 0.08 * hash21( id + vec2f( 4.0, 8.0 ) ) );
 	s.albedo = vec3f( 0.0 );
-	s.emissive = alb * ( 1.0 - 0.6 * metal ) * ( fill * ao + acc * mix( 1.0, ao, 0.7 ) ) + spec * mix( vec3f( 1.0 ), alb, metal ) * ao + te.rgb * 6.0;
+	s.emissive = alb * ( 1.0 - 0.6 * metal ) * ( ( fill + ir ) * ao + acc * 0.3 * ao ) + spec * mix( vec3f( 1.0 ), alb, metal ) * ao * 0.5 + te.rgb * 6.0;
 `,
 	} );
 

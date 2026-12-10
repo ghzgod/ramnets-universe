@@ -125,29 +125,31 @@ def tile_cell(rng, k):
     body = 1 - smooth(-0.8, 0.8, d)
     bevel = smooth(0, 7, -d)  # the rounded edge of the coated tile
     # tone: the coating dust and char vary tile to tile ( refs: charcoal 0.04..0.10 linear, brown-grey scorch, pale dust )
-    tone = np.exp(rng.normal(0, 0.28))
-    warm = rng.normal(0, 0.12)
+    tone = 1 + np.clip(rng.normal(0, 0.03), -0.06, 0.06)  # tile to tile within 6 percent
+    warm = np.clip(rng.normal(0, 0.05), -0.1, 0.1)
     streak = np.clip(noise(rng, S, S, 90, 5, 3, 0.55) * 1.4 + 0.1, 0, 1)
-    dust = np.clip(noise(rng, S, S, 40, 40, 3) * 1.5, 0, 1) * (rng.random() < 0.45)
+    dust = np.clip(noise(rng, S, S, 40, 40, 3) * 1.5, 0, 1) * (rng.random() < 0.3)
     pores = noise(rng, S, S, 2.0, 2.0)
-    alb = 0.042 * tone * (1 + 0.35 * pores) + 0.05 * streak * rng.random() + 0.07 * dust * rng.random()
+    grain = noise(rng, S, S, 1.2, 1.2)
+    alb = 0.05 * tone * (1 + 0.16 * pores + 0.12 * grain) + 0.006 * streak + 0.008 * dust
     col = np.stack([alb * (1 + 0.5 * warm), alb * (1 + 0.1 * warm), alb * (1 - 0.3 * warm + 0.12)], -1)
     # glossy coating: a rough, mottled sheen
-    rough = 0.52 + 0.18 * noise(rng, S, S, 30, 30, 2) + 0.12 * pores
-    height = body * (2.5 + 2.2 * bevel + 0.25 * pores + 0.6 * noise(rng, S, S, 24, 24, 2))
+    rough = 0.82 + 0.08 * noise(rng, S, S, 30, 30, 2) + 0.05 * pores
+    height = body * (2.5 + 2.2 * bevel + 0.5 * pores + 0.45 * grain + 0.6 * noise(rng, S, S, 24, 24, 2))
     # gap filler: pale woven strip at the bottom of the gap
     gap = 1 - body
     weave = 0.5 + 0.5 * np.sin((x + y) * 1.7)
     filler_h = 0.5 + 0.35 * weave
     height = np.where(gap > 0.5, filler_h, height)
-    filler_col = np.array([0.22, 0.2, 0.17], np.float32) * (0.6 + 0.4 * weave[..., None]) * (0.4 + 0.6 * rng.random())
+    pale = rng.random() < 0.2  # the odd lighter gap-filler strip
+    filler_col = (np.array([0.2, 0.185, 0.16], np.float32) * (0.6 + 0.4 * weave[..., None]) if pale else np.array([0.012, 0.012, 0.013], np.float32))
     col = col * body[..., None] + filler_col * gap[..., None]
     rough = np.where(gap > 0.5, 0.92, rough)
     ao = 1 - 0.85 * (1 - smooth(0, 5.5, np.maximum(d, 0) * 0 + (S / 2 - m - np.maximum(np.abs(x - cx), np.abs(y - cy)))) * 0.0)
     edge = smooth(0, 5, -d)
     ao = np.where(gap > 0.5, 0.18, 0.55 + 0.45 * edge)
     # instrumentation plugs and fastener holes ( ref: round plugs about 8 mm, pale rim )
-    n_plug = rng.choice([0, 0, 0, 1, 1, 2, 3])
+    n_plug = 0  # no round plugs: they read as polka dots at distance
     for _ in range(n_plug):
         px, py = rng.uniform(34, S - 34, 2)
         pr = rng.uniform(5.5, 9.5)
@@ -159,7 +161,7 @@ def tile_cell(rng, k):
         ao = ao * (1 - 0.45 * core)
         rough = np.where(core > 0.5, 0.35, rough)
     # a few tiles are chipped or eroded at a corner
-    if rng.random() < 0.12:
+    if False:
         cxp, cyp = rng.choice([S * 0.12, S * 0.88]), rng.choice([S * 0.12, S * 0.88])
         ch = disc(x, y, cxp, cyp, rng.uniform(12, 26), 3) * body
         col = col * (1 - ch[..., None]) + ch[..., None] * np.array([0.26, 0.22, 0.18], np.float32)
@@ -212,11 +214,11 @@ def panel_cell(rng, k):
     W, H = PANEL_W, PANEL_H
     c = Cell(H, W)
     x, y = grid_xy(H, W)
-    kind = ['paint', 'paint', 'paint', 'paint', 'paint', 'quilt', 'quilt', 'quilt', 'quilt', 'quilt', 'access', 'access', 'access', 'mixed', 'grit'][k]
+    kind = 'quilt'  # the deck is near-uniform quilted blanket; structural panels are separate part materials
     orange = noise(rng, H, W, 3, 3)
     grime_flow = noise(rng, H, W, 140, 7, 3)  # streaks run along the flight direction ( the image vertical )
     spot = noise(rng, H, W, 50, 50, 3)
-    base_w = np.array([0.62, 0.6, 0.57], np.float32) * (0.92 + 0.1 * rng.random())
+    base_w = np.array([0.69, 0.675, 0.64], np.float32)
     col = np.broadcast_to(base_w, (H, W, 3)).copy()
     height = 0.12 * orange
     rough = np.full((H, W), 0.62, np.float32) + 0.06 * orange
@@ -251,33 +253,32 @@ def panel_cell(rng, k):
         seam = smooth(0.90, 0.985, stitch)
         dash = (np.sin((x + y) * 0.62) > -0.3)  # running stitch
         wv = 0.5 + 0.5 * np.sin(x * 2.1) * np.sin(y * 2.1)  # woven cloth
-        qh = (bulge * 9.0 + 0.5 * wv - 4.5 * seam * dash) * inside
+        qh = (bulge * 3.2 + 0.35 * wv - 2.2 * seam * dash) * inside
         c.height = np.where(inside, qh, c.height)
-        cloth = np.array([0.52, 0.5, 0.45], np.float32) * (0.9 + 0.16 * wv[..., None])
-        cloth = cloth * (0.78 + 0.22 * bulge[..., None])
-        cloth = cloth * (1 - 0.35 * (seam * dash)[..., None])
+        cloth = np.array([0.69, 0.675, 0.64], np.float32) * (0.97 + 0.05 * wv[..., None])
+        cloth = cloth * (0.93 + 0.07 * bulge[..., None])
+        cloth = cloth * (1 - 0.12 * (seam * dash)[..., None])
         c.base = np.where(inside[..., None], cloth, c.base)
         c.rough = np.where(inside, 0.88, c.rough)
-        c.ao = np.where(inside, 0.45 + 0.55 * bulge, c.ao)
-        c.ao *= 1 - 0.5 * seam * inside
+        c.ao = np.where(inside, 0.8 + 0.2 * bulge, c.ao)
+        c.ao *= 1 - 0.18 * seam * inside
         # the blanket's perimeter: a tan tape edge and a seam gap
         band = np.minimum(np.minimum(x - x0, x1 - x), np.minimum(y - y0, y1 - y))
-        tape = inside * (1 - smooth(9, 12, band))
-        c.base = c.base * (1 - tape[..., None]) + tape[..., None] * np.array([0.33, 0.2, 0.09], np.float32)
-        c.height += 2.0 * tape * (inside)
-        c.rough = np.where(tape > 0.5, 0.45, c.rough)
+        tape = inside * (1 - smooth(3, 6, band))  # the blanket hem: a faint darker edge and a low lip
+        c.base = c.base * (1 - 0.1 * tape[..., None])
+        c.height += 1.2 * tape * (inside)
 
     if kind == 'paint':
         nx, ny = rng.choice([1, 2, 3]), rng.choice([1, 2])
         paint_layout(6, 6, W - 6, H - 6, nx, ny)
         c.nstrength = 0.7
     elif kind == 'quilt':
-        quilt_layout(8, 8, W - 8, H - 8, 96, 96)
-        c.nstrength = 0.55
+        quilt_layout(3, 3, W - 3, H - 3, 192, 256)
+        c.nstrength = 0.4
         # blanket seam where two panels meet along a cell edge
-        sm = seam_lines(x, y, W, H, [3], [], 2.2)
-        c.base *= (1 - 0.7 * sm)[..., None]
-        c.ao *= 1 - 0.8 * sm
+        sm = seam_lines(x, y, W, H, [2], [], 3.0)
+        c.base *= (1 - 0.22 * sm)[..., None]
+        c.ao *= 1 - 0.3 * sm
     elif kind == 'access':
         paint_layout(6, 6, W - 6, H - 6, 1, 1)
         ax0, ay0, ax1, ay1 = W * 0.3, H * 0.25, W * 0.7, H * 0.75
@@ -310,8 +311,8 @@ def panel_cell(rng, k):
         c.nstrength = 0.8
     # weathering: aft-running streaks, soot at the lower edge, a few stains ( refs: greys, never clean )
     gr = np.clip(grime_flow * 1.3 + 0.12, 0, 1) * (0.5 + 0.5 * rng.random())
-    c.base *= (1 - 0.16 * gr)[..., None]
-    c.base *= (1 - 0.08 * np.clip(spot, 0, 1))[..., None]
+    c.base *= (1 - 0.04 * gr)[..., None]
+    c.base *= (1 - 0.02 * np.clip(spot, 0, 1))[..., None]
     c.base *= np.array([1.0, 0.985, 0.95], np.float32) ** (np.clip(spot, 0, 1)[..., None] * 2)
     return c
 
