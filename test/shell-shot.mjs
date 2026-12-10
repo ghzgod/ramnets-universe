@@ -96,7 +96,7 @@ try {
 
 	await page.waitForTimeout( 1500 + Number( env.WAIT || 0 ) );
 	await page.screenshot( { path: out } );
-	console.log( await page.evaluate( () => JSON.stringify( { frame: __app.engine.frame, gpuMs: __app.gpuMs, scale: __app.renderScale, fps: __app.fps } ) ) );
+	console.log( await page.evaluate( () => JSON.stringify( { frame: __app.engine.frame, gpuMs: __app.gpuMs, scale: __app.renderScale, fps: __app.ui.frameMeter.fps } ) ) );
 	console.log( 'exposure', await page.evaluate( async () => { const { readBuffer } = await import( '/src/engine/gpu/Readback.js' ); return new Float32Array( await readBuffer( __app.post.exposure, 4 ) )[ 0 ]; } ) );
 	console.log( 'saved', out );
 

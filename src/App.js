@@ -138,7 +138,6 @@ export class App {
 		this.adaptive = true;
 		this.renderScale = 1;
 		this.gpuMs = undefined; // smoothed GPU time of a frame (ms)
-		this.fps = 0;
 		this._lastScaleChange = 0;
 		this._judgeAt = Infinity; // performance.now() from which the quality controller judges ( set 1 s after the reveal )
 		this._ladder = [ { dpr: 1, scale: 1, cut: false } ];
@@ -309,7 +308,6 @@ export class App {
 		const a = this.audio = new SpaceAudio();
 		if ( this.marsVoice ) this.marsVoice.audio = a; // a cockpit opened at boot ( ?mode=cockpit ) is built before the audio
 		this._audioS = { proximity: 0, thrust: 0, stress: 0, inside: false };
-		a.mountMusic( this.ui.$.sndhost );
 		a.onMusicError( () => this.ui.setMusicError( true ) );
 		a.onTrackChange( ( t ) => this.ui.setTrack( Object.keys( TRACKS ).find( ( k ) => TRACKS[ k ].url === t.url ) ) ); // the Sound panel follows the playlist
 		// music is on by default: try now ( browsers that allow autoplay start it at once ), the first gesture starts it otherwise
@@ -1696,10 +1694,10 @@ export class App {
 
 		}
 
-		this.fps = this.fps ? this.fps + ( 1 / Math.max( dt, 1e-4 ) - this.fps ) * 0.05 : 60;
+		this.ui.frameMeter.push( dt );
 		if ( this.fpsEl && this.engine.frame % 15 === 0 ) {
 
-			this.fpsEl.textContent = `${ this.fps.toFixed( 0 ) } fps  gpu ${ ( this.gpuMs ?? 0 ).toFixed( 1 ) } ms  rung ${ this._rung }/${ this._ladder.length - 1 }  dpr ${ this.engine.renderScale.toFixed( 2 ) }  scale ${ this.renderScale.toFixed( 2 ) }  steps ${ this.trace.maxStepsRest }/${ this.trace.maxStepsMoving }`;
+			this.fpsEl.textContent = `${ this.ui.frameMeter.fps.toFixed( 0 ) } fps  gpu ${ ( this.gpuMs ?? 0 ).toFixed( 1 ) } ms  rung ${ this._rung }/${ this._ladder.length - 1 }  dpr ${ this.engine.renderScale.toFixed( 2 ) }  scale ${ this.renderScale.toFixed( 2 ) }  steps ${ this.trace.maxStepsRest }/${ this.trace.maxStepsMoving }`;
 
 		}
 

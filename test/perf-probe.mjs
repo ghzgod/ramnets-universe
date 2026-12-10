@@ -1,6 +1,6 @@
 // Flight smoothness probe: a Vite dev server plus headless Chrome (WebGPU) at 1600x900. For chase and explore it
 // settles 8 s, holds W for 10 s and reports frame intervals, GPU resource churn, render scale changes and HUD uploads.
-// Usage: PERF_PORT=5201 node test/perf-probe.mjs [cockpit] [chase] [explore]   ( NOMUSIC=1 blocks the music widget, NOAUDIO=1 disables Web Audio )
+// Usage: PERF_PORT=5201 node test/perf-probe.mjs [cockpit] [chase] [explore]   ( NOMUSIC=1 blocks the music files, NOAUDIO=1 disables Web Audio )
 import { createServer } from 'vite';
 import { chromium } from 'playwright';
 import { fileURLToPath } from 'node:url';
@@ -39,7 +39,7 @@ try {
 			if ( window.GPUQueue ) wrap( GPUQueue.prototype, 'copyExternalImageToTexture', 'uploads' );
 
 		} );
-		if ( process.env.NOMUSIC ) await page.route( /soundcloud|sndcdn/, ( r ) => r.abort() ); // isolate the music widget's cost
+		if ( process.env.NOMUSIC ) await page.route( /music\//, ( r ) => r.abort() ); // isolate the music cost
 		await page.goto( `http://127.0.0.1:${ PORT }/?mode=${ mode }` );
 		await page.waitForFunction( () => window.__app && window.__app.engine && window.__app.engine.frame > 5, null, { timeout: 60000 } );
 		await page.evaluate( () => {

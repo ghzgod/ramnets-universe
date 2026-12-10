@@ -63,14 +63,12 @@ async function run() {
 		const cv = app.engine.canvas;
 		check( 'boot: the canvas is revealed after the pipelines compiled', shown && getComputedStyle( cv ).opacity === '1' && ! document.body.textContent.includes( 'Starting the engines' ), `revealed ${ app.revealed }, opacity ${ getComputedStyle( cv ).opacity }` );
 
-		// sound: the first press starts the audio and the music iframe is mounted, rendered; the Sound button flips muted
+		// sound: the first press starts the audio and the music plays through an audio element; the Sound button flips muted
 		const au = app.audio;
 		check( 'audio: created at boot, not started before a gesture', !! au && au.started === false, `started ${ au && au.started }` );
 		window.dispatchEvent( new PointerEvent( 'pointerdown', { clientX: 5, clientY: 5, bubbles: true, pointerId: 1 } ) );
 		await wait( 600 );
-		const ifr = ui.$.sndhost.querySelector( 'iframe' );
-		const ir = ifr && ifr.getBoundingClientRect();
-		check( 'audio: the first pointerdown starts it, music iframe mounted 1x1, opacity 0, rendered', au.started === true && !! ifr && ( au.musicPlaying || !! ifr ) && ir.width === 1 && ir.height === 1 && getComputedStyle( ifr ).display !== 'none' && getComputedStyle( ui.$.sndhost ).opacity === '0' && getComputedStyle( ifr ).pointerEvents === 'none', `started ${ au.started }, playing ${ au.musicPlaying }, iframe ${ ir && ir.width }x${ ir && ir.height }` );
+		check( 'audio: the first pointerdown starts it and music is an audio element, no iframe', au.started === true && ! ui.$.sndhost.querySelector( 'iframe' ) && ( ! au._el || au._el.tagName === 'AUDIO' ), `started ${ au.started }, playing ${ au.musicPlaying }` );
 		const snd = ui.el.querySelector( '[data-a=soundmute]' );
 		const m0 = au.muted;
 		snd.click();

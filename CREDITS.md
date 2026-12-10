@@ -7,7 +7,13 @@ Engine licence: third_party/tidewater/LICENSE
 - Barlow (400, 600), Copyright 2017 The Barlow Project Authors (Jeremy Tribby): SIL OFL 1.1
 - Martian Mono (300, 400), Copyright 2022 The Martian Mono Project Authors (Evil Martians): SIL OFL 1.1
 
-## Music (self-hosted in public/music/, Creative Commons Attribution 4.0, re-encoded to MP3 160 kbps)
+## Music
+Lo-fi covers (self-hosted in public/music/lofi/, cut from the source video, gain-trimmed and re-encoded to Opus WebM and AAC M4A):
+- "Interstellar but it's lofi beats" by Chill Astronaut: https://www.youtube.com/watch?v=c1UYzuk_B9E
+- Spotify playlist: https://open.spotify.com/playlist/6kAnIWKTWXM4Ud6KgpnjsP
+- Covers of Hans Zimmer's Interstellar score: Day One, Stay, Mountains, No Time for Caution, Detach, Cornfield Chase.
+
+Extra tracks (self-hosted in public/music/, Creative Commons Attribution 4.0, re-encoded to MP3 160 kbps):
 Music by Kevin MacLeod (incompetech.com), licensed under Creative Commons: By Attribution 4.0 License, https://creativecommons.org/licenses/by/4.0/
 - "Immersed": https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1600010
 - "Mirage": https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100877

@@ -44,6 +44,12 @@
 .ru-ui .mark h1 { font: 600 16px/20px var(--body); }
 .ru-ui .mark .mrow { display: flex; align-items: baseline; gap: 10px; }
 .ru-ui .mark .modename { font: 500 13px/20px var(--body); color: var(--ink2); padding-left: 10px; border-left: 1px solid var(--hair); }
+.ru-ui .mark .fpsm { display: inline-flex; align-items: center; gap: 6px; padding-left: 10px; border-left: 1px solid var(--hair); pointer-events: none; }
+.ru-ui .mark .fpsm b { font: 500 15px/20px var(--num); color: var(--ink); font-variant-numeric: tabular-nums; }
+.ru-ui .mark .fpsm i { font: 400 12px/20px var(--body); font-style: normal; color: var(--ink3); }
+.ru-ui .mark .fpsm canvas { width: 72px; height: 18px; display: block; }
+.ru-ui .mark .fpsm .fpsms { display: inline-flex; align-items: baseline; gap: 2px; }
+.ru-ui .mark .fpsm [data-fpsms] { font: 400 13px/20px var(--num); color: var(--ink2); }
 .ru-ui .mark p { font: 400 13px/18px var(--body); color: var(--ink2); margin-top: 6px; max-width: 300px; }
 .ru-ui .topright { position: absolute; right: 32px; top: 30px; display: flex; gap: 32px; align-items: flex-start; }
 .ru-ui .reads { display: flex; gap: 32px; align-items: flex-start; }
@@ -134,12 +140,12 @@
 .ru-ui .snd .tracks { display: flex; flex-direction: column; border: 1px solid var(--hair); border-radius: var(--r); overflow: hidden; }
 .ru-ui .snd .subhead { font: 400 12px/1 var(--body); color: var(--ink3); margin: 2px 0 -6px; }
 .ru-ui .snd .tracks button { height: 30px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 12px; font: 400 14px/30px var(--body); color: var(--ink2); border-top: 1px solid var(--row-line); }
+.ru-ui .snd .tracks button:focus-visible { outline-offset: -2px; }
 .ru-ui .snd .tracks button:first-child { border-top: 0; }
 .ru-ui .snd .tracks button[aria-pressed="true"] { background: var(--sel); color: var(--ink); }
 .ru-ui .snd .note { font: 400 13px/18px var(--body); color: var(--amber); }
 .ru-ui .snd input[type=range] { top: -7px; }
 .ru-ui .sndhost { position: absolute; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; overflow: hidden; pointer-events: none; }
-.ru-ui .sndhost iframe { width: 1px; height: 1px; border: 0; pointer-events: none; }
 
 /* modes */
 .ru-ui[data-mode="ship"] .reads, .ru-ui[data-mode="ship"] .list, .ru-ui[data-mode="ship"] .card,
@@ -226,6 +232,13 @@
 	.ru-ui .mark p { display: none; }
 	.ru-ui .mark .mrow { flex-direction: column; align-items: flex-start; gap: 0; } /* the label stacks under the title: beside it, it runs into the dock */
 	.ru-ui .mark .modename { font-size: 12px; line-height: 16px; padding-left: 0; border-left: 0; pointer-events: none; }
+	.ru-ui .mark .mrow { flex-wrap: wrap; flex-direction: row; align-items: baseline; column-gap: 7px; }
+	.ru-ui .mark .mrow h1 { flex: 0 0 100%; }
+	.ru-ui .mark .fpsm { padding-left: 0; border-left: 0; gap: 3px; }
+	.ru-ui .mark .fpsm canvas { display: none; }
+	.ru-ui .mark .fpsm b { font-size: 11px; line-height: 16px; }
+	.ru-ui .mark .fpsm i, .ru-ui .mark .fpsm [data-fpsms] { font-size: 11px; line-height: 16px; }
+	.ru-ui .mark .fpsm .fpsms { margin-left: 3px; }
 	.ru-ui .topright { right: 14px; top: 10px; gap: 0; }
 	.ru-ui .reads .r { display: none; }
 	.ru-ui .main .hidebtn .txt, .ru-ui .main .hidebtn kbd { display: none; }

@@ -1,5 +1,5 @@
 // Audio tests. Needs a user gesture: run with node test/audio-run.mjs (it clicks #go).
-import { SpaceAudio, TRACKS } from '../src/audio/SpaceAudio.js';
+import { SpaceAudio, TRACKS, pickFormat, resetFormat } from '../src/audio/SpaceAudio.js';
 
 const checks = window.__live = [];
 const check = ( name, pass, detail = '' ) => checks.push( { name, pass: !! pass, detail: String( detail ) } );
@@ -26,7 +26,7 @@ async function run() {
 	const audio = new SpaceAudio();
 	check( 'constructs without a context', ! audio.ctx && ! audio.started );
 	const kinds = Object.values( TRACKS ).map( ( t ) => t.kind ).join( ',' );
-	check( 'TRACKS ordered: 3 hosted files then 4 SoundCloud score pieces', kinds === 'file,file,file,soundcloud,soundcloud,soundcloud,soundcloud' && Object.values( TRACKS ).every( ( t ) => t.label && t.url ), kinds );
+	check( 'TRACKS ordered: six lo-fi covers then 3 hosted extras', kinds === 'lofi,lofi,lofi,lofi,lofi,lofi,file,file,file' && Object.keys( TRACKS ).join() === 'day_one,stay,mountains,no_time_for_caution,detach,cornfield_chase,immersed,mirage,eternal_hope' && Object.values( TRACKS ).every( ( t ) => t.label && t.url ), kinds );
 	{
 
 		// the hull groans only under tide stress: at rest the random creak never fires
@@ -45,24 +45,110 @@ async function run() {
 		check( 'creak: silent at zero tide stress, sounds under stress', fired === 1, 'fired ' + fired );
 
 	}
-	check( 'default track is the Interstellar Main Theme on SoundCloud', TRACKS.main === TRACKS.sc_main && TRACKS.main.kind === 'soundcloud' && /interstellar main theme/i.test( TRACKS.main.label ) && audio._track === TRACKS.main, TRACKS.main.label );
-	check( 'SoundCloud playlist order: Main Theme, Cornfield Chase, No Time for Caution, Day One', Object.values( TRACKS ).filter( ( t ) => t.kind === 'soundcloud' ).map( ( t ) => t.label ).join( '|' ) === 'Interstellar Main Theme|Cornfield Chase|No Time for Caution|Day One' );
+	const LOFI = [ 'Day One', 'Stay', 'Mountains', 'No Time for Caution', 'Detach', 'Cornfield Chase' ];
+	check( 'default track is Day One, the first lo-fi cover', TRACKS.main === TRACKS.day_one && TRACKS.main.kind === 'lofi' && TRACKS.main.label === 'Day One' && audio._track === TRACKS.main, TRACKS.main.label );
+	check( 'lo-fi playlist order and artist', Object.values( TRACKS ).filter( ( t ) => t.kind === 'lofi' ).map( ( t ) => t.label ).join( '|' ) === LOFI.join( '|' ) && Object.values( TRACKS ).filter( ( t ) => t.kind === 'lofi' ).every( ( t ) => t.artist === 'Chill Astronaut' ) );
 	{
 
-		// the widget FINISH advances through the playlist and wraps; volume and ducking reach the widget
+		// format pick: Opus WebM when canPlayType says probably or maybe, otherwise the m4a; probed once
+		const proto = HTMLAudioElement.prototype;
+		const real = proto.canPlayType;
+		const asked = [];
+		const pickWith = ( answer ) => {
+
+			proto.canPlayType = function ( t ) { asked.push( t ); return answer; };
+			resetFormat();
+			const u = TRACKS.day_one.url;
+			const again = TRACKS.stay.url;
+			proto.canPlayType = real;
+			return [ u, again ];
+
+		};
+
+		const [ pw ] = pickWith( 'probably' );
+		const [ mw ] = pickWith( 'maybe' );
+		const [ nm, nm2 ] = pickWith( '' );
+		resetFormat();
+		check( 'format pick: probably and maybe choose the Opus webm, empty chooses the m4a', /lofi\/day_one\.webm$/.test( pw ) && /lofi\/day_one\.webm$/.test( mw ) && /lofi\/day_one\.m4a$/.test( nm ) && /lofi\/stay\.m4a$/.test( nm2 ), [ pw, mw, nm ].map( ( u ) => u.split( '/' ).pop() ).join( ', ' ) );
+		check( 'format probe asks about opus in webm', asked.every( ( t ) => t === 'audio/webm; codecs="opus"' ) && asked.length === 3, asked.length + ' probes' );
+		check( 'pickFormat accepts a stub element', pickFormat( { canPlayType: () => 'maybe' } ) === 'webm' && pickFormat( { canPlayType: () => '' } ) === 'm4a' );
+
+	}
+
+	{
+
+		// the end of a track advances through the playlist and wraps after Cornfield Chase; volume and ducking apply
 		const pl = new SpaceAudio();
-		const vols = [];
-		pl._widget = { load() {}, play() {}, pause() {}, setVolume( v ) { vols.push( v ); } };
-		pl._widgetReady = true;
 		pl._musicWanted = true;
+		pl._playFile = () => {};
+		const changes = [];
+		pl.onTrackChange( ( t ) => changes.push( t.label ) );
 		const seen = [ pl._track.label ];
-		for ( let i = 0; i < 4; i ++ ) { pl._advance(); seen.push( pl._track.label ); }
-		check( 'playlist advances in order and loops back to the first', seen.join( '|' ) === 'Interstellar Main Theme|Cornfield Chase|No Time for Caution|Day One|Interstellar Main Theme', seen.join( '|' ) );
+		for ( let i = 0; i < 6; i ++ ) { pl._advance(); seen.push( pl._track.label ); }
+		check( 'playlist advances in order and wraps after Cornfield Chase', seen.join( '|' ) === LOFI.concat( [ 'Day One' ] ).join( '|' ), seen.join( '|' ) );
+		check( 'onTrackChange fires for each advance', changes.join( '|' ) === LOFI.slice( 1 ).concat( [ 'Day One' ] ).join( '|' ), changes.join( '|' ) );
+		pl.setTrack( TRACKS.mountains );
+		pl._advance();
+		check( 'picking a track continues the loop from there', pl._track === TRACKS.no_time_for_caution, pl._track.label );
+		pl._musicWanted = false;
+		pl._advance();
+		check( 'no advance while music is off', pl._track === TRACKS.no_time_for_caution );
+		pl._musicWanted = true;
+		pl._el = { volume: 1, pause() {}, removeAttribute() {}, load() {}, getAttribute() { return null; }, play() { return null; } };
 		pl.setMusicVolume( 0.5 );
 		pl._duck = 0.25;
 		pl._syncMusicVolume();
-		check( 'widget volume follows the slider and the duck', vols.at( - 1 ) === 13 || vols.at( - 1 ) === 12, String( vols.at( - 1 ) ) );
+		check( 'element volume follows the slider and the duck', Math.abs( pl._el.volume - 0.125 ) < 1e-6, String( pl._el.volume ) );
+		pl._el = null;
+
+		// an erroring track is skipped to the next untried one; the hosted files only take over after all six
+		let fired = 0;
+		pl.onMusicError( () => { fired ++; } );
+		{
+
+			// a webm that fails to play ( a false maybe ) retries the same track once as the m4a, no skip
+			const proto = HTMLAudioElement.prototype;
+			const real = proto.canPlayType;
+			proto.canPlayType = () => 'maybe';
+			resetFormat();
+			pl.setTrack( TRACKS.day_one );
+			const wasWebm = /\.webm$/.test( TRACKS.day_one.url );
+			proto.canPlayType = real;
+			pl._trackFailed();
+			check( 'a failed webm retries the same track as m4a', wasWebm && pl._track === TRACKS.day_one && /day_one\.m4a$/.test( pl._track.url ) && fired === 0, pl._track.url );
+
+		}
+
+		pl.setTrack( TRACKS.day_one );
+		pl._trackFailed();
+		check( 'a failing track skips to the next lo-fi track', pl._track === TRACKS.stay && fired === 0, pl._track.label );
+		pl.setTrack( TRACKS.detach );
+		pl._trackFailed();
+		check( 'a failing track skips to the next untried one', pl._track === TRACKS.cornfield_chase, pl._track.label );
+		pl._trackFailed();
+		check( 'the skip wraps past a failed track to an untried one', pl._track === TRACKS.stay, pl._track.label );
+		pl._trackFailed();
+		check( 'then Mountains', pl._track === TRACKS.mountains, pl._track.label );
+		pl._trackFailed();
+		check( 'then No Time for Caution', pl._track === TRACKS.no_time_for_caution, pl._track.label );
+		pl._trackFailed();
+		check( 'all six lo-fi tracks failed: falls back to the hosted files, no error', pl._track.kind === 'file' && pl._track === TRACKS.immersed && fired === 0, pl._track.label );
+		pl._trackFailed();
+		pl._trackFailed();
+		check( 'hosted files skip in order', pl._track === TRACKS.eternal_hope && fired === 0, pl._track.label );
+		pl._trackFailed();
+		check( 'every track failed: the error fires once', fired === 1 && ! pl.musicPlaying, 'fired ' + fired );
 		pl.dispose();
+
+	}
+
+	{
+
+		// no third-party player strings remain in the audio source
+		const src = await ( await fetch( '/src/audio/SpaceAudio.js' ) ).text();
+		const ui = await ( await fetch( '/src/ui/UI.js' ) ).text();
+		const word = new RegExp( 'sound' + 'cloud|\\bSC\\.Widget|widget', 'i' );
+		check( 'no streaming-widget strings in SpaceAudio.js or UI.js', ! word.test( src ) && ! word.test( ui ) );
 
 	}
 
@@ -109,11 +195,7 @@ async function run() {
 	audio.setVolume( 0.5 );
 
 	audio.setTrack( TRACKS.immersed ); // the hosted-file checks below start from a hosted track
-	const host = document.getElementById( 'music-host' );
-	const f = audio.mountMusic( host );
-	check( 'mountMusic creates an iframe', f && f.tagName === 'IFRAME' && host.contains( f ) );
-	check( 'iframe title', f.title === 'Music player' );
-	check( 'no SoundCloud widget loaded while a hosted track is selected', ! f.getAttribute( 'src' ) );
+	check( 'no iframe or widget exists: music is an audio element', ! document.querySelector( 'iframe' ) && ! audio._el );
 	check( 'not playing before a click', audio.musicPlaying === false );
 	await wait( 800 );
 	const musicReqs = () => performance.getEntriesByType( 'resource' ).filter( ( e ) => e.name.includes( '/music/' ) ).map( ( e ) => e.name );
@@ -123,7 +205,7 @@ async function run() {
 	audio.onMusicError( () => { errors ++; } );
 	audio.setMusicVolume( 0.4 );
 
-	const files = Object.entries( TRACKS ).filter( ( [ , t ] ) => t.kind === 'file' );
+	const files = Object.entries( TRACKS );
 	let prevEl = null;
 	for ( const [ key, t ] of files ) {
 
@@ -159,17 +241,26 @@ async function run() {
 	for ( let i = 0; i < 100 && ! ( el.currentTime > 0.3 ); i ++ ) await wait( 100 );
 	el.currentTime = Math.max( 0, el.duration - 1 );
 	for ( let i = 0; i < 80 && audio._track !== TRACKS.mirage; i ++ ) await wait( 100 );
-	check( 'end of a track advances to the next hosted track', audio._track === TRACKS.mirage, audio._track.label );
+	check( 'end of a hosted track advances to the next hosted track', audio._track === TRACKS.mirage, audio._track.label );
 	el = audio._el;
 	for ( let i = 0; i < 100 && ! ( el.currentTime > 0.3 ); i ++ ) await wait( 100 );
 	check( 'the next track plays', el.currentTime > 0.3 && ! el.paused, el.currentTime.toFixed( 2 ) );
 
-	// a SoundCloud failure ( the widget script is blocked ) falls back to a hosted track without the error note
-	for ( const t of Object.values( TRACKS ) ) if ( t.kind === 'soundcloud' ) audio._failed.add( t.url );
-	audio._track = TRACKS.sc_cornfield;
-	audio._trackFailed();
-	await wait( 600 );
-	check( 'SoundCloud failure falls back to a hosted track', audio._track.kind === 'file' && audio._el && ! audio._el.paused && errors === 0, audio._track.label );
+	// the end of the last lo-fi cover wraps to Day One and keeps playing
+	audio.setTrack( TRACKS.cornfield_chase );
+	audio.playMusic();
+	el = audio._el;
+	for ( let i = 0; i < 100 && ! ( el.currentTime > 0.3 ); i ++ ) await wait( 100 );
+	el.currentTime = Math.max( 0, el.duration - 1 );
+	for ( let i = 0; i < 80 && audio._track !== TRACKS.day_one; i ++ ) await wait( 100 );
+	el = audio._el;
+	for ( let i = 0; i < 100 && ! ( el.currentTime > 0.3 ); i ++ ) await wait( 100 );
+	check( 'real playback: Cornfield Chase ends, wraps to Day One and plays', audio._track === TRACKS.day_one && el.currentTime > 0.3 && ! el.paused && errors === 0, audio._track.label + ' ' + el.currentTime.toFixed( 2 ) );
+
+	// a lo-fi file that 404s is skipped to the next lo-fi track
+	audio.setTrack( { label: 'missing', url: new URL( 'music/lofi/missing.webm', document.baseURI ).href, kind: 'lofi', slug: 'missing' } );
+	for ( let i = 0; i < 80 && ! ( audio._track.label !== 'missing' && audio._el && audio._el.currentTime > 0.2 ); i ++ ) await wait( 100 );
+	check( 'a missing lo-fi file moves on and plays', audio._track.label !== 'missing' && errors === 0 && audio.musicPlaying && audio._el.currentTime > 0.2, audio._track.label + ', playing ' + audio.musicPlaying + ', errors ' + errors );
 
 	// a hosted file that 404s moves on to the next hosted file
 	audio.setTrack( { label: 'missing', url: new URL( 'music/missing.mp3', document.baseURI ).href, kind: 'file' } );
@@ -177,7 +268,8 @@ async function run() {
 	check( 'a missing hosted file falls back to another hosted file', audio._track.kind === 'file' && audio._track.label !== 'missing' && errors === 0 && audio.musicPlaying && audio._el.currentTime > 0.2, audio._track.label + ', playing ' + audio.musicPlaying + ', errors ' + errors );
 
 	// the error note shows only when hosted files fail too
-	const hosted = Object.values( TRACKS ).filter( ( t ) => t.kind === 'file' );
+	const hosted = Object.values( TRACKS );
+	audio._failed.clear();
 	for ( let i = 0; i < hosted.length - 1; i ++ ) audio._trackFailed();
 	check( 'no error note while a hosted track is left', errors === 0, errors );
 	audio._trackFailed();
@@ -191,7 +283,7 @@ async function run() {
 	audio.update( { proximity: 0, thrust: 0, stress: 0, inside: false } );
 
 	audio.dispose();
-	check( 'dispose removes the iframe, the element and closes', ! host.querySelector( 'iframe' ) && ! audio.started && ! audio._el );
+	check( 'dispose releases the element and closes', ! audio.started && ! audio._el );
 
 	await thrustTests();
 

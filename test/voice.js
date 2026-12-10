@@ -55,7 +55,6 @@ async function run() {
 	sanitizerTests();
 
 	const audio = new SpaceAudio();
-	audio.mountMusic( document.getElementById( 'music-host' ) );
 	audio.setTrack( TRACKS.immersed );
 	await audio.start();
 	audio.playMusic();
