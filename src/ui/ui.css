@@ -42,6 +42,8 @@
 /* explore chrome */
 .ru-ui .mark { position: absolute; left: 32px; top: 30px; pointer-events: auto; color: var(--ink); }
 .ru-ui .mark h1 { font: 600 16px/20px var(--body); }
+.ru-ui .mark .mrow { display: flex; align-items: baseline; gap: 10px; }
+.ru-ui .mark .modename { font: 500 13px/20px var(--body); color: var(--ink2); padding-left: 10px; border-left: 1px solid var(--hair); }
 .ru-ui .mark p { font: 400 13px/18px var(--body); color: var(--ink2); margin-top: 6px; max-width: 300px; }
 .ru-ui .topright { position: absolute; right: 32px; top: 30px; display: flex; gap: 32px; align-items: flex-start; }
 .ru-ui .reads { display: flex; gap: 32px; align-items: flex-start; }
