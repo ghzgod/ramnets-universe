@@ -1,4 +1,4 @@
-// Automatic feed for the cockpit screen (Mars). Everything is derived from real fields: the bundled
+// Automatic feed for the cockpit screen (Tars). Everything is derived from real fields: the bundled
 // home snapshot, the galaxy graph, and the public GitHub events of the account. Nothing is invented,
 // apart from at most two static quips at the end.
 

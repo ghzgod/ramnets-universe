@@ -29,9 +29,12 @@ export function soiRadius( a, m, M = 1 ) {
 }
 
 // the frame radius actually used: the formula, but never inside the body's own neighbourhood
+// Up to FLOOR_FULL_R the floor is 5 radii; a giant gets 2.5 more per extra radius ( 5 radii of a gas giant would swallow its neighbours' orbits )
+export const FLOOR_FULL_R = 1.5;
 export function frameRadius( soi, radius ) {
 
-	return Math.max( soi, SOI_FLOOR_RADII * radius );
+	const floor = radius <= FLOOR_FULL_R ? SOI_FLOOR_RADII * radius : SOI_FLOOR_RADII * FLOOR_FULL_R + 0.5 * SOI_FLOOR_RADII * ( radius - FLOOR_FULL_R );
+	return Math.max( soi, floor );
 
 }
 
@@ -86,7 +89,7 @@ export function buildNavModel( world, spin ) {
 			mass,
 			radius: b.radius,
 			soi,
-			frame: frameRadius( soi, b.radius )
+			frame: Math.min( frameRadius( soi, b.radius ), p.frameCap ?? Infinity ) // a body hugging the hole ( data/special.js ) keeps a frame that stays off the horizon
 		} );
 
 	}

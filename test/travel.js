@@ -106,7 +106,7 @@ async function run() {
 		check( 'travel: the cockpit Worlds screen lists the new system', worldNames === names( app ), worldNames.slice( 0, 70 ) );
 		const navNames = sc.nav.bodies.map( ( b ) => b.name ).sort().join( ',' );
 		check( 'travel: the Nav screen plots the new bodies', navNames === names( app ), navNames.slice( 0, 70 ) );
-		check( 'travel: Mars says Arrived and the feed holds one jumped line', sc.mars.lines.some( ( l ) => l.text === `Arrived at ${ dest }.` ) && sc.mars.lines.filter( ( l ) => l.text === `jumped to ${ dest }` ).length === 1, sc.mars.lines.slice( - 3 ).map( ( l ) => l.text ).join( ' | ' ) );
+		check( 'travel: Tars says Arrived and the feed holds one jumped line', sc.tars.lines.some( ( l ) => l.text === `Arrived at ${ dest }.` ) && sc.tars.lines.filter( ( l ) => l.text === `jumped to ${ dest }` ).length === 1, sc.tars.lines.slice( - 3 ).map( ( l ) => l.text ).join( ' | ' ) );
 		check( 'travel: the explore list shows the new bodies and the card links go to that account', ui.repos.map( ( r ) => r.name ).sort().join( ',' ) === names( app ) && ui.repos.every( ( r ) => r.url.startsWith( 'https://github.com/' ) ), ui.repos.slice( 0, 2 ).map( ( r ) => r.url ).join( ' ' ) );
 		const first = ui.repos[ 0 ];
 		app.selectByName( first.name );
@@ -154,8 +154,8 @@ async function run() {
 			api.reset = Math.floor( Date.now() / 1000 ) + 1800;
 			const want = LIMIT( api.reset );
 			const j6 = await jump( app, () => app.travel( 'zz-uncharted-' + mode ) );
-			const marsLast = sc.mars.lines.filter( ( l ) => l.text === want ).length;
-			check( `limit ${ mode }: the plain error shows in the Controls area and as a Mars line`, j6.ok && ui.$.verr.textContent === want && ! ui.$.verr.hidden && marsLast >= 1, `"${ ui.$.verr.textContent }" want "${ want }", mars ${ marsLast }` );
+			const tarsLast = sc.tars.lines.filter( ( l ) => l.text === want ).length;
+			check( `limit ${ mode }: the plain error shows in the Controls area and as a Tars line`, j6.ok && ui.$.verr.textContent === want && ! ui.$.verr.hidden && tarsLast >= 1, `"${ ui.$.verr.textContent }" want "${ want }", tars ${ tarsLast }` );
 			check( `limit ${ mode }: the jump aborts and the ship stays home with a normal field of view`, j6.phases.join() === 'dive,aborted' && app.world.login === 'Ramnet-Lab' && ! app._travel && app.camera.fov > 70, `${ j6.phases.join() }, ${ app.world.login }, fov ${ app.camera.fov.toFixed( 1 ) }` );
 
 		}

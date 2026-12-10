@@ -3,15 +3,16 @@ import { BufferGeometry } from '../engine/geometry/BufferGeometry.js';
 import { BufferAttribute } from '../engine/geometry/BufferAttribute.js';
 import { Texture } from '../engine/gpu/Texture.js';
 import { generateMipmaps } from '../engine/gpu/Mipmaps.js';
+import { uploadCellMips, raiseAnisotropy } from './cellMips.js';
 import { loadGLB, decodeImage } from '../engine/loaders/GLTF.js';
 import { LAYERS } from '../engine/render/SceneRenderer.js';
 import { Color } from '../engine/math/index.js';
 import { SHIP_CONSTANTS } from './shipConstants.js';
 import { craftExteriorMaterial, craftInteriorMaterial, craftExteriorNames, cabinLightMaterial, glassMaterial, lampMaterial } from './ShipMaterials.js';
 
-// The craft model: public/ship/craft.glb, modelled in Blender by tools/ship/build_ship.py ( hull, cabin and cockpit hardware
-// in one hierarchy, hull frame, metres ). Two atlases ride in it: the hull library ( tiles, blankets, parts ) and the interior
-// library, each as base colour, normal, ORM and ( interior ) emissive. fetchCraft() is network + decode only and runs at
+// The craft model: public/ship/craft.glb, modelled in Blender by tools/ranger ( build.py: the Ranger hull, glass, cabin shell and cabin
+// hardware in one hierarchy, hull frame, metres ). Two atlases ride in it: the baked hull atlas ( material `ranger` ) and the cabin cell
+// library ( the `i_` materials ), each as base colour, normal, ORM and ( cabin ) emissive. fetchCraft() is network + decode only and runs at
 // idle; buildCraft() makes the GPU textures, materials and meshes the first time the ship is entered.
 
 export const CRAFT_URL = 'ship/craft.glb';
@@ -45,7 +46,7 @@ function atlasTextures( data, matName, cache ) {
 			const px = data.pixels[ src ];
 			const t = new Texture( { label: 'craft ' + label, width: px.width, height: px.height, format: srgb ? 'rgba8unorm-srgb' : 'rgba8unorm', data: px.data, mips: true, usage: [ 'sample', 'copyDst' ], sampler: 'anisoRepeat' } );
 			t.getGPU();
-			generateMipmaps( t );
+			if ( matName.startsWith( 'i_' ) ) uploadCellMips( t, px, SHIP_CONSTANTS.ATLAS.int.cell ); else generateMipmaps( t );
 			cache.set( key, t );
 
 		}
@@ -71,8 +72,10 @@ const toFloat = ( a, want = a.itemSize ) => {
 // meshes by node name and material: { key, name, material, mesh }; the caller parents them
 export function buildCraft( data ) {
 
+	raiseAnisotropy();
+
 	const g = data.gltf, cache = new Map(), mats = new Map(), out = [];
-	const extTex = atlasTextures( data, 'tile', cache );
+	const extTex = atlasTextures( data, 'ranger', cache );
 	const intName = g.materials.find( ( m ) => m.name.startsWith( 'i_' ) && SHIP_CONSTANTS.ATLAS.int.cells[ m.name.slice( 2 ) ] );
 	const intTex = intName ? atlasTextures( data, intName.name, cache ) : null;
 	const none = new Color().setRGB( 0, 0, 0 );

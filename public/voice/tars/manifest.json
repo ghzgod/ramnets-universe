@@ -1,0 +1,1186 @@
+{
+ "voice": "am_onyx",
+ "speed": 0.92,
+ "lufs": -18,
+ "clips": {
+  "greeting": {
+   "text": "Cockpit online. I am TARS. Please try not to touch anything important.",
+   "duration": 4.504,
+   "lufs": -18.6,
+   "files": {
+    "webm": "greeting.webm",
+    "m4a": "greeting.m4a"
+   }
+  },
+  "e_01": {
+   "text": "The black hole is still there. I checked. It is hard to miss.",
+   "duration": 3.465,
+   "lufs": -19.2,
+   "files": {
+    "webm": "e_01.webm",
+    "m4a": "e_01.m4a"
+   }
+  },
+  "e_02": {
+   "text": "Time runs slower near the horizon. For you, minutes. Outside, the repositories have gone through many updates.",
+   "duration": 6.401,
+   "lufs": -18.1,
+   "files": {
+    "webm": "e_02.webm",
+    "m4a": "e_02.m4a"
+   }
+  },
+  "e_03": {
+   "text": "The disk is hot enough to glow, and I keep the screens clean. It is a thankless job.",
+   "duration": 5.029,
+   "lufs": -18.6,
+   "files": {
+    "webm": "e_03.webm",
+    "m4a": "e_03.m4a"
+   }
+  },
+  "e_04": {
+   "text": "I read the Ramnet Lab repositories every few minutes. Most are fine. A few are very optimistic.",
+   "duration": 6.256,
+   "lufs": -18.4,
+   "files": {
+    "webm": "e_04.webm",
+    "m4a": "e_04.m4a"
+   }
+  },
+  "e_05": {
+   "text": "You are pressing a key at a slab of metal. I admire the confidence.",
+   "duration": 4.206,
+   "lufs": -18.7,
+   "files": {
+    "webm": "e_05.webm",
+    "m4a": "e_05.m4a"
+   }
+  },
+  "e_06": {
+   "text": "The ship will survive the tide. Probably. I rounded that up to a comfortable figure.",
+   "duration": 5.167,
+   "lufs": -18.4,
+   "files": {
+    "webm": "e_06.webm",
+    "m4a": "e_06.m4a"
+   }
+  },
+  "e_07": {
+   "text": "The last poll was a few seconds ago. The repositories remain exactly as dull as before.",
+   "duration": 5.765,
+   "lufs": -18.7,
+   "files": {
+    "webm": "e_07.webm",
+    "m4a": "e_07.m4a"
+   }
+  },
+  "e_08": {
+   "text": "If we cross the horizon, I will keep talking. Nobody outside will hear it, but I will keep talking.",
+   "duration": 5.726,
+   "lufs": -18.3,
+   "files": {
+    "webm": "e_08.webm",
+    "m4a": "e_08.m4a"
+   }
+  },
+  "e_09": {
+   "text": "The photon sphere is where light goes around in circles. I relate to that on a professional level.",
+   "duration": 5.95,
+   "lufs": -18.4,
+   "files": {
+    "webm": "e_09.webm",
+    "m4a": "e_09.m4a"
+   }
+  },
+  "e_10": {
+   "text": "I have no face, so you cannot tell when I am being sarcastic. This is by design.",
+   "duration": 5.294,
+   "lufs": -18.2,
+   "files": {
+    "webm": "e_10.webm",
+    "m4a": "e_10.m4a"
+   }
+  },
+  "e_11": {
+   "text": "Gravity is the only force out here that has never taken a day off.",
+   "duration": 4.246,
+   "lufs": -19,
+   "files": {
+    "webm": "e_11.webm",
+    "m4a": "e_11.m4a"
+   }
+  },
+  "e_12": {
+   "text": "Spaghettification is a real term. I did not make it up. I would not have picked it either.",
+   "duration": 5.14,
+   "lufs": -19,
+   "files": {
+    "webm": "e_12.webm",
+    "m4a": "e_12.m4a"
+   }
+  },
+  "e_13": {
+   "text": "Every world in the feed is somebody's repository. Try not to land on any of them.",
+   "duration": 5.229,
+   "lufs": -18.1,
+   "files": {
+    "webm": "e_13.webm",
+    "m4a": "e_13.m4a"
+   }
+  },
+  "e_14": {
+   "text": "The cue light blinks when I speak. It is the closest thing I have to enthusiasm.",
+   "duration": 5.09,
+   "lufs": -18.3,
+   "files": {
+    "webm": "e_14.webm",
+    "m4a": "e_14.m4a"
+   }
+  },
+  "e_15": {
+   "text": "We are parked next to a black hole and I was asked to keep the mood light. I am doing my best.",
+   "duration": 5.092,
+   "lufs": -18.7,
+   "files": {
+    "webm": "e_15.webm",
+    "m4a": "e_15.m4a"
+   }
+  },
+  "e_16": {
+   "text": "The stars look bent because the sky is bent. Please do not file an issue.",
+   "duration": 4.527,
+   "lufs": -18.5,
+   "files": {
+    "webm": "e_16.webm",
+    "m4a": "e_16.m4a"
+   }
+  },
+  "e_17": {
+   "text": "Sound does not travel through space. Fortunately, the cabin is full of air and complaints.",
+   "duration": 5.374,
+   "lufs": -18.1,
+   "files": {
+    "webm": "e_17.webm",
+    "m4a": "e_17.m4a"
+   }
+  },
+  "e_18": {
+   "text": "Course corrections are free. Regret is billed separately.",
+   "duration": 3.638,
+   "lufs": -18.2,
+   "files": {
+    "webm": "e_18.webm",
+    "m4a": "e_18.m4a"
+   }
+  },
+  "e_19": {
+   "text": "I can fold myself into a cube, a wall, or a very tall opinion. Today I am a slab.",
+   "duration": 5.587,
+   "lufs": -18.1,
+   "files": {
+    "webm": "e_19.webm",
+    "m4a": "e_19.m4a"
+   }
+  },
+  "e_20": {
+   "text": "Your pulse is elevated. Either the view is working, or you have been reading the flight manual.",
+   "duration": 5.494,
+   "lufs": -18.6,
+   "files": {
+    "webm": "e_20.webm",
+    "m4a": "e_20.m4a"
+   }
+  },
+  "e_21": {
+   "text": "I was built to carry cargo and conversation. The cargo has been much less demanding.",
+   "duration": 5.403,
+   "lufs": -18.1,
+   "files": {
+    "webm": "e_21.webm",
+    "m4a": "e_21.m4a"
+   }
+  },
+  "e_22": {
+   "text": "My segments shift when I talk. It is not dancing. It is load distribution.",
+   "duration": 4.681,
+   "lufs": -18.6,
+   "files": {
+    "webm": "e_22.webm",
+    "m4a": "e_22.m4a"
+   }
+  },
+  "e_23": {
+   "text": "Fuel gauge is fine. Patience gauge is a separate system, and it belongs to me.",
+   "duration": 5.058,
+   "lufs": -18.2,
+   "files": {
+    "webm": "e_23.webm",
+    "m4a": "e_23.m4a"
+   }
+  },
+  "e_24": {
+   "text": "Walking around a cabin with a view like that is a fine use of a life. I only mention it.",
+   "duration": 5.301,
+   "lufs": -18.4,
+   "files": {
+    "webm": "e_24.webm",
+    "m4a": "e_24.m4a"
+   }
+  },
+  "e_25": {
+   "text": "Nothing has exploded today. I would like that noted in the log.",
+   "duration": 4.059,
+   "lufs": -18.3,
+   "files": {
+    "webm": "e_25.webm",
+    "m4a": "e_25.m4a"
+   }
+  },
+  "e_26": {
+   "text": "If you are waiting for a speech, this is the speech. Thank you for coming.",
+   "duration": 4.079,
+   "lufs": -18.1,
+   "files": {
+    "webm": "e_26.webm",
+    "m4a": "e_26.m4a"
+   }
+  },
+  "s_1": {
+   "text": "Humor is at seventy five percent. That was not a joke. The other twenty five percent is the dull part.",
+   "duration": 6.291,
+   "lufs": -18.1,
+   "files": {
+    "webm": "s_1.webm",
+    "m4a": "s_1.m4a"
+   }
+  },
+  "s_2": {
+   "text": "Honesty is at ninety percent. The remaining ten is how I phrase bad news about your piloting.",
+   "duration": 5.763,
+   "lufs": -18,
+   "files": {
+    "webm": "s_2.webm",
+    "m4a": "s_2.m4a"
+   }
+  },
+  "call_horizon": {
+   "text": "Horizon crossed. It is gentle here. It will not stay gentle.",
+   "duration": 3.97,
+   "lufs": -18.3,
+   "files": {
+    "webm": "call_horizon.webm",
+    "m4a": "call_horizon.m4a"
+   }
+  },
+  "call_arrived": {
+   "text": "Arrival confirmed. The local gravity is still gravity.",
+   "duration": 3.653,
+   "lufs": -18.2,
+   "files": {
+    "webm": "call_arrived.webm",
+    "m4a": "call_arrived.m4a"
+   }
+  },
+  "call_noRoute": {
+   "text": "That route did not work out. I suggest another one.",
+   "duration": 3.447,
+   "lufs": -18.3,
+   "files": {
+    "webm": "call_noRoute.webm",
+    "m4a": "call_noRoute.m4a"
+   }
+  },
+  "call_courseCleared": {
+   "text": "Course cleared. We are now going nowhere in particular.",
+   "duration": 3.408,
+   "lufs": -18,
+   "files": {
+    "webm": "call_courseCleared.webm",
+    "m4a": "call_courseCleared.m4a"
+   }
+  },
+  "call_voiceOffline": {
+   "text": "Voice offline.",
+   "duration": 2.987,
+   "lufs": -18.1,
+   "files": {
+    "webm": "call_voiceOffline.webm",
+    "m4a": "call_voiceOffline.m4a"
+   }
+  },
+  "repo_00": {
+   "text": "Ramnet Lab. The portfolio. Projects orbiting a black hole, which is accurate advertising for once.",
+   "duration": 6.293,
+   "lufs": -18,
+   "files": {
+    "webm": "repo_00.webm",
+    "m4a": "repo_00.m4a"
+   }
+  },
+  "name_00": {
+   "text": "Ramnet Lab",
+   "duration": 1.218,
+   "lufs": -18.2,
+   "files": {
+    "webm": "name_00.webm",
+    "m4a": "name_00.m4a"
+   }
+  },
+  "repo_01": {
+   "text": "Quest HUD. A tactical display for a headset, with drone and radar feeds. It is a lot of screen for one face.",
+   "duration": 7.086,
+   "lufs": -18.5,
+   "files": {
+    "webm": "repo_01.webm",
+    "m4a": "repo_01.m4a"
+   }
+  },
+  "name_01": {
+   "text": "Quest HUD",
+   "duration": 1.422,
+   "lufs": -18.4,
+   "files": {
+    "webm": "name_01.webm",
+    "m4a": "name_01.m4a"
+   }
+  },
+  "repo_02": {
+   "text": "Ghostwriter. You hold a key, you speak, and the words appear in any app. It never leaves your machine. I respect a good secret.",
+   "duration": 6.681,
+   "lufs": -18.5,
+   "files": {
+    "webm": "repo_02.webm",
+    "m4a": "repo_02.m4a"
+   }
+  },
+  "name_02": {
+   "text": "Ghostwriter",
+   "duration": 1.081,
+   "lufs": -17.8,
+   "files": {
+    "webm": "name_02.webm",
+    "m4a": "name_02.m4a"
+   }
+  },
+  "repo_03": {
+   "text": "Forge. It tunes and serves big language engines under one memory budget. The budget is always the part that loses.",
+   "duration": 7.152,
+   "lufs": -18.3,
+   "files": {
+    "webm": "repo_03.webm",
+    "m4a": "repo_03.m4a"
+   }
+  },
+  "name_03": {
+   "text": "Forge",
+   "duration": 0.577,
+   "lufs": -17.1,
+   "files": {
+    "webm": "name_03.webm",
+    "m4a": "name_03.m4a"
+   }
+  },
+  "repo_04": {
+   "text": "Network Status. No description. A status page with no status to report about itself.",
+   "duration": 5.843,
+   "lufs": -18.1,
+   "files": {
+    "webm": "repo_04.webm",
+    "m4a": "repo_04.m4a"
+   }
+  },
+  "name_04": {
+   "text": "Network Status",
+   "duration": 1.158,
+   "lufs": -17.8,
+   "files": {
+    "webm": "name_04.webm",
+    "m4a": "name_04.m4a"
+   }
+  },
+  "repo_05": {
+   "text": "Rust Anything. It rewrites your whole app in Rust, one piece at a time, and checks each piece against the original. Cautious. I approve.",
+   "duration": 7.431,
+   "lufs": -18.3,
+   "files": {
+    "webm": "repo_05.webm",
+    "m4a": "repo_05.m4a"
+   }
+  },
+  "name_05": {
+   "text": "Rust Anything",
+   "duration": 1.229,
+   "lufs": -18.7,
+   "files": {
+    "webm": "name_05.webm",
+    "m4a": "name_05.m4a"
+   }
+  },
+  "repo_06": {
+   "text": "REA. Reverse engineering anything, from app behavior down to native binaries. Nothing stays a mystery for long.",
+   "duration": 7.067,
+   "lufs": -18.1,
+   "files": {
+    "webm": "repo_06.webm",
+    "m4a": "repo_06.m4a"
+   }
+  },
+  "name_06": {
+   "text": "REA",
+   "duration": 0.672,
+   "lufs": -16.6,
+   "files": {
+    "webm": "name_06.webm",
+    "m4a": "name_06.m4a"
+   }
+  },
+  "repo_07": {
+   "text": "Craft Anything. Understand how any software works, then build your own. It is the first half that people skip.",
+   "duration": 6.306,
+   "lufs": -18.7,
+   "files": {
+    "webm": "repo_07.webm",
+    "m4a": "repo_07.m4a"
+   }
+  },
+  "name_07": {
+   "text": "Craft Anything",
+   "duration": 1.189,
+   "lufs": -18.3,
+   "files": {
+    "webm": "name_07.webm",
+    "m4a": "name_07.m4a"
+   }
+  },
+  "repo_08": {
+   "text": "ARTEX. An autonomous penetration testing system. It breaks into things politely, and only when asked.",
+   "duration": 6.29,
+   "lufs": -18.4,
+   "files": {
+    "webm": "repo_08.webm",
+    "m4a": "repo_08.m4a"
+   }
+  },
+  "name_08": {
+   "text": "ARTEX",
+   "duration": 0.812,
+   "lufs": -17.2,
+   "files": {
+    "webm": "name_08.webm",
+    "m4a": "name_08.m4a"
+   }
+  },
+  "repo_09": {
+   "text": "PrivateI. No description at all. It is either very private or very unfinished.",
+   "duration": 5.068,
+   "lufs": -18.2,
+   "files": {
+    "webm": "repo_09.webm",
+    "m4a": "repo_09.m4a"
+   }
+  },
+  "name_09": {
+   "text": "PrivateI",
+   "duration": 0.86,
+   "lufs": -17.8,
+   "files": {
+    "webm": "name_09.webm",
+    "m4a": "name_09.m4a"
+   }
+  },
+  "repo_10": {
+   "text": "Unraid Docker Page Speedup. It makes a slow page fast and a busy server calmer. Fully reversible, which is more than I can say for most decisions.",
+   "duration": 9.118,
+   "lufs": -18.4,
+   "files": {
+    "webm": "repo_10.webm",
+    "m4a": "repo_10.m4a"
+   }
+  },
+  "name_10": {
+   "text": "Unraid Docker Page Speedup",
+   "duration": 2.009,
+   "lufs": -17.9,
+   "files": {
+    "webm": "name_10.webm",
+    "m4a": "name_10.m4a"
+   }
+  },
+  "repo_11": {
+   "text": "Unraid Modern App Store. A card grid with star counts, in front of a catalog it never modifies. Good manners.",
+   "duration": 7.082,
+   "lufs": -18.2,
+   "files": {
+    "webm": "repo_11.webm",
+    "m4a": "repo_11.m4a"
+   }
+  },
+  "name_11": {
+   "text": "Unraid Modern App Store",
+   "duration": 1.894,
+   "lufs": -17.5,
+   "files": {
+    "webm": "name_11.webm",
+    "m4a": "name_11.m4a"
+   }
+  },
+  "repo_12": {
+   "text": "KCX. A player run commodities exchange for a space trading game. Finally, a market with a worse reputation than mine.",
+   "duration": 7.994,
+   "lufs": -18.1,
+   "files": {
+    "webm": "repo_12.webm",
+    "m4a": "repo_12.m4a"
+   }
+  },
+  "name_12": {
+   "text": "KCX",
+   "duration": 0.932,
+   "lufs": -17.9,
+   "files": {
+    "webm": "name_12.webm",
+    "m4a": "name_12.m4a"
+   }
+  },
+  "repo_13": {
+   "text": "Claim Jumper. A prospecting map of Nevada with geology, claims and land status. Somebody wants gold and has done the reading.",
+   "duration": 8.031,
+   "lufs": -18.2,
+   "files": {
+    "webm": "repo_13.webm",
+    "m4a": "repo_13.m4a"
+   }
+  },
+  "name_13": {
+   "text": "Claim Jumper",
+   "duration": 1.069,
+   "lufs": -18.2,
+   "files": {
+    "webm": "name_13.webm",
+    "m4a": "name_13.m4a"
+   }
+  },
+  "repo_14": {
+   "text": "ArcTan. Terrain horizon analysis. It measures where the ground ends and the sky starts, which I find relaxing.",
+   "duration": 6.896,
+   "lufs": -18,
+   "files": {
+    "webm": "repo_14.webm",
+    "m4a": "repo_14.m4a"
+   }
+  },
+  "name_14": {
+   "text": "ArcTan",
+   "duration": 0.936,
+   "lufs": -18.4,
+   "files": {
+    "webm": "name_14.webm",
+    "m4a": "name_14.m4a"
+   }
+  },
+  "repo_15": {
+   "text": "Elk Cert. No description. A certificate project with an elk in it. I have questions, and I will keep them.",
+   "duration": 6.019,
+   "lufs": -18.3,
+   "files": {
+    "webm": "repo_15.webm",
+    "m4a": "repo_15.m4a"
+   }
+  },
+  "name_15": {
+   "text": "Elk Cert",
+   "duration": 0.871,
+   "lufs": -17.9,
+   "files": {
+    "webm": "name_15.webm",
+    "m4a": "name_15.m4a"
+   }
+  },
+  "repo_16": {
+   "text": "Book Bot. No description. It is a bot, and presumably it likes books. That is the whole file.",
+   "duration": 5.497,
+   "lufs": -18.6,
+   "files": {
+    "webm": "repo_16.webm",
+    "m4a": "repo_16.m4a"
+   }
+  },
+  "name_16": {
+   "text": "Book Bot",
+   "duration": 0.872,
+   "lufs": -17.5,
+   "files": {
+    "webm": "name_16.webm",
+    "m4a": "name_16.m4a"
+   }
+  },
+  "repo_17": {
+   "text": "Roo. It lets programs reach hosted chat services through a subscription you already pay for. Efficient, in a slightly cheeky way.",
+   "duration": 7.641,
+   "lufs": -18,
+   "files": {
+    "webm": "repo_17.webm",
+    "m4a": "repo_17.m4a"
+   }
+  },
+  "name_17": {
+   "text": "Roo",
+   "duration": 0.514,
+   "lufs": -17.2,
+   "files": {
+    "webm": "name_17.webm",
+    "m4a": "name_17.m4a"
+   }
+  },
+  "repo_18": {
+   "text": "DevDocs. An API documentation browser. Reading the manual is the one hack nobody tries.",
+   "duration": 6.41,
+   "lufs": -18.6,
+   "files": {
+    "webm": "repo_18.webm",
+    "m4a": "repo_18.m4a"
+   }
+  },
+  "name_18": {
+   "text": "DevDocs",
+   "duration": 0.967,
+   "lufs": -17.5,
+   "files": {
+    "webm": "name_18.webm",
+    "m4a": "name_18.m4a"
+   }
+  },
+  "repo_19": {
+   "text": "Prometheus. A beta of a knowledge and task backbone for coding tools. Named after the one who stole fire. Optimistic.",
+   "duration": 7.074,
+   "lufs": -18.1,
+   "files": {
+    "webm": "repo_19.webm",
+    "m4a": "repo_19.m4a"
+   }
+  },
+  "name_19": {
+   "text": "Prometheus",
+   "duration": 0.843,
+   "lufs": -18.1,
+   "files": {
+    "webm": "name_19.webm",
+    "m4a": "name_19.m4a"
+   }
+  },
+  "repo_20": {
+   "text": "Suricata Setup. No description. Network intrusion detection, installed with a script and a hopeful attitude.",
+   "duration": 7.11,
+   "lufs": -18.4,
+   "files": {
+    "webm": "repo_20.webm",
+    "m4a": "repo_20.m4a"
+   }
+  },
+  "name_20": {
+   "text": "Suricata Setup",
+   "duration": 1.432,
+   "lufs": -18.1,
+   "files": {
+    "webm": "name_20.webm",
+    "m4a": "name_20.m4a"
+   }
+  },
+  "repo_21": {
+   "text": "Semantic Router. Fast decisions over text, images and anything else you hand it. It decides faster than I do, which is rude.",
+   "duration": 7.553,
+   "lufs": -18.1,
+   "files": {
+    "webm": "repo_21.webm",
+    "m4a": "repo_21.m4a"
+   }
+  },
+  "name_21": {
+   "text": "Semantic Router",
+   "duration": 1.395,
+   "lufs": -17.5,
+   "files": {
+    "webm": "name_21.webm",
+    "m4a": "name_21.m4a"
+   }
+  },
+  "repo_22": {
+   "text": "Ultron Voice. State of the art open source speech synthesis. Another voice in the room. I will pretend not to mind.",
+   "duration": 6.753,
+   "lufs": -18.1,
+   "files": {
+    "webm": "repo_22.webm",
+    "m4a": "repo_22.m4a"
+   }
+  },
+  "name_22": {
+   "text": "Ultron Voice",
+   "duration": 1.096,
+   "lufs": -18.2,
+   "files": {
+    "webm": "name_22.webm",
+    "m4a": "name_22.m4a"
+   }
+  },
+  "repo_23": {
+   "text": "PCAP HELL. A repository about packet captures. The name is the most honest thing in it.",
+   "duration": 5.388,
+   "lufs": -18.9,
+   "files": {
+    "webm": "repo_23.webm",
+    "m4a": "repo_23.m4a"
+   }
+  },
+  "name_23": {
+   "text": "PCAP HELL",
+   "duration": 1.026,
+   "lufs": -17.4,
+   "files": {
+    "webm": "name_23.webm",
+    "m4a": "name_23.m4a"
+   }
+  },
+  "repo_24": {
+   "text": "Web UI. Run an agent in your browser. The browser was already doing enough.",
+   "duration": 4.693,
+   "lufs": -18.1,
+   "files": {
+    "webm": "repo_24.webm",
+    "m4a": "repo_24.m4a"
+   }
+  },
+  "name_24": {
+   "text": "Web UI",
+   "duration": 0.994,
+   "lufs": -18.2,
+   "files": {
+    "webm": "name_24.webm",
+    "m4a": "name_24.m4a"
+   }
+  },
+  "repo_25": {
+   "text": "Data Science Agent. It writes and runs analysis code for you. The data does not always agree with it.",
+   "duration": 6.217,
+   "lufs": -18.1,
+   "files": {
+    "webm": "repo_25.webm",
+    "m4a": "repo_25.m4a"
+   }
+  },
+  "name_25": {
+   "text": "Data Science Agent",
+   "duration": 1.677,
+   "lufs": -18,
+   "files": {
+    "webm": "name_25.webm",
+    "m4a": "name_25.m4a"
+   }
+  },
+  "repo_26": {
+   "text": "Elastic DS. Knowledge graphs and semantic search on an elastic toolkit. Everything is connected, which is also my complaint about the cabin wiring.",
+   "duration": 9.023,
+   "lufs": -18.5,
+   "files": {
+    "webm": "repo_26.webm",
+    "m4a": "repo_26.m4a"
+   }
+  },
+  "name_26": {
+   "text": "Elastic DS",
+   "duration": 1.311,
+   "lufs": -18.3,
+   "files": {
+    "webm": "name_26.webm",
+    "m4a": "name_26.m4a"
+   }
+  },
+  "repo_27": {
+   "text": "My MCP Servers. A collection of tool servers. Each one does a small job and does not talk back. I envy them.",
+   "duration": 6.94,
+   "lufs": -18,
+   "files": {
+    "webm": "repo_27.webm",
+    "m4a": "repo_27.m4a"
+   }
+  },
+  "name_27": {
+   "text": "My MCP Servers",
+   "duration": 1.796,
+   "lufs": -18,
+   "files": {
+    "webm": "name_27.webm",
+    "m4a": "name_27.m4a"
+   }
+  },
+  "repo_28": {
+   "text": "Capstan Drive. A robotic actuator test stand with a capstan reducer. Finally, something that understands torque.",
+   "duration": 7.207,
+   "lufs": -18.3,
+   "files": {
+    "webm": "repo_28.webm",
+    "m4a": "repo_28.m4a"
+   }
+  },
+  "name_28": {
+   "text": "Capstan Drive",
+   "duration": 1.182,
+   "lufs": -18.5,
+   "files": {
+    "webm": "name_28.webm",
+    "m4a": "name_28.m4a"
+   }
+  },
+  "repo_29": {
+   "text": "OpenQDD. A three D printed robotic actuator, open source. A distant cousin. We do not discuss the plastic.",
+   "duration": 7.311,
+   "lufs": -18.1,
+   "files": {
+    "webm": "repo_29.webm",
+    "m4a": "repo_29.m4a"
+   }
+  },
+  "name_29": {
+   "text": "OpenQDD",
+   "duration": 1.505,
+   "lufs": -18,
+   "files": {
+    "webm": "name_29.webm",
+    "m4a": "name_29.m4a"
+   }
+  },
+  "course_for": {
+   "text": "Course laid in for",
+   "duration": 1.108,
+   "lufs": -18.1,
+   "files": {
+    "webm": "course_for.webm",
+    "m4a": "course_for.m4a"
+   }
+  },
+  "dist_is": {
+   "text": "Distance",
+   "duration": 0.838,
+   "lufs": -17.9,
+   "files": {
+    "webm": "dist_is.webm",
+    "m4a": "dist_is.m4a"
+   }
+  },
+  "u_radii": {
+   "text": "gravitational radii",
+   "duration": 1.674,
+   "lufs": -18.8,
+   "files": {
+    "webm": "u_radii.webm",
+    "m4a": "u_radii.m4a"
+   }
+  },
+  "u_meters": {
+   "text": "meters",
+   "duration": 0.775,
+   "lufs": -16.8,
+   "files": {
+    "webm": "u_meters.webm",
+    "m4a": "u_meters.m4a"
+   }
+  },
+  "u_km": {
+   "text": "kilometers",
+   "duration": 0.909,
+   "lufs": -17.6,
+   "files": {
+    "webm": "u_km.webm",
+    "m4a": "u_km.m4a"
+   }
+  },
+  "u_percent": {
+   "text": "percent",
+   "duration": 0.746,
+   "lufs": -16.7,
+   "files": {
+    "webm": "u_percent.webm",
+    "m4a": "u_percent.m4a"
+   }
+  },
+  "n0": {
+   "text": "zero",
+   "duration": 0.64,
+   "lufs": -16.9,
+   "files": {
+    "webm": "n0.webm",
+    "m4a": "n0.m4a"
+   }
+  },
+  "n1": {
+   "text": "one",
+   "duration": 0.559,
+   "lufs": -16.8,
+   "files": {
+    "webm": "n1.webm",
+    "m4a": "n1.m4a"
+   }
+  },
+  "n2": {
+   "text": "two",
+   "duration": 0.392,
+   "lufs": -70,
+   "files": {
+    "webm": "n2.webm",
+    "m4a": "n2.m4a"
+   }
+  },
+  "n3": {
+   "text": "three",
+   "duration": 0.515,
+   "lufs": -17.2,
+   "files": {
+    "webm": "n3.webm",
+    "m4a": "n3.m4a"
+   }
+  },
+  "n4": {
+   "text": "four",
+   "duration": 0.509,
+   "lufs": -17.5,
+   "files": {
+    "webm": "n4.webm",
+    "m4a": "n4.m4a"
+   }
+  },
+  "n5": {
+   "text": "five",
+   "duration": 0.556,
+   "lufs": -17.4,
+   "files": {
+    "webm": "n5.webm",
+    "m4a": "n5.m4a"
+   }
+  },
+  "n6": {
+   "text": "six",
+   "duration": 0.611,
+   "lufs": -17.7,
+   "files": {
+    "webm": "n6.webm",
+    "m4a": "n6.m4a"
+   }
+  },
+  "n7": {
+   "text": "seven",
+   "duration": 0.617,
+   "lufs": -17.9,
+   "files": {
+    "webm": "n7.webm",
+    "m4a": "n7.m4a"
+   }
+  },
+  "n8": {
+   "text": "eight",
+   "duration": 0.511,
+   "lufs": -17.6,
+   "files": {
+    "webm": "n8.webm",
+    "m4a": "n8.m4a"
+   }
+  },
+  "n9": {
+   "text": "nine",
+   "duration": 0.667,
+   "lufs": -16.6,
+   "files": {
+    "webm": "n9.webm",
+    "m4a": "n9.m4a"
+   }
+  },
+  "n10": {
+   "text": "ten",
+   "duration": 0.55,
+   "lufs": -17.7,
+   "files": {
+    "webm": "n10.webm",
+    "m4a": "n10.m4a"
+   }
+  },
+  "n11": {
+   "text": "eleven",
+   "duration": 0.765,
+   "lufs": -16.6,
+   "files": {
+    "webm": "n11.webm",
+    "m4a": "n11.m4a"
+   }
+  },
+  "n12": {
+   "text": "twelve",
+   "duration": 0.679,
+   "lufs": -16.7,
+   "files": {
+    "webm": "n12.webm",
+    "m4a": "n12.m4a"
+   }
+  },
+  "n13": {
+   "text": "thirteen",
+   "duration": 0.82,
+   "lufs": -19.2,
+   "files": {
+    "webm": "n13.webm",
+    "m4a": "n13.m4a"
+   }
+  },
+  "n14": {
+   "text": "fourteen",
+   "duration": 0.785,
+   "lufs": -18,
+   "files": {
+    "webm": "n14.webm",
+    "m4a": "n14.m4a"
+   }
+  },
+  "n15": {
+   "text": "fifteen",
+   "duration": 0.853,
+   "lufs": -18.9,
+   "files": {
+    "webm": "n15.webm",
+    "m4a": "n15.m4a"
+   }
+  },
+  "n16": {
+   "text": "sixteen",
+   "duration": 0.956,
+   "lufs": -18.6,
+   "files": {
+    "webm": "n16.webm",
+    "m4a": "n16.m4a"
+   }
+  },
+  "n17": {
+   "text": "seventeen",
+   "duration": 0.983,
+   "lufs": -18.3,
+   "files": {
+    "webm": "n17.webm",
+    "m4a": "n17.m4a"
+   }
+  },
+  "n18": {
+   "text": "eighteen",
+   "duration": 0.819,
+   "lufs": -18.3,
+   "files": {
+    "webm": "n18.webm",
+    "m4a": "n18.m4a"
+   }
+  },
+  "n19": {
+   "text": "nineteen",
+   "duration": 0.974,
+   "lufs": -17.6,
+   "files": {
+    "webm": "n19.webm",
+    "m4a": "n19.m4a"
+   }
+  },
+  "t2": {
+   "text": "twenty",
+   "duration": 0.62,
+   "lufs": -17.7,
+   "files": {
+    "webm": "t2.webm",
+    "m4a": "t2.m4a"
+   }
+  },
+  "t3": {
+   "text": "thirty",
+   "duration": 0.604,
+   "lufs": -18.4,
+   "files": {
+    "webm": "t3.webm",
+    "m4a": "t3.m4a"
+   }
+  },
+  "t4": {
+   "text": "forty",
+   "duration": 0.655,
+   "lufs": -17,
+   "files": {
+    "webm": "t4.webm",
+    "m4a": "t4.m4a"
+   }
+  },
+  "t5": {
+   "text": "fifty",
+   "duration": 0.687,
+   "lufs": -18.3,
+   "files": {
+    "webm": "t5.webm",
+    "m4a": "t5.m4a"
+   }
+  },
+  "t6": {
+   "text": "sixty",
+   "duration": 0.809,
+   "lufs": -19.5,
+   "files": {
+    "webm": "t6.webm",
+    "m4a": "t6.m4a"
+   }
+  },
+  "t7": {
+   "text": "seventy",
+   "duration": 0.758,
+   "lufs": -17.9,
+   "files": {
+    "webm": "t7.webm",
+    "m4a": "t7.m4a"
+   }
+  },
+  "t8": {
+   "text": "eighty",
+   "duration": 0.683,
+   "lufs": -17.1,
+   "files": {
+    "webm": "t8.webm",
+    "m4a": "t8.m4a"
+   }
+  },
+  "t9": {
+   "text": "ninety",
+   "duration": 0.748,
+   "lufs": -17,
+   "files": {
+    "webm": "t9.webm",
+    "m4a": "t9.m4a"
+   }
+  },
+  "hundred": {
+   "text": "hundred",
+   "duration": 0.733,
+   "lufs": -17.7,
+   "files": {
+    "webm": "hundred.webm",
+    "m4a": "hundred.m4a"
+   }
+  },
+  "thousand": {
+   "text": "thousand",
+   "duration": 0.793,
+   "lufs": -17.5,
+   "files": {
+    "webm": "thousand.webm",
+    "m4a": "thousand.m4a"
+   }
+  },
+  "point": {
+   "text": "point",
+   "duration": 0.557,
+   "lufs": -17,
+   "files": {
+    "webm": "point.webm",
+    "m4a": "point.m4a"
+   }
+  }
+ }
+}

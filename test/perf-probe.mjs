@@ -11,7 +11,9 @@ const PORT = Number( process.env.PERF_PORT || 5201 );
 const modes = process.argv.slice( 2 ).length ? process.argv.slice( 2 ) : [ 'chase', 'explore' ];
 const server = await createServer( { root, logLevel: 'error', server: { host: '127.0.0.1', port: PORT, strictPort: true } } );
 await server.listen();
-const browser = await chromium.launch( { channel: 'chrome', headless: true, args: [ '--enable-unsafe-webgpu' ] } );
+const browser = await chromium.launch( process.platform === 'linux'
+	? { headless: true, args: [ '--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-angle=vulkan', '--ignore-gpu-blocklist' ] }
+	: { channel: 'chrome', headless: true, args: [ '--enable-unsafe-webgpu' ] } );
 
 const pct = ( a, p ) => { const s = [ ...a ].sort( ( x, y ) => x - y ); return s.length ? s[ Math.min( s.length - 1, Math.floor( p * s.length ) ) ] : 0; };
 const rows = [];

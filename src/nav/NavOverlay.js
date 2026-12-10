@@ -52,12 +52,12 @@ export class NavOverlay {
 
 	}
 
-	// CSS px of a world point, or false behind the camera
-	project( x, y, z, out ) {
+	// CSS px of a world point, or false behind the camera ( minW: the nearest view depth that counts, world units; the chase hull sits closer than the default )
+	project( x, y, z, out, minW = 0.05 ) {
 
 		const e = _vp.elements;
 		const w = e[ 3 ] * x + e[ 7 ] * y + e[ 11 ] * z + e[ 15 ];
-		if ( w < 0.05 ) return false;
+		if ( w < minW ) return false;
 		const cx = e[ 0 ] * x + e[ 4 ] * y + e[ 8 ] * z + e[ 12 ], cy = e[ 1 ] * x + e[ 5 ] * y + e[ 9 ] * z + e[ 13 ];
 		const hud = this.nav.hud;
 		out[ 0 ] = ( cx / w * 0.5 + 0.5 ) * hud.width;
@@ -353,9 +353,11 @@ export class NavOverlay {
 
 		const tl = Math.hypot( tx, ty ) || 1, nx = - ty / tl, ny = tx / tl;
 		const reach = Math.abs( nx ) * w / 2 + Math.abs( ny ) * h / 2; // how far the label's centre sits from its near edge, along the normal
-		search: for ( const dist of [ 12, 26, 42, 60 ] ) for ( const side of [ 1, - 1 ] ) {
+		const ux = tx / tl, uy = ty / tl;
+		// each distance off the path tries both sides, then slid along it, so a long label on a narrow screen still finds a clear spot
+		search: for ( const dist of [ 12, 26, 42, 60, 84, 112 ] ) for ( const slide of [ 0, 60, - 60, 120, - 120 ] ) for ( const side of [ 1, - 1 ] ) {
 
-			const cx = x + nx * side * ( dist + reach ), cy = y + ny * side * ( dist + reach );
+			const cx = x + nx * side * ( dist + reach ) + ux * slide, cy = y + ny * side * ( dist + reach ) + uy * slide;
 			const lx = Math.max( 8, Math.min( W - 8 - w, cx - w / 2 ) ), ly = Math.max( 4, Math.min( H - h - 4, cy - h / 2 ) );
 			if ( this.labels.some( ( l ) => lx < l.lx + l.w + 6 && l.lx < lx + w + 6 && ly < l.ly + h + 4 && l.ly < ly + h + 4 ) ) continue;
 			const hits = this._pathHits( lx, ly, lx + w, ly + h, 3 );

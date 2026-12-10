@@ -13,7 +13,7 @@ import { NavPanel } from './NavPanel.js';
 import { PlanetField } from './field.js';
 import { buildNavModel } from './bodies.js';
 import { shipMotion, makeMotion, orbitBasis, unit3 } from './frame.js';
-import { stepWarp, warpAllowed } from './warp.js';
+import { stepWarp } from './warp.js';
 import { newNode, dragHandle, describe, dvMagnitude, nodeTotal, burnWindow, formatSpeed } from './maneuver.js';
 import { THRUST } from '../flight/ShipFlight.js';
 import { hullRect, legendRect } from './layout.js';
@@ -48,7 +48,6 @@ export class Nav {
 		this.overlay = new NavOverlay( this );
 		this.panel = new NavPanel( this );
 		this.node = null;
-		this.warpReq = 1;
 		this.motion = makeMotion();
 		this.basis = { pro: [ 0, 0, 1 ], nrm: [ 0, 1, 0 ], rad: [ 1, 0, 0 ] };
 		this._key = '';
@@ -85,8 +84,7 @@ export class Nav {
 
 			this.closeMap();
 			this.flight.field = null;
-			this.flight.warp = 1;
-			this.warpReq = 1;
+			this.flight.warpLevel = 1;
 			this.hold.mode = 'off';
 			this.node = null;
 			app.shipControl.assist = null;
@@ -171,9 +169,10 @@ export class Nav {
 		if ( inp.hit( 'KeyM' ) ) this.toggleMap();
 		if ( this.map.active && inp.hit( 'Tab' ) ) this.map.cycle( inp.down( 'ShiftLeft' ) || inp.down( 'ShiftRight' ) ? - 1 : 1 );
 		if ( app.mode === 'explore' ) return;
-		for ( const h of HOLDS ) if ( inp.hit( h.key ) ) this.hold.set( h.id );
-		if ( inp.hit( 'Comma' ) ) this.warpReq = stepWarp( this.warpReq, - 1 );
-		if ( inp.hit( 'Period' ) ) this.warpReq = stepWarp( this.warpReq, 1 );
+		const look = !! ( app.shipCamera && app.shipCamera.free && app.shipCamera.free.on ); // free look: the craft takes no commands, the hold and warp keys wait
+		if ( ! look ) for ( const h of HOLDS ) if ( inp.hit( h.key ) ) this.hold.set( h.id );
+		if ( ! look && inp.hit( 'Comma' ) ) this.flight.warpLevel = stepWarp( this.flight.warpLevel, - 1 ); // the warp drive level: it acts only under W
+		if ( ! look && inp.hit( 'Period' ) ) this.flight.warpLevel = stepWarp( this.flight.warpLevel, 1 );
 		if ( inp.hit( 'Delete' ) || inp.hit( 'Backspace' ) ) this.deleteNode();
 
 	}
@@ -183,7 +182,7 @@ export class Nav {
 	throttle( dt ) {
 
 		const node = this.node, f = this.flight;
-		if ( ! this.enabled || ! node || this.hold.mode !== 'maneuver' || f.state !== 'flying' || f.warp > 1 ) return null;
+		if ( ! this.enabled || ! node || this.hold.mode !== 'maneuver' || f.state !== 'flying' ) return null;
 		const { bm, start, end } = burnWindow( node, f.timeRate );
 		if ( node.total0 && f.s.tau > end ) { this.deleteNode(); return null; } // the burn is over
 		if ( f.s.tau < start || f.s.tau > end ) return null;
@@ -212,16 +211,11 @@ export class Nav {
 		if ( ! this.enabled ) return;
 		this._syncModel();
 		const f = this.flight;
-		if ( f.s.tau < this._lastTau - 1e-9 ) { this.node = null; this.warpReq = 1; this.predictor.clear(); } // a respawn or reset
+		if ( f.s.tau < this._lastTau - 1e-9 ) { this.node = null; f.warpLevel = 1; this.predictor.clear(); } // a respawn or reset
 		this._lastTau = f.s.tau;
-		if ( ! shipMode ) { f.warp = 1; return; }
+		if ( ! shipMode ) return;
 		f.syncWorldTime( this.app.timeM );
-		let w = f.state === 'flying' ? this.warpReq : 1;
-		const info = this.result && this.result.node, node = this.node;
-		const burnStart = node ? burnWindow( node, f.timeRate ).start : Infinity;
-		const ok = warpAllowed( { warp: w, r: f.radiusM, rHorizon: f.rHorizon, events: this.result ? this.result.events : null, tau: f.s.tau, burnStart, timeRate: f.timeRate } );
-		if ( ok < w ) { w = ok; this.warpReq = ok; }
-		f.warp = w;
+		const info = this.result && this.result.node;
 		// the motion and the hold's target
 		shipMotion( f.s, this.field, f.timeOffset, this.motion );
 		orbitBasis( this.motion.dir, this.motion.rel, this.basis );
@@ -252,7 +246,7 @@ export class Nav {
 		this._idle = false;
 		this.overlay.update( { camera: app.camera, map, res, tau: f.s.tau, timeRate: f.timeRate, ship: map && shipMode ? app.ship.position : null, ball: showBall ? this._ball() : null } );
 		// the chase HUD lays its tapes and clocks out around the hull and the key list
-		this.hud.hull = showBall ? hullRect( ( x, y, z, q ) => this.overlay.project( x, y, z, q ), app.ship ) : null;
+		this.hud.hull = showBall ? hullRect( ( x, y, z, q, minW ) => this.overlay.project( x, y, z, q, minW ), app.ship ) : null;
 		this.hud.keepOut = showBall ? legendRect( ui ) : null;
 		this._updatePanel( map, showBall, compact, res );
 
@@ -310,7 +304,7 @@ export class Nav {
 		if ( ! this.enabled || this.flight.state !== 'flying' ) return null;
 		const d = this._ball(), p = this._panel;
 		this._texts( p );
-		return { rad: d.radS, north: d.northS, marks: d.marks, text: `${ this.motion.frame >= 0 ? p.speedText + '  ' : '' }${ p.frameText }  x${ this.flight.warp }` }; // the dash prints the ZAMO speed itself
+		return { rad: d.radS, north: d.northS, marks: d.marks, text: `${ this.motion.frame >= 0 ? p.speedText + '  ' : '' }${ p.frameText }  Warp ${ this.flight.warpLevel }` }; // the dash prints the ZAMO speed itself
 
 	}
 
@@ -329,7 +323,7 @@ export class Nav {
 		p.ball = showBall;
 		p.compact = compact;
 		p.map = map;
-		p.warp = f.warp;
+		p.warp = f.warpLevel;
 		p.hold = this.hold.mode;
 		if ( showBall || compact ) this._texts( p );
 

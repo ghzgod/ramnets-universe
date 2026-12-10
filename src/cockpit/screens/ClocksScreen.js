@@ -1,4 +1,5 @@
 import { C, Screen, text, font } from './theme.js';
+import { formatTod, formatRatio } from '../../flight/earthClock.js';
 
 const p2 = ( v ) => String( v ).padStart( 2, '0' );
 
@@ -12,25 +13,28 @@ export function formatClock( seconds, plus = false ) {
 
 }
 
-const LEFT = 26, LEFT_W = 112; // logical px ( canvas / 4 ): the canvas is 298 wide
-const RIGHT_X = 166, RIGHT_W = 112;
+const LEFT = 26, LEFT_W = 100; // logical px ( canvas / 4 ): the canvas is 298 wide
+const RIGHT_X = 166, RIGHT_W = 100; // up to "999d 23:59:59" shrinks to fit this width, 30 logical px short of the right edge
 
 export class ClocksScreen extends Screen {
 
 	constructor() {
 
 		super( 1192, 248 );
-		this.ship = formatClock( 872 );
-		this.outside = formatClock( 11528, true );
+		this.ship = formatTod( 872 );
+		this.outside = formatTod( 11528 );
+		this.ratio = formatRatio( 1 );
 
 	}
 
-	setClocks( shipSeconds, outsideSeconds ) {
+	// the SHIP clock is the local time of day, the EARTH clock starts equal to it and runs at dtdtau ( ratio: Earth seconds per ship second )
+	setClocks( shipSeconds, outsideSeconds, ratio = 1 ) {
 
-		const a = formatClock( shipSeconds ), b = formatClock( outsideSeconds, true );
-		if ( a === this.ship && b === this.outside ) return;
+		const a = formatTod( shipSeconds ), b = formatTod( outsideSeconds ), r = formatRatio( ratio );
+		if ( a === this.ship && b === this.outside && r === this.ratio ) return;
 		this.ship = a;
 		this.outside = b;
+		this.ratio = r;
 		this.dirty = true;
 
 	}
@@ -42,7 +46,7 @@ export class ClocksScreen extends Screen {
 		ctx.scale( 4, 4 );
 		// the bezel lip hides a few pixels at each edge and the glass is viewed at a slant: a wide safe margin on every side
 		text( ctx, 'SHIP', LEFT, 17, { size: 6, color: C.dim, ls: 1 } );
-		text( ctx, 'OUTSIDE', RIGHT_X, 17, { size: 6, color: C.dim, ls: 1 } );
+		text( ctx, `EARTH ${ this.ratio }`, RIGHT_X, 17, { size: 6, color: C.dim, ls: 1 } );
 		this.numerals( ctx, this.ship, LEFT, LEFT_W, C.text );
 		this.numerals( ctx, this.outside, RIGHT_X, RIGHT_W, C.amber );
 

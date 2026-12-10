@@ -99,6 +99,8 @@ export class UI {
  <div class="reticle" aria-hidden="true"></div>
  <!-- outside the fade layer too: E works with the interface hidden. The pill is a tap target on touch; a polite live region says it once -->
  <div class="interact" data-interact data-show="off" aria-hidden="true"><button type="button" tabindex="-1" data-a="interact"><kbd>E</kbd><span class="t" data-ixt></span></button></div>
+ <!-- free look ( F in the chase view ): a state pill, like the walking prompt; a tap target on touch -->
+ <div class="interact freelook" data-freelook data-show="off" aria-hidden="true"><button type="button" tabindex="-1" data-a="freelook"><span class="t">Free look</span><kbd>F</kbd><span class="h">to return</span></button></div>
  <p class="sr" data-ixlive role="status" aria-live="polite" aria-atomic="true"></p>
  <!-- outside the fade layer: R works with the interface hidden -->
  <div class="panel confirm" data-confirm role="dialog" aria-modal="true" aria-labelledby="ru-cf-t" hidden>
@@ -115,6 +117,7 @@ export class UI {
  </aside>
  <div class="hotkeys" data-hotkeys aria-label="Keys"></div>
 <div class="thrust" data-thrust role="group" aria-label="Flight controls">
+ <button type="button" class="ctlbtn tbtn lookbtn" data-a="freelook" aria-pressed="false" aria-label="Free look">Look</button>
  <button type="button" class="ctlbtn tbtn" data-hold="boost" aria-pressed="false" aria-label="Boost">Boost</button>
  <button type="button" class="ctlbtn tbtn" data-hold="thrust" aria-pressed="false" aria-label="Thrust">Thrust</button>
  <button type="button" class="ctlbtn tbtn" data-hold="reverse" aria-pressed="false" aria-label="Reverse">Reverse</button>
@@ -127,7 +130,7 @@ export class UI {
 		root.appendChild( el );
 
 		const q = ( s ) => el.querySelector( s );
-		this.$ = { snd: q( '[data-snd]' ), soundmute: q( '[data-a=soundmute]' ), hotkeys: q( '[data-hotkeys]' ), ix: q( '[data-interact]' ), ixt: q( '[data-ixt]' ), ixlive: q( '[data-ixlive]' ), dist: q( '[data-r=dist]' ), clock: q( '[data-r=clock]' ), card: q( '[data-card]' ), rows: q( '[data-rows]' ), search: q( '[data-search]' ),
+		this.$ = { snd: q( '[data-snd]' ), soundmute: q( '[data-a=soundmute]' ), hotkeys: q( '[data-hotkeys]' ), ix: q( '[data-interact]' ), ixt: q( '[data-ixt]' ), ixlive: q( '[data-ixlive]' ), flk: q( '[data-freelook]' ), lookbtn: q( '.lookbtn' ), dist: q( '[data-r=dist]' ), clock: q( '[data-r=clock]' ), card: q( '[data-card]' ), rows: q( '[data-rows]' ), search: q( '[data-search]' ),
 			count: q( '[data-count]' ), spin: q( '[data-spin]' ), spinval: q( '[data-spinval]' ), theme: q( '[data-a=theme]' ), lostclock: q( '[data-lostclock]' ), losttitle: q( '[data-losttitle]' ),
 			lostcount: q( '[data-lostcount]' ), controls: q( '[data-a=controls]' ), sound: q( '[data-a=sound]' ), sndhost: q( '[data-sndhost]' ), music: q( '[data-a=music]' ), vol: q( '[data-vol]' ), msnote: q( '[data-msnote]' ), nOrig: q( '[data-n=orig]' ), nFork: q( '[data-n=fork]' ), home: q( '[data-a=home]' ), verr: q( '[data-verr]' ), mark: q( '[data-mark]' ), bodies: q( '[data-bodies]' ), lbl: q( '[data-listlbl]' ), fold: q( '[data-a=fold]' ), modename: q( '[data-modename]' ) };
 
@@ -250,6 +253,7 @@ export class UI {
 
 			// gestures, not keys. The tap rule mirrors App._bindPointer: a tap opens a planet in the explore view with the planet list available
 			const lines = this._nav && this._map ? [ 'Drag: orbit the map', 'Pinch: zoom', v === 'explore' ? null : 'Tap the path: add a node' ] : v === 'explore' ? [ 'Drag: look around', 'Pinch: fly forward or back', 'Two fingers: slide', this.mode === 'explore' ? 'Tap a planet: open it' : null ]
+				: v === 'chase' && this._free ? [ 'Drag: orbit the ship', 'Pinch: zoom', 'Tap Look to return' ]
 				: [ v === 'chase' ? 'Drag: steer' : 'Drag: look around', 'Hold Thrust, Boost or Reverse to fly' ];
 			this.$.hotkeys.replaceChildren();
 			for ( const t of lines.filter( Boolean ) ) {
@@ -279,7 +283,8 @@ export class UI {
 		] : [
 			[ [ 'W' ], 'Thrust' ], [ [ 'S' ], 'Reverse thrust' ], [ [ 'Shift' ], 'Afterburner' ],
 			v === 'chase' ? [ [ 'Arrows', 'Mouse' ], 'Steer' ] : [ [ 'Arrows' ], 'Steer' ], v === 'cockpit' ? [ [ 'Drag' ], 'Look around' ] : null, v === 'cockpit' ? [ [ 'F' ], 'Stand up and walk' ] : null,
-			[ [ 'A', 'D' ], 'Roll' ], nav ? [ HOLDS.map( ( h ) => h.glyph ), 'Attitude holds' ] : null, nav ? [ [ 'M' ], 'Map' ] : null, nav ? [ [ ',', '.' ], 'Time warp' ] : null, [ [ 'L' ], 'Labels', 'labels' ], v === 'cockpit' ? null : [ [ '1', '2', '3' ], 'Views' ], [ [ 'G' ], 'Galaxy chart' ], [ [ 'R' ], 'Reset' ], [ [ 'H' ], hk ], [ [ 'K' ], 'Hide keys' ],
+			v === 'chase' ? ( this._free ? [ [ 'F', 'Esc' ], 'Back to the ship' ] : [ [ 'F' ], 'Free look' ] ) : null, v === 'chase' && this._free ? [ [ 'Drag', 'Wheel' ], 'Orbit and zoom' ] : null,
+			[ [ 'A', 'D' ], 'Roll' ], nav ? [ HOLDS.map( ( h ) => h.glyph ), 'Attitude holds' ] : null, nav ? [ [ 'M' ], 'Map' ] : null, nav ? [ [ ',', '.' ], 'Warp level (with W)' ] : null, [ [ 'L' ], 'Labels', 'labels' ], v === 'cockpit' ? null : [ [ '1', '2', '3' ], 'Views' ], [ [ 'G' ], 'Galaxy chart' ], [ [ 'R' ], 'Reset' ], [ [ 'H' ], hk ], [ [ 'K' ], 'Hide keys' ],
 		] ).filter( Boolean );
 		const el = this.$.hotkeys;
 		el.replaceChildren();
@@ -387,7 +392,7 @@ export class UI {
 		const p = phys || {};
 		const num = ( v, d ) => Number.isFinite( v ) ? v.toFixed( d ) : '-';
 		const pushed = formatDate( repo.pushed || repo.pushed_at );
-		const lang = repo.fork ? 'Fork' : repo.language;
+		const lang = repo.fork ? 'Fork' : repo.special ? 'Water world' : repo.language;
 		const sub = [ lang, pushed ? `pushed ${ pushed }` : '' ].filter( Boolean ).join( ', ' );
 		const url = repo.url || repo.html_url;
 		const branches = repo.branches || [];
@@ -399,12 +404,12 @@ export class UI {
  <div class="g1"><div class="lbl">Orbit radius</div><div class="val">${ num( p.orbitRadius, 1 ) }<small>M</small></div></div>
  <div class="g2"><div class="lbl">Clock rate there</div><div class="val">${ num( p.clockRate, 3 ) }</div></div>
  <div class="g3"><div class="lbl">Orbital speed</div><div class="val">${ num( p.orbitalSpeed, 3 ) }<small>c</small></div></div>
- <div class="g4"><div class="lbl">Stars</div><div class="val">${ repo.stars || 0 }</div></div>
+ ${ repo.special ? `<div class="g4"><div class="lbl">Time dilation</div><div class="val">${ num( p.dilation, 2 ) }<small>x slower</small></div></div>` : `<div class="g4"><div class="lbl">Stars</div><div class="val">${ repo.stars || 0 }</div></div>` }
 </div>
 ${ branches.length ? `<div class="moons"><span class="lbl">Branches, shown as moons</span><ul>${ branches.map( ( b ) => `<li>${ esc( b ) }</li>` ).join( '' ) }</ul></div>` : '' }
 <div class="acts">
  <button type="button" class="btn pri" data-a="fly">${ icon( 'nav' ) }<span class="long">Fly to ${ esc( repo.name ) }</span><span class="short">Fly to</span><kbd>F</kbd></button>
- <a class="btn" href="${ esc( url ) }" target="_blank" rel="noopener">${ icon( 'ext' ) }<span class="long">Open on GitHub</span><span class="short">GitHub</span></a>
+ ${ url ? `<a class="btn" href="${ esc( url ) }" target="_blank" rel="noopener">${ icon( 'ext' ) }<span class="long">Open on GitHub</span><span class="short">GitHub</span></a>` : '' }
  ${ repo.homepage ? `<a class="btn live" href="${ esc( repo.homepage ) }" target="_blank" rel="noopener">${ icon( 'ext' ) }Open live site</a>` : '' }
 </div>`;
 		this.$.card.hidden = false;
@@ -568,6 +573,7 @@ ${ branches.length ? `<div class="moons"><span class="lbl">Branches, shown as mo
 	setView( mode ) {
 
 		this.view = mode;
+		if ( mode !== 'chase' ) this.setFreeLook( false );
 		this.el.dataset.camera = mode; // the cockpit legend gets a backing panel over the lit cabin
 		if ( mode === 'explore' ) this._releaseAll();
 		this._renderKeys();
@@ -588,6 +594,19 @@ ${ branches.length ? `<div class="moons"><span class="lbl">Branches, shown as mo
 
 	}
 
+	// free look on or off ( F in the chase view ): the state pill, the legend rows, the touch Look button
+	setFreeLook( on ) {
+
+		on = !! on;
+		if ( on === !! this._free ) return;
+		this._free = on;
+		this.$.flk.dataset.show = on ? 'on' : 'off';
+		this.$.lookbtn.setAttribute( 'aria-pressed', on ? 'true' : 'false' );
+		this.el.dataset.look = on ? 'on' : 'off';
+		this._renderKeys();
+
+	}
+
 	// the proximity prompt while walking ( a pill above the legend ): t = { key, text } for the nearest usable thing, or null.
 	// Cheap to call every frame: it touches the DOM only when the target changes.
 	setInteract( t ) {
@@ -597,7 +616,15 @@ ${ branches.length ? `<div class="moons"><span class="lbl">Branches, shown as mo
 		this._ixKey = key;
 		if ( t ) this.$.ixt.textContent = t.text; // on the way out the text stays, so the fade shows the pill it is fading
 		this.$.ix.dataset.show = t ? 'on' : 'off';
-		this.$.ixlive.textContent = t ? ( this._touch ? t.text : t.text + ', press E' ) : '';
+		if ( t ) { // a loading pill has no key hint and cannot be acted on
+			this.$.ix.dataset.state = t.loading ? 'loading' : 'ready';
+			const b = this.$.ix.querySelector( 'button' );
+			if ( b ) { b.disabled = !! t.loading; b.setAttribute( 'aria-disabled', t.loading ? 'true' : 'false' ); }
+			const kb = b && b.querySelector( 'kbd' );
+			if ( kb ) kb.textContent = t.loading || this._touch ? '' : 'E'; // no key cap while loading or on touch: not shown, and not in the pill's text either
+		}
+
+		this.$.ixlive.textContent = t ? ( t.loading ? t.text : this._touch ? t.text : t.text + ', press E' ) : '';
 
 	}
 
@@ -759,6 +786,7 @@ ${ branches.length ? `<div class="moons"><span class="lbl">Branches, shown as mo
 		if ( t.dataset.seg ) { this.segment = t.dataset.seg; this._renderList(); return; }
 		switch ( t.dataset.a ) {
 
+			case 'freelook': if ( this.cb.onFreeLook ) this.cb.onFreeLook( ! this._free ); break;
 			case 'interact': if ( this.cb.onInteract ) this.cb.onInteract(); break;
 			case 'hide': this.setHidden( true ); break;
 			case 'show': this.setHidden( false ); break;

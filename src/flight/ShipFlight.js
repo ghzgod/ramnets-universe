@@ -24,7 +24,6 @@ export const TIME_RATE = 10; // M per wall second, the same constant as App.js
 export const THRUST = 0.05; // c per M at full throttle
 export const AFTERBURNER = 15; // multiplier: 0.75 c/M, above the hover threshold at 1.1 r_photon ( ZAMO rest, a = 0.9 ), about 0.65 c/M
 export const START_WORLD = [ 0, 4, 40 ];
-export const RAILS_ABOVE = 10; // time warp factors above this carry the ship on rails: no thrust, larger substeps
 const CROSS_R = 1.02; // x r+: crossing starts, the outgoing chart is singular below
 const WARN_HORIZON = 1.15;
 const CROSS_SECONDS = 1.2;
@@ -40,10 +39,20 @@ export const BETA_CRUISE = 0.2;
 const GAMMA_CRUISE = 1 / Math.sqrt( 1 - BETA_CRUISE * BETA_CRUISE );
 export const BETA_AFTERBURNER = 0.5;
 const GAMMA_AFTERBURNER = 1 / Math.sqrt( 1 - BETA_AFTERBURNER * BETA_AFTERBURNER );
+// the warp drive: level k of WARPS multiplies the main engine's proper acceleration by WARPS[ k ] and raises its ZAMO speed cap from
+// BETA_CRUISE ( level 1 ) to GAMMA_MAX ( the top level ), evenly in log Lorentz factor. Only while W fires forward ( never the afterburner,
+// never a maneuver burn ). Time is not touched: tau runs at 1x.
+export const WARPS = [ 1, 5, 10, 50, 100, 1000 ];
+export function warpGamma( level ) {
+
+	const i = Math.max( 0, WARPS.indexOf( level ) );
+	return GAMMA_CRUISE * ( GAMMA_MAX / GAMMA_CRUISE ) ** ( i / ( WARPS.length - 1 ) );
+
+}
 const FORECAST_NEAR = 15; // M: the escape forecast exists only this close to the hole
 const FORECAST_EVERY = 250; // ms between forecast recomputes
 const FORECAST_TAU = 300; // M of proper time before a burn that has not failed counts as escaped
-const RAILS_STEP = 0.5, RAILS_MAX = 4; // on rails ( time warp, prediction ): the substep is this fraction of K.stepSize, at most RAILS_MAX M
+const RAILS_STEP = 0.5, RAILS_MAX = 4; // on rails ( the trajectory prediction ): the substep is this fraction of K.stepSize, at most RAILS_MAX M
 
 const norm3 = ( v ) => {
 
@@ -66,7 +75,7 @@ export function shipBasis( forward, up = [ 0, 1, 0 ] ) {
 
 }
 
-// the substep of the integrator: at most 0.1 M and a tenth of the local step scale; on rails ( warp above 10x, the prediction ) larger, the same stepper
+// the substep of the integrator: at most 0.1 M and a tenth of the local step scale; on rails ( the prediction ) larger, the same stepper
 export function substepSize( P, left, rails = false ) {
 
 	const k = K.stepSize( P, 1, sp );
@@ -92,7 +101,7 @@ export class ShipFlight {
 		this.afterburner = AFTERBURNER;
 		this.field = null; // orbital navigation: the planets' pull ( nav/field.js ), applied after every substep; null: none
 		this.timeOffset = 0; // world time minus the outgoing-chart time of the state, so the field finds the planets where they are
-		this.warp = 1; // time warp factor; above RAILS_ABOVE the ship is on rails
+		this.warpLevel = 1; // warp drive level ( WARPS ): multiplies the main engine and lifts its speed cap, only while the main engine fires forward; time itself always runs at 1x
 		this.maneuver = false; // set by orbital navigation before a frame's update: that frame's thrust is a maneuver burn, held to GAMMA_MAX instead of the cruise cap ( the prediction applies the burn the same way ); one frame only
 		this.startWorld = startWorld;
 		this.reset();
@@ -100,14 +109,16 @@ export class ShipFlight {
 	}
 
 	// the start: a prograde orbit at the start radius, so a ship left alone circles the hole instead of falling in. The ZAMO there is
-	// boosted to the circular orbital speed along the azimuthal direction ( world +x at the default start ); the nose still faces the hole.
+	// boosted to the circular orbital speed along the azimuthal direction ( world +x at the default start ); the nose points along it.
 	reset( startWorld = this.startWorld ) {
 
 		const P = K.toKS( startWorld );
 		const rho = Math.hypot( P[ 0 ], P[ 1 ] );
 		const r = K.radius( P, op );
-		this.setPose( { world: startWorld, beta: zamoOrbitalSpeed( r, op.spin ), dir: K.fromKS( [ - P[ 1 ] / rho, P[ 0 ] / rho, 0 ] ), observer: 'zamo' } );
-		this.forward = [ 0, 0, - 1 ];
+		const dir = K.fromKS( [ - P[ 1 ] / rho, P[ 0 ] / rho, 0 ] );
+		this.setPose( { world: startWorld, beta: zamoOrbitalSpeed( r, op.spin ), dir, observer: 'zamo' } );
+		this.forward = norm3( dir ); // the nose along the motion: the start reads as forward travel, not as sliding sideways past the hole
+		this.spawnForward = this.forward.slice();
 		this._outputs();
 
 	}
@@ -169,13 +180,15 @@ export class ShipFlight {
 	advanceProper( dtau, controls = null, { force = false, rails = false } = {} ) {
 
 		const s = this.s;
-		let A = 0, fwd = null, cap = GAMMA_MAX;
+		let A = 0, fwd = null, cap = GAMMA_MAX, fit = false;
 		if ( controls && ( this.state === 'flying' || force ) && controls.throttle ) {
 
 			const th = Math.max( - 1, Math.min( 1, controls.throttle ) );
-			A = this.thrust * Math.abs( th ) * ( controls.afterburner ? this.afterburner : 1 );
+			const wl = th > 0 && ! controls.afterburner && ! this.maneuver ? controls.warp || 1 : 1; // the warp drive: forward main engine only
+			A = this.thrust * Math.abs( th ) * ( controls.afterburner ? this.afterburner : wl );
 			fwd = norm3( controls.forward ).map( ( x ) => x * Math.sign( th ) );
-			cap = controls.afterburner ? GAMMA_AFTERBURNER : this.maneuver ? GAMMA_MAX : GAMMA_CRUISE;
+			cap = controls.afterburner ? GAMMA_AFTERBURNER : this.maneuver ? GAMMA_MAX : wl > 1 ? warpGamma( wl ) : GAMMA_CRUISE;
+			fit = wl > 1;
 
 		}
 
@@ -189,7 +202,7 @@ export class ShipFlight {
 			const r = K.radius( s.P, sp );
 			if ( r < R_STOP || ! Number.isFinite( r ) ) break;
 			const h = this.field ? Math.min( substepSize( s.P, left, rails ), this.field.cap ) : substepSize( s.P, left, rails );
-			this.substep( s, h, A, fwd, cap );
+			this.substep( s, h, A, fwd, cap, fit );
 			if ( ! finiteState( s ) ) { save( s, good ); break; }
 			save( good, s );
 			left -= h;
@@ -202,10 +215,10 @@ export class ShipFlight {
 	}
 
 	// one RK4 step of the geodesic, then the engine kick, then the planets' pull ( the same place the engine force enters )
-	substep( s, h, A, fwd, cap = GAMMA_MAX ) {
+	substep( s, h, A, fwd, cap = GAMMA_MAX, fit = false ) {
 
 		K.shipStep( s, null, h, sp );
-		if ( A > 0 ) this._kick( s, A * h, fwd, cap );
+		if ( A > 0 ) this._kick( s, A * h, fwd, cap, fit );
 		if ( this.field ) this._pull( s, h );
 
 	}
@@ -230,7 +243,8 @@ export class ShipFlight {
 
 	// u += dv e, e the unit spacelike vector orthogonal to u along the commanded direction. Skipped when it would
 	// raise the ZAMO Lorentz factor past cap ( GAMMA_MAX, or GAMMA_CRUISE for the main engine; a kick that lowers it always applies ).
-	_kick( s, dv, fwd, cap = GAMMA_MAX ) {
+	// fit ( the warp drive, whose kicks can be large ): a kick past the cap is cut back to the one that lands on it instead of skipped.
+	_kick( s, dv, fwd, cap = GAMMA_MAX, fit = false ) {
 
 		const Jf = jacobianToOut( s.P, sp );
 		const o = pointToOut( 0, s.P, sp );
@@ -244,10 +258,29 @@ export class ShipFlight {
 		const vn = Math.sqrt( dot4( g, v, v ) );
 		if ( ! ( vn > 1e-9 ) ) return;
 		const eIn = mulMV( invert4( Jf ), v.map( ( x ) => x / vn ) );
-		const st = stateFromU( s.P, uIn.map( ( x, i ) => x + dv * eIn[ i ] ), sp );
-		const gNew = zamoGamma( s.P, st.p, st.pt, sp );
+		// a plain kick, or ( fit ) the exact boost by the rapidity dv: a kick of 1 or more would leave the timelike cone
+		const kicked = ( d ) => stateFromU( s.P, uIn.map( ( x, i ) => fit ? Math.cosh( d ) * x + Math.sinh( d ) * eIn[ i ] : x + d * eIn[ i ] ), sp );
+		let st = kicked( dv );
+		let gNew = zamoGamma( s.P, st.p, st.pt, sp );
 		if ( ! Number.isFinite( gNew ) ) return;
-		if ( gNew > cap && gNew > zamoGamma( s.P, s.p, s.pt, sp ) ) return;
+		const g0 = zamoGamma( s.P, s.p, s.pt, sp );
+		if ( gNew > cap && gNew > g0 ) {
+
+			if ( ! fit || g0 >= cap ) return;
+			let lo = 0, hi = dv; // the largest kick that stays under the cap
+			for ( let i = 0; i < 14; i ++ ) {
+
+				const mid = 0.5 * ( lo + hi );
+				const t = kicked( mid );
+				const gm = zamoGamma( s.P, t.p, t.pt, sp );
+				if ( Number.isFinite( gm ) && gm <= cap ) { lo = mid; st = t; gNew = gm; } else hi = mid;
+
+			}
+
+			if ( lo === 0 ) return;
+
+		}
+
 		s.p = st.p;
 		s.pt = st.pt;
 
@@ -329,8 +362,8 @@ export class ShipFlight {
 
 		}
 
-		const rails = this.warp > RAILS_ABOVE;
-		this.advanceProper( dtWall * this.timeRate * this.warp, ctl.forward && ! rails ? { forward: this.forward, throttle: ctl.throttle || 0, afterburner: !! ctl.afterburner } : null, { rails } );
+		// proper time always runs at 1x; the warp level matters only to a forward main-engine burn
+		this.advanceProper( dtWall * this.timeRate, ctl.forward ? { forward: this.forward, throttle: ctl.throttle || 0, afterburner: !! ctl.afterburner, warp: this.warpLevel } : null );
 		const r = K.radius( this.s.P, sp );
 		if ( this.crash >= 0 && this.state === 'flying' ) {
 

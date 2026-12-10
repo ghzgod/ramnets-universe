@@ -57,6 +57,72 @@ async function run() {
 		check( 'boot: no WebGPU validation errors', G.errors.length === 0, G.errors.length ? G.errors.slice( 0, 3 ).join( ' | ' ) : `${ G.devices } device` );
 		check( 'boot: no uncaught page errors', G.page.length === 0, G.page.length ? G.page.slice( 0, 3 ).join( ' | ' ) : 'none' );
 
+		// free look ( F in the chase view ), on the second app: no steering or thrust reaches the craft, the camera orbits, F or Esc hands control back
+		{
+
+			const ff = document.createElement( 'iframe' );
+			ff.style.cssText = 'position:fixed;left:0;top:0;width:640px;height:400px;border:0;opacity:0;pointer-events:none';
+			ff.src = '/?scale=0.5';
+			document.body.appendChild( ff );
+			const fup = await until( () => ff.contentWindow && ff.contentWindow.__app && ff.contentWindow.__app.engine.frame > 10, 90000 );
+			const dm = fup ? ff.contentWindow.__app : null, fr = ff;
+			check( 'free look: the test app booted', !! dm, fup ? 'ok' : 'the frame did not start' );
+			if ( dm ) {
+
+				const fw = fr.contentWindow, fkey = ( type, code ) => fw.dispatchEvent( new fw.KeyboardEvent( type, { code, key: code, bubbles: true } ) );
+				const tap = async ( code ) => { fkey( 'keydown', code ); await wait( 120 ); fkey( 'keyup', code ); await wait( 120 ); };
+				dm.setMode( 'chase' );
+				await wait( 600 );
+				const sc = dm.shipCamera, sh = dm.ship, ctl = dm.shipControl;
+				check( 'free look: starts off in the chase view', ! sc.free.on && ! dm.ui._free, `on ${ sc.free.on }` );
+				await tap( 'KeyF' );
+				check( 'free look: F in chase turns it on, the pill shows', sc.free.on && dm.ui.el.querySelector( '[data-freelook]' ).dataset.show === 'on', `on ${ sc.free.on }` );
+				await wait( 800 );
+				const q0 = sh.quaternion.clone(), e0 = ctl.engine;
+				for ( const c of [ 'ArrowUp', 'ArrowLeft', 'KeyW', 'KeyA', 'ShiftLeft' ] ) fkey( 'keydown', c );
+				await wait( 2000 );
+				const dq = q0.angleTo( sh.quaternion ), eng = ctl.engine, om = ctl.omega.length();
+				for ( const c of [ 'ArrowUp', 'ArrowLeft', 'KeyW', 'KeyA', 'ShiftLeft' ] ) fkey( 'keyup', c );
+				check( 'free look: arrows, W, A and Shift held 2 s change neither attitude nor thrust', dq < 1e-4 && Math.abs( eng - e0 ) < 1e-6 && om < 1e-6, `attitude ${ dq.toExponential( 2 ) } rad, engine ${ eng }, omega ${ om }` );
+				const p0 = dm.camera.position.clone().sub( sh.position );
+				const yaw0 = sc.free.yaw, r0 = sc.free.r;
+				sc.orbit( 120, - 40, 0, 0 );
+				await wait( 700 );
+				const moved = dm.camera.position.clone().sub( sh.position ).angleTo( p0 );
+				check( 'free look: a drag orbits the camera', moved > 0.3 && Math.abs( sc.free.yaw - yaw0 ) > 0.3, `${ ( moved * 180 / Math.PI ).toFixed( 1 ) } deg` );
+				const fw2 = fr.contentWindow;
+				fw2.document.querySelector( 'canvas' ).dispatchEvent( new fw2.WheelEvent( 'wheel', { deltaY: 100, bubbles: true, cancelable: true } ) );
+				await wait( 300 );
+				check( 'free look: the wheel zooms out', sc.free.r > r0 * 1.05, `${ r0.toFixed( 4 ) } to ${ sc.free.r.toFixed( 4 ) }` );
+				sc.orbit( 0, 0, - 200, 0 );
+				sc.orbit( 0, 2000, 0, 0 );
+				await wait( 900 );
+				const hb = sc.freeMinRadius( Math.sin( sc.free.cyaw ) * Math.cos( sc.free.cpitch ), Math.sin( sc.free.cpitch ), Math.cos( sc.free.cyaw ) * Math.cos( sc.free.cpitch ) );
+				check( 'free look: zoom in stops outside the hull box, the pitch stops short of the pole', sc.free.cr >= hb - 1e-9 && Math.abs( sc.free.pitch ) < 1.51, `radius ${ sc.free.cr.toFixed( 4 ) } >= ${ hb.toFixed( 4 ) }, pitch ${ sc.free.pitch.toFixed( 3 ) }` );
+				await tap( 'KeyF' );
+				await wait( 1500 );
+				check( 'free look: F again hands control back and the camera returns to the chase seat', ! sc.free.on && sc.free.blend === 0, `blend ${ sc.free.blend }` );
+				fkey( 'keydown', 'KeyW' );
+				await wait( 1200 );
+				const eng2 = ctl.engine;
+				fkey( 'keyup', 'KeyW' );
+				check( 'free look: W thrusts again after it', eng2 > 0.2, `engine ${ eng2.toFixed( 2 ) }` );
+				await tap( 'KeyF' );
+				await tap( 'Escape' );
+				check( 'free look: Esc also returns', ! sc.free.on, `on ${ sc.free.on }` );
+				dm.setMode( 'cockpit' );
+				await wait( 800 );
+				await tap( 'KeyF' );
+				const walked = !! dm.cockpit && dm.cockpit.walking;
+				await tap( 'KeyF' );
+				check( 'free look: F in the cockpit still toggles walking and never free look', walked && ! dm.cockpit.walking && ! sc.free.on, `walking after F ${ walked }, after F again ${ dm.cockpit && dm.cockpit.walking }, free ${ sc.free.on }` );
+
+			}
+
+			ff.remove();
+
+		}
+
 		// black-screen guard: the canvas is revealed only after the compile
 		const shown = await until( () => app.revealed, 15000 );
 		await wait( 600 );
@@ -76,9 +142,9 @@ async function run() {
 		snd.click();
 		check( 'audio: the mute switch flips muted and aria-pressed', m0 === false && m1 === true && p1 === 'false' && au.muted === false && snd.getAttribute( 'aria-pressed' ) === 'true', `muted ${ m0 } -> ${ m1 } -> ${ au.muted }, pressed ${ p1 }` );
 
-		// Mars: real lines from the feed, within 5 s of boot
-		const lines = await until( () => sc.mars.lines.length >= 3, Math.max( 500, 5000 - ( performance.now() - t0 ) ) );
-		check( 'mars: at least 3 feed lines within 5 s', lines && sc.mars.lines.every( ( l ) => l.text && l.text.length > 3 ), `${ sc.mars.lines.length } lines, first: ${ sc.mars.lines[ 0 ] && sc.mars.lines[ 0 ].text }` );
+		// Tars: real lines from the feed, within 5 s of boot
+		const lines = await until( () => sc.tars.lines.length >= 3, Math.max( 500, 5000 - ( performance.now() - t0 ) ) );
+		check( 'tars: at least 3 feed lines within 5 s', lines && sc.tars.lines.every( ( l ) => l.text && l.text.length > 3 ), `${ sc.tars.lines.length } lines, first: ${ sc.tars.lines[ 0 ] && sc.tars.lines[ 0 ].text }` );
 
 		// interface hidden on load, by computed style
 		const lay = ui.el.querySelector( '.layer' );
@@ -99,21 +165,21 @@ async function run() {
 		check( 'Controls: H still toggles (hides)', ui.hidden && hiddenNow() && ctl.getAttribute( 'aria-pressed' ) === 'false', `hidden ${ ui.hidden }` );
 
 		// uploads at rest: the craft holds its pose ( as test/tide.js does ), the clock is paused, nothing zoomed, no input.
-		// Mars's cursor blink ( 2 / s ) and its seconds-since-poll counter ( 1 / s ) are the cockpit's own baseline: 3 / s
+		// Tars's cursor blink ( 2 / s ) and its seconds-since-poll counter ( 1 / s ) are the cockpit's own baseline: 3 / s
 		const fl = app.flight;
 		fl.advanceProper = () => fl;
 		app.clockPaused = true;
 		await wait( 1500 );
-		await until( () => sc.mars.queue.length === 0 && sc.mars.talk === 0, 90000 ); // at rest: the feed has finished arriving and the cue light is steady
+		await until( () => sc.tars.queue.length === 0 && ! sc.tars.speaking, 90000 ); // at rest: the feed has finished arriving and the cue light is steady
 		const byScreen = {};
 		const wrap = ( k ) => { const s0 = sc[ k ].draw.bind( sc[ k ] ); sc[ k ].draw = () => { const d = s0(); if ( d ) byScreen[ k ] = ( byScreen[ k ] || 0 ) + 1; return d; }; return () => { sc[ k ].draw = s0; }; };
-		const unwrap = [ 'worlds', 'nav', 'flight', 'galaxy', 'clocks', 'mars' ].map( wrap );
+		const unwrap = [ 'worlds', 'nav', 'flight', 'galaxy', 'clocks', 'tars' ].map( wrap );
 		const u0 = uploads, tU = performance.now();
 		await wait( 6000 );
 		const secs = ( performance.now() - tU ) / 1000, rate = ( uploads - u0 ) / secs;
 		unwrap.forEach( ( f ) => f() );
-		const other = Object.entries( byScreen ).filter( ( [ k ] ) => k !== 'mars' ).reduce( ( a, [ , n ] ) => a + n, 0 );
-		check( 'uploads: at rest only Mars repaints, under 3.5 uploads per second in total', other === 0 && rate < 3.5, `${ uploads - u0 } in ${ secs.toFixed( 1 ) } s = ${ rate.toFixed( 2 ) } /s, repaints ${ JSON.stringify( byScreen ) }` );
+		const other = Object.entries( byScreen ).filter( ( [ k ] ) => k !== 'tars' && k !== 'clocks' ).reduce( ( a, [ , n ] ) => a + n, 0 );
+		check( 'uploads: at rest only Tars and the two wall clocks ( at most two ticks a second between them ) repaint, under 5.5 uploads per second in total', other === 0 && ( byScreen.clocks || 0 ) <= 2 * Math.ceil( secs ) + 2 && rate < 5.5, `${ uploads - u0 } in ${ secs.toFixed( 1 ) } s = ${ rate.toFixed( 2 ) } /s, repaints ${ JSON.stringify( byScreen ) }` );
 		delete fl.advanceProper;
 		app.clockPaused = false;
 
@@ -122,9 +188,9 @@ async function run() {
 		await until( () => ck.zoomK >= 1, 5000 );
 		await wait( 400 );
 		const worlds = sc.worlds;
-		const names = worlds.worlds.filter( ( w ) => ! w.fork ).map( ( w ) => w.name );
+		const names = worlds.worlds.filter( ( w ) => ! w.fork && w.url ).map( ( w ) => w.name ); // a body of no repository ( data/special.js ) has no page to open
 		const target = names.find( ( n ) => n !== worlds.sel ) || names[ 0 ];
-		check( 'worlds: the screen holds the real repositories', worlds.worlds.length === app.home.repos.length && worlds.worlds.every( ( w ) => w.url && w.orbitM > 0 ), `${ worlds.worlds.length } worlds, repos ${ app.home.repos.length }` );
+		check( 'worlds: the screen holds the real repositories', worlds.worlds.length === app.home.repos.length && worlds.worlds.every( ( w ) => ( w.url || ( app.home.repos.find( ( r ) => r.name === w.name ) || {} ).special ) && w.orbitM > 0 ), `${ worlds.worlds.length } worlds, repos ${ app.home.repos.length }` );
 		const rc = worlds.rowCenter( target );
 		const [ rx, ry ] = screenPx( app, 'worlds', rc );
 		click( app, rx, ry );
@@ -137,7 +203,7 @@ async function run() {
 		click( app, fx, fy );
 		await wait( 300 );
 		check( 'fly: the Fly there action sets the course, the nav screen and the HUD cue', app.course === target && sc.nav.course === target && app._courseIdx === idx, `course ${ app.course }, nav ${ sc.nav.course }` );
-		check( 'fly: Mars says the course is laid in', sc.mars.lines.some( ( l ) => l.text === `Course laid in for ${ target }.` ), sc.mars.lines.at( - 1 ) && sc.mars.lines.at( - 1 ).text );
+		check( 'fly: Tars says the course is laid in', sc.tars.lines.some( ( l ) => l.text === `Course laid in for ${ target }.` ), sc.tars.lines.at( - 1 ) && sc.tars.lines.at( - 1 ).text );
 		const hs = app._shipState( 1 / 60 );
 		check( 'fly: the ship HUD state carries a bearing to the course body', hs.course && hs.course.name === target && Number.isFinite( hs.course.bearingDeg ), JSON.stringify( hs.course ) );
 
@@ -186,7 +252,7 @@ async function run() {
 		const stretching = await until( () => app.flight.state === 'stretching', 20000 );
 		await wait( 300 );
 		const tideS = app._shipS.tide;
-		check( 'tide: stretching switches to chase, the HUD state carries the readouts, Mars speaks', stretching && app.mode === 'chase' && !! tideS && tideS.phase === 'stretching' && sc.mars.lines.some( ( l ) => l.text.startsWith( 'Horizon crossed. It is gentle here.' ) ), `state ${ app.flight.state }, mode ${ app.mode }, tide ${ tideS && tideS.phase }` );
+		check( 'tide: stretching switches to chase, the HUD state carries the readouts, Tars speaks', stretching && app.mode === 'chase' && !! tideS && tideS.phase === 'stretching' && sc.tars.lines.some( ( l ) => l.text.startsWith( 'Horizon crossed. It is gentle here.' ) ), `state ${ app.flight.state }, mode ${ app.mode }, tide ${ tideS && tideS.phase }` );
 		const lostUp = await until( () => ui.mode === 'lost', 20000 );
 		check( 'tide: the lost screen opens only at the end, and shows although the interface was hidden', lostUp && app.flight.state === 'lost' && getComputedStyle( lay ).visibility === 'visible', `ui ${ ui.mode }, flight ${ app.flight.state }, layer ${ getComputedStyle( lay ).visibility }` );
 		ui.el.querySelector( '[data-a=return]' ).click();
@@ -209,6 +275,7 @@ async function run() {
 		const up = await until( () => fr.contentWindow && fr.contentWindow.__app && fr.contentWindow.__app.engine.frame > 10, 90000 );
 		const dm = up ? fr.contentWindow.__app : null;
 		check( 'boot: a first visit with no ?mode opens in explore', !! dm && dm.mode === 'explore' && dm.ui.mode === 'explore' && dm.fly.enabled === true, dm ? `mode ${ dm.mode }, ui ${ dm.ui.mode }` : 'the frame did not start' );
+
 		fr.remove();
 
 	} catch ( e ) {

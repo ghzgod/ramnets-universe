@@ -114,6 +114,23 @@ export class SpacePost {
 		// read it, so the ink is never blurred, then the HUD's own contribution is added back crisp
 		const resolvedGet = Object.getOwnPropertyDescriptor( Object.getPrototypeOf( this.taau ), 'texture' ).get;
 		this._plain = () => ( this.taau.debugView > 0 ? this.taau.output : resolvedGet.call( this.taau ) );
+		// the craft layer ( ShipRenderer, set by the App ): drawn at output resolution right after the temporal upscale, so it never goes
+		// through the history or the upscale. While it exists taau.texture / output answer with scene + craft ( bloom and the meter see
+		// the craft ), and the final pass keeps the craft's pixels out of the sharpen ( postShip )
+		this.shipLayer = null;
+		this._shipTex = null;
+		const outGet = Object.getOwnPropertyDescriptor( Object.getPrototypeOf( this.taau ), 'output' ).get;
+		const renderTaau = this.taau.render.bind( this.taau );
+		this.taau.render = () => {
+
+			renderTaau();
+			this._shipTex = this.shipLayer && this.taau.debugView === 0 ? this.shipLayer.layer( resolvedGet.call( this.taau ) ) : null;
+
+		};
+
+		Object.defineProperty( this.taau, 'texture', { get: () => this._shipTex || resolvedGet.call( this.taau ), configurable: true } );
+		Object.defineProperty( this.taau, 'output', { get: () => ( this.taau.debugView > 0 ? outGet.call( this.taau ) : this._shipTex || resolvedGet.call( this.taau ) ), configurable: true } );
+		this._plainOrShip = () => this._shipTex || this._plain();
 		this.motionBlur = new MotionBlur( { velocityTexture: this.velocity, depthTexture: this.depth, color: this._plain } );
 
 		this._outW = 0;
@@ -295,6 +312,7 @@ ${ reduce }
 				post: { uniform: this.uniforms },
 				postResolved: { texture: () => this.taau.output },
 				postPlain: { texture: this._plain },
+				postShip: { texture: this._plainOrShip },
 				postStreakSrc: { texture: () => this.bloomDown[ 1 ].texture },
 				postVeilA: { texture: () => this.bloomDown[ 3 ].texture },
 				postVeilB: { texture: () => this.bloomDown[ 4 ].texture },
@@ -384,8 +402,14 @@ fn fragment( in: FSIn ) -> vec4f {
 	let uv = in.uv;
 	// motion blur on the resolved image without the HUD, the HUD's own contribution added back crisp
 	let ipx = clamp( vec2i( uv * vec2f( textureDimensions( postResolved ) ) ), vec2i( 0 ), vec2i( textureDimensions( postResolved ) ) - 1 );
-	let hudDelta = textureLoad( postResolved, ipx, 0 ).rgb - textureLoad( postPlain, ipx, 0 ).rgb;
-	var c = ( mbApply( rcas( uv ), uv ) + hudDelta + bloomAt( uv ) + glareAt( uv ) ) * postExposure[ 0 ];
+	// the craft layer ( scene + craft, output resolution ): where it differs from the plain scene the craft is drawn, and those pixels
+	// skip the sharpen and the motion blur ( the layer was resolved by MSAA: its edges are already clean )
+	let plainC = textureLoad( postPlain, ipx, 0 ).rgb;
+	let shipC = textureLoad( postShip, ipx, 0 ).rgb;
+	let hudDelta = textureLoad( postResolved, ipx, 0 ).rgb - shipC;
+	var base = mbApply( rcas( uv ), uv );
+	if ( any( shipC != plainC ) ) { base = shipC; }
+	var c = ( base + hudDelta + bloomAt( uv ) + glareAt( uv ) ) * postExposure[ 0 ];
 	// white balance nudge + saturation + contrast around mid grey (in linear HDR)
 	c = c * vec3f( 1.0 + post.warmth, 1.0, 1.0 - post.warmth );
 	let l = luminance( c );

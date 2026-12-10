@@ -182,44 +182,6 @@ fn crAtlas( rect: vec4f, f: vec2f, size: vec2f ) -> vec2f {
 `,
 } );
 
-// the three cell layouts: tile ( a 12 x 10 library of 150 mm tiles, rows offset ), panel ( 15 cells of 900 x 600 mm ), part ( a swatch )
-function cellCode( cfg ) {
-
-	if ( cfg.mode === 'tile' ) {
-
-		return `
-	var q = uvm / ${ fl( AT.tile.m ) };
-	q.x += hash21( vec2f( floor( q.y ), 17.0 ) );
-	let id = floor( q );
-	let k = u32( hash21( id + vec2f( 3.0, 7.0 ) ) * ${ ( AT.tile.n - 0.01 ).toFixed( 2 ) } );
-	let rect = vec4f( f32( k % ${ AT.tile.cols }u ) * ${ AT.tile.px }.0, f32( k / ${ AT.tile.cols }u ) * ${ AT.tile.px }.0, ${ AT.tile.px }.0, ${ AT.tile.px }.0 );
-	let tone = 0.78 + 0.44 * hash21( id + vec2f( 11.0, 5.0 ) );`;
-
-	}
-
-	if ( cfg.mode === 'panel' ) {
-
-		return `
-	var q = uvm / vec2f( ${ fl( AT.panel.mw ) }, ${ fl( AT.panel.mh ) } );
-	q.x += hash21( vec2f( floor( q.y ), 23.0 ) );
-	let id = floor( q );
-	let k = u32( hash21( id + vec2f( 5.0, 9.0 ) ) * ${ ( AT.panel.n - 0.01 ).toFixed( 2 ) } );
-	let rect = vec4f( f32( k % ${ AT.panel.cols }u ) * ${ AT.panel.w }.0, ${ AT.panel.y0 }.0 + f32( k / ${ AT.panel.cols }u ) * ${ AT.panel.h }.0, ${ AT.panel.w }.0, ${ AT.panel.h }.0 );
-	let tone = 0.97 + 0.06 * hash21( id + vec2f( 2.0, 13.0 ) );`;
-
-	}
-
-	const cells = cfg.cells.map( ( n ) => AT.part[ n ] );
-	const v4 = ( c ) => `vec4f( ${ c.map( ( v ) => v.toFixed( 1 ) ).join( ', ' ) } )`;
-	const pick = cells.length === 1 ? v4( cells[ 0 ] ) : `select( ${ v4( cells[ 0 ] ) }, ${ v4( cells[ 1 ] ) }, hash21( id + vec2f( 1.0, 2.0 ) ) > 0.5 )`;
-	return `
-	let q = uvm / ${ fl( AT.partM ) };
-	let id = floor( q );
-	let rect = ${ pick };
-	let tone = 0.92 + 0.16 * hash21( id + vec2f( 7.0, 3.0 ) );`;
-
-}
-
 const SAMPLE = ( S ) => `
 	let f = fract( q );
 	let dq = dpdx( q ); let dr = dpdy( q );
@@ -229,57 +191,34 @@ const SAMPLE = ( S ) => `
 	let tn = textureSampleGrad( aNrm, smpAnisoClamp, auv, gx, gy );
 	let to = textureSampleGrad( aOrm, smpAnisoClamp, auv, gx, gy );`;
 
-// the exterior ( lit, shadowed, environment lit ): one entry per material name in the glb
-const EXT = {
-	tile: { mode: 'tile', fill: 0.45 },
-	blanket: { mode: 'panel', fill: 0.6 },
-	carbon: { mode: 'part', cells: [ 'carbon_a' ], fill: 0.5 },
-	alloy: { mode: 'part', cells: [ 'alloy' ], fill: 0.1 },
-	duct: { mode: 'part', cells: [ 'duct' ], fill: 0.05, heat: true },
-	pod: { mode: 'part', cells: [ 'pod' ], fill: 0.2 },
-	gasket: { mode: 'part', cells: [ 'gasket' ], fill: 0.05 },
-	soot: { mode: 'part', cells: [ 'soot' ], fill: 0 },
-	heat: { mode: 'part', cells: [ 'heat' ], fill: 0 },
-	blued: { mode: 'part', cells: [ 'blued' ], fill: 0 },
-	batten: { mode: 'part', cells: [ 'batten' ], fill: 0.3 },
-	anodised: { mode: 'part', cells: [ 'anodised' ], fill: 0.45 },
-};
-export const craftExteriorNames = Object.keys( EXT );
+// the exterior ( lit, shadowed, environment lit ): the one baked hull atlas ( tools/ranger/bake.py ), ordinary UV, base / normal / ORM
+export const craftExteriorNames = [ 'ranger' ];
 
 export function craftExteriorMaterial( name, tex ) {
 
-	const cfg = EXT[ name ];
 	return tideMaterial( {
 		name: 'craft ' + name, modules: [ craftModule ], varyings: VARY, vertex: VERT, roughness: 0.6, metalness: 0, vertexColors: true,
 		textures: { aBase: tex.base, aNrm: tex.nrm, aOrm: tex.orm },
-		uniforms: cfg.heat ? { heat: [ 'f32', 0 ] } : {},
 		surface: /* wgsl */`
 	let uvm = vec2f( in.uv.x, 1.0 - in.uv.y );
-	${ cellCode( cfg ) }
-	${ SAMPLE( `vec2f( ${ AT.size.toFixed( 1 ) } )` ) }
+	let tb = textureSample( aBase, smpAnisoClamp, in.uv );
+	let tn = textureSample( aNrm, smpAnisoClamp, in.uv );
+	let to = textureSample( aOrm, smpAnisoClamp, in.uv );
 	let N0 = normalize( in.N );
 	s.normal = crNormal( tn.xyz * 2.0 - 1.0, in.P, N0, uvm );
-	var alb = tb.rgb * ${ name === 'duct' ? 'mix( 1.0, tone, 0.6 )' : 'tone' };
-	${ name === 'duct' ? 'let hz = sat( ( in.vs.vL.z - 6.9 ) / 0.6 ); alb *= mix( mix( vec3f( 1.0 ), vec3f( 1.45, 1.0, 0.55 ), sat( hz * 1.7 ) ), vec3f( 0.62, 0.82, 1.5 ), sat( ( hz - 0.55 ) * 2.3 ) );' : '' }
-	${ name === 'tile' ? 'let sk = mx_fractal_noise_float3( vec3f( in.vs.vL.x * 9.0, in.vs.vL.y * 9.0, in.vs.vL.z * 0.5 ), 2, 2.0, 0.5 ); alb *= ( 1.0 - 0.12 * sat( sk * 2.0 + 0.3 ) * sat( ( in.vs.vL.z + 2.0 ) / 8.0 ) ) * ( 1.0 + 0.04 * mx_fractal_noise_float3( in.vs.vL * 0.42, 3, 2.0, 0.5 ) );' : '' }
-	${ name === 'blanket' ? 'let gm = sat( smoothstep( 0.6, 1.5, abs( in.vs.vL.x ) ) * 0.6 + smoothstep( 1.0, 7.0, in.vs.vL.z ) * 0.5 ); alb *= mix( vec3f( 1.0 ), vec3f( 0.9, 0.85, 0.74 ), gm * 0.65 );' : '' }
+	let alb = tb.rgb;
 	s.albedo = alb;
 	s.roughness = to.g;
-
 	s.metalness = to.b;
 	s.ao = to.r * in.color.r;
-	${ name === 'tile' ? 's.specularIntensity = 0.7;' : '' }
+	s.specularIntensity = 0.7;
 	let key = sat( dot( frame.sunColor, vec3f( 0.3, 0.59, 0.11 ) ) / 3.0 );
 	let ln = normalize( in.vs.vLN );
 	// environment term: the starfield's average light, leaning toward the disk, so the side away from the disk is not pure black
 	let sky = vec3f( 0.30, 0.33, 0.42 ) * ( 0.03 + 0.03 * sat( dot( normalize( in.N ), frame.sunDir ) * 0.5 + 0.5 ) );
-	s.emissive = alb * ( ${ fl( cfg.fill ) } * ( sat( ln.y ) * 0.8 + 0.2 ) * key + sky ) * s.ao + shRim( in.N, in.V, frame.sunDir, key );
-	${ cfg.heat ? `{
-		let p = in.vs.vL;
-		let deep = sat( ( 7.4 - p.z ) / 0.6 );
-		let nz = mx_fractal_noise_float3( p * 6.0, 2, 2.0, 0.5 );
-		s.emissive += vec3f( 1.0, 0.45, 0.16 ) * ( 0.12 + 0.88 * mat.heat ) * 0.7 * deep * deep * ( 0.8 + 0.4 * nz );
-	}` : '' }
+	// rim: a cool edge light from the disk plus a faint warm back light, so the cream hull separates from the dark sky from behind too
+	let back = pow( 1.0 - sat( dot( normalize( in.N ), normalize( in.V ) ) ), 2.5 );
+	s.emissive = alb * ( 0.6 * ( sat( ln.y ) * 0.8 + 0.2 ) * key + sky * 1.5 ) * s.ao + shRim( in.N, in.V, frame.sunDir, key ) * 2.2 + vec3f( 0.55, 0.52, 0.46 ) * back * 0.05 * ( 0.4 + 0.6 * key );
 `,
 	} );
 
@@ -327,11 +266,17 @@ export function craftInteriorMaterial( name, tex ) {
 	// in.color is the baked cabin irradiance / 4 (lamps and window light, bounced); the analytic lamps only add normal-map detail
 	let irr = in.color.rgb * ${ fl( CABIN_IRR ) };
 	let ir = irr / ( vec3f( 1.0 ) + 1.7 * irr );
-	let fill = vec3f( 0.2, 0.198, 0.2 ) + vec3f( 0.01, 0.015, 0.025 ) * ( 0.5 + 0.5 * nl.y );
-	let ao = to.r;
+	let fill = vec3f( 0.5, 0.52, 0.55 ) + vec3f( 0.01, 0.015, 0.025 ) * ( 0.5 + 0.5 * nl.y );
+	let ao = mix( 1.0, to.r, 0.35 );
+	// a warm lamp over the dash so the toggles and dials read
+	let dl = vec3f( -0.35, 1.5, -0.9 ) - p;
+	let dl3 = vec3f( 0.7, 1.4, -2.2 ) - p;
+	let tarsLight = vec3f( 0.9, 0.9, 0.95 ) * ( 1.4 * max( dot( nl, dl3 * inverseSqrt( dot( dl3, dl3 ) + 1e-4 ) ), 0.0 ) / ( 1.0 + dot( dl3, dl3 ) * 0.5 ) );
+	let dl2 = dot( dl, dl );
+	let dashLight = vec3f( 1.0, 0.82, 0.62 ) * ( 3.4 * max( dot( nl, dl * inverseSqrt( dl2 + 1e-4 ) ), 0.0 ) / ( 1.0 + dl2 * 1.1 ) );
 	let alb = tb.rgb * ( 0.96 + 0.08 * hash21( id + vec2f( 4.0, 8.0 ) ) );
 	s.albedo = vec3f( 0.0 );
-	s.emissive = alb * ( 1.0 - 0.6 * metal ) * ( ( fill + ir ) * ao + acc * 0.3 * ao ) + spec * mix( vec3f( 1.0 ), alb, metal ) * ao * 0.5 + te.rgb * 6.0;
+	s.emissive = alb * ( 1.0 - 0.6 * metal ) * ( ( fill + ir + dashLight + tarsLight ) * ao + acc * 0.3 * ao ) + spec * mix( vec3f( 1.0 ), alb, metal ) * ao * 0.5 + te.rgb * 9.0;
 `,
 	} );
 
@@ -362,10 +307,12 @@ export function glassMaterial() {
 		surface: /* wgsl */`
 	let fr = pow( 1.0 - abs( dot( normalize( in.N ), normalize( in.V ) ) ), 3.0 );
 	let key = sat( dot( frame.sunColor, vec3f( 0.3, 0.59, 0.11 ) ) / 3.0 );
-	let outside = vec3f( 0.012, 0.024, 0.04 ) + vec3f( 0.16, 0.26, 0.42 ) * fr * ( 0.25 + 0.75 * key ) + shRim( in.N, in.V, frame.sunDir, key ) * 2.0;
+	let outside = vec3f( 0.004, 0.007, 0.012 ) + vec3f( 0.05, 0.08, 0.13 ) * fr * ( 0.25 + 0.75 * key ) + shRim( in.N, in.V, frame.sunDir, key ) * 0.6;
 	s.albedo = vec3f( 0.0 );
-	s.emissive = select( vec3f( 0.0 ), outside, in.front );
-	s.alpha = select( 0.04, 0.62, in.front );
+	// from inside: lit glazing, a soft cabin-lamp sheen over the view so a pane reads as glass flush in the hull, not a black hole
+	let inside = vec3f( 0.02, 0.025, 0.035 ) + vec3f( 0.05, 0.06, 0.08 ) * ( 0.2 + 1.2 * fr );
+	s.emissive = select( inside, outside, in.front );
+	s.alpha = select( 0.1 + 0.3 * fr, 0.9, in.front );
 `,
 	} );
 

@@ -5,10 +5,10 @@ import { Texture } from '../src/engine/gpu/Texture.js';
 import { GPU } from '../src/engine/gpu/GPU.js';
 import { readTexture } from '../src/engine/gpu/Readback.js';
 import { PerspectiveCamera } from '../src/engine/scene/Camera.js';
-import { Vector3 } from '../src/engine/math/index.js';
+import { Vector3, Euler } from '../src/engine/math/index.js';
 import * as K from '../src/physics/kerrCPU.js';
 import { TagPass } from '../src/render/TagPass.js';
-import { MARS } from '../src/cockpit/layout.js';
+import { TARS } from '../src/cockpit/layout.js';
 
 const checks = [];
 const check = ( name, pass, detail ) => checks.push( { name, pass: !! pass, detail } );
@@ -230,6 +230,7 @@ async function run() {
 
 		// tags on the real images ( labels are off on a first visit: key L turns them on )
 		check( 'labels: off on a first visit', app.labels === false, `labels ${ app.labels }` );
+		app.clockPaused = true; app.timeM = 0; // closing the chart ( above ) restarted the world clock: the bodies' phases then depend on the wall time, and a planet behind the hole is a lensed arc with no pixel under its centroid
 		app.setLabels( true );
 		app.selectByName( 'quest-hud' );
 		placeCamera( app, new Vector3( 0, 6, 38 ), new Vector3( 0, 0, 0 ) );
@@ -368,6 +369,58 @@ async function run() {
 		check( 'labels: they stay on while the interface is hidden ( L is the only switch )', app.tags.length > 0 && app.hud.tagLayer.count > 0 && app.hud.hidden === true, `${ app.tags.length } tags, tag layer ${ app.hud.tagLayer.count }` );
 		ui.setHidden( false );
 
+		// view switches keep the orientation: what is ahead stays ahead and the same way up ( 1 cockpit, 2 chase, 3 explore ), no frame turns over 30 degrees
+		{
+
+			const fu = () => { app.camera.updateMatrixWorld(); return [ new Vector3( 0, 0, - 1 ).applyQuaternion( app.camera.quaternion ), new Vector3( 0, 1, 0 ).applyQuaternion( app.camera.quaternion ) ]; };
+			const deg = ( a, b ) => a.angleTo( b ) * 180 / Math.PI;
+			const settle = async ( mode ) => { app.setMode( mode ); await frames( 8 ); };
+			const pose = async ( mode, eu ) => {
+
+				// a deliberate heading with pitch and roll in the view we start from
+				if ( mode === 'explore' ) { await settle( 'explore' ); app.fly.setPose( new Vector3( 5, 3, 30 ), eu.y, eu.x, eu.z ); } else { await settle( mode ); app.ship.quaternion.setFromEuler( eu ); app.shipControl.omega.set( 0, 0, 0 ); }
+				// the chase camera trails a sudden heading change ( a slerp ): start from the settled view
+				let last = fu()[ 0 ];
+				for ( let i = 0; i < 400; i ++ ) { await frames( 2 ); const f = fu()[ 0 ]; const moved = deg( last, f ); last = f; if ( moved < 0.01 && i > 3 ) break; }
+
+			};
+
+			const names = { cockpit: 1, chase: 2, explore: 3 };
+			const pairs = [ [ 'cockpit', 'chase' ], [ 'chase', 'cockpit' ], [ 'chase', 'explore' ], [ 'explore', 'chase' ], [ 'cockpit', 'explore' ], [ 'explore', 'cockpit' ] ];
+			const eus = [ new Euler( 0.3, 0.8, 0.5, 'YXZ' ), new Euler( - 0.4, - 2.4, 2.9, 'YXZ' ), new Euler( 0.1, 3.0, 0, 'YXZ' ) ];
+			const rows = [];
+			let worstF = 0, worstU = 0, worstStep = 0;
+			for ( const [ a, b ] of pairs ) for ( const eu of eus ) {
+
+				await pose( a, eu );
+				const [ f0, u0 ] = fu();
+				let prev = f0.clone();
+				app.setMode( b );
+				let step = 0;
+				for ( let i = 0; i < 40; i ++ ) { await frames( 1 ); const [ f ] = fu(); step = Math.max( step, deg( prev, f ) ); prev.copy( f ); }
+				const [ f1, u1 ] = fu();
+				const df = deg( f0, f1 ), du = deg( u0, u1 );
+				worstF = Math.max( worstF, df ); worstU = Math.max( worstU, du ); worstStep = Math.max( worstStep, step );
+				rows.push( `${ names[ a ] }->${ names[ b ] } fwd ${ df.toFixed( 2 ) } up ${ du.toFixed( 2 ) } step ${ step.toFixed( 2 ) }` );
+
+			}
+
+			// C cycles explore -> chase -> cockpit -> explore: the orientation holds around the whole loop
+			await pose( 'explore', eus[ 1 ] );
+			const [ fc, uc ] = fu();
+			let cycF = 0, cycU = 0, cycStep = 0, pf = fc.clone();
+			for ( let k = 0; k < 3; k ++ ) {
+
+				app.cycleMode();
+				for ( let i = 0; i < 30; i ++ ) { await frames( 1 ); const [ f ] = fu(); cycStep = Math.max( cycStep, deg( pf, f ) ); pf.copy( f ); }
+				if ( k === 2 ) { const [ f, u ] = fu(); cycF = deg( fc, f ); cycU = deg( uc, u ); }
+
+			}
+
+			check( 'views: every switch ( 1, 2, 3 in both directions ) keeps forward within 5 degrees and up within 10, no frame turns over 30', worstF < 5 && worstU < 10 && worstStep < 30 && cycF < 5 && cycU < 10 && cycStep < 30, `worst fwd ${ worstF.toFixed( 2 ) }, up ${ worstU.toFixed( 2 ) }, step ${ worstStep.toFixed( 2 ) }; C loop fwd ${ cycF.toFixed( 2 ) } up ${ cycU.toFixed( 2 ) } step ${ cycStep.toFixed( 2 ) }; ` + rows.join( '; ' ) );
+
+		}
+
 		// ship controls: arrows steer in every view, S is reverse thrust
 		for ( const view of [ 'chase', 'cockpit' ] ) {
 
@@ -376,27 +429,28 @@ async function run() {
 			await frames( 10 );
 			const q0 = app.ship.quaternion.clone();
 			keyEv( 'keydown', 'ArrowRight' );
-			await frames( 30 );
+			await until( () => Math.abs( app.shipControl.omega.y ) > 0.02, 40000 ); // the jets spool the rate up at about 4 deg/s^2 ( the frame loop may run slowly under load )
 			const yawOmega = app.shipControl.omega.y;
 			keyEv( 'keyup', 'ArrowRight' );
+			await until( () => Math.abs( app.shipControl.omega.y ) < 1e-6, 90000 ); // the damper brings it back to rest
 			keyEv( 'keydown', 'ArrowUp' );
-			await frames( 30 );
+			await until( () => Math.abs( app.shipControl.omega.x ) > 0.02, 40000 );
 			const pitchOmega = app.shipControl.omega.x;
 			keyEv( 'keyup', 'ArrowUp' );
-			await frames( 5 );
-			check( `ship: arrow keys pitch and yaw in the ${ view } view ( Up pushes the nose down )`, yawOmega < - 0.3 && pitchOmega < - 0.3 && q0.angleTo( app.ship.quaternion ) > 0.1, `yaw rate ${ yawOmega.toFixed( 3 ) }, pitch rate ${ pitchOmega.toFixed( 3 ) }, turned ${ q0.angleTo( app.ship.quaternion ).toFixed( 3 ) } rad` );
+			await until( () => Math.abs( app.shipControl.omega.x ) < 1e-6, 90000 );
+			check( `ship: arrow keys pitch and yaw in the ${ view } view ( Up pushes the nose down ), rate-limited to 15 deg/s`, yawOmega < - 0.02 && pitchOmega < - 0.02 && Math.abs( yawOmega ) <= 15 * Math.PI / 180 + 1e-9 && Math.abs( pitchOmega ) <= 15 * Math.PI / 180 + 1e-9 && q0.angleTo( app.ship.quaternion ) > 0.003, `yaw rate ${ yawOmega.toFixed( 3 ) }, pitch rate ${ pitchOmega.toFixed( 3 ) }, turned ${ q0.angleTo( app.ship.quaternion ).toFixed( 3 ) } rad` );
 
 		}
 
 		const selBefore = app.selected;
 		keyEv( 'keydown', 'KeyS' );
-		await frames( 5 );
+		await until( () => app._flightCtl.throttle < - 0.02, 40000 ); // the engine spools toward full over about 2 s
 		const thr = app._flightCtl.throttle;
 		const shiftOn = ( keyEv( 'keydown', 'ShiftLeft' ), await frames( 3 ), app._flightCtl.afterburner );
 		keyEv( 'keyup', 'ShiftLeft' );
 		keyEv( 'keyup', 'KeyS' );
-		check( 'ship: S commands reverse thrust ( throttle -1 ), Shift adds the afterburner', thr === - 1 && shiftOn === true, `throttle ${ thr }, afterburner ${ shiftOn }` );
-		// walking: a proximity prompt near Mars, E talks, a click does not
+		check( 'ship: S commands reverse thrust ( a spooled negative throttle ), Shift adds the afterburner', thr < 0 && thr >= - 1 && shiftOn === true, `throttle ${ thr }, afterburner ${ shiftOn }` );
+		// walking: a proximity prompt near TARS, E talks ( not while the voice is Loading ), a click does not
 		{
 
 			app.setMode( 'cockpit' );
@@ -404,33 +458,37 @@ async function run() {
 			await frames( 10 );
 			const ck = app.cockpit;
 			let talks = 0;
-			const realTalk = ck.onMarsClick;
-			ck.onMarsClick = () => { talks ++; };
+			const realTalk = ck.onTarsClick;
+			ck.onTarsClick = () => { talks ++; };
 			app.setWalking( true );
-			const stand = ( dx, yaw ) => { ck.feet.set( MARS.base.x + dx, MARS.base.y, MARS.base.z ); ck.walkYaw = yaw; ck.walkPitch = 0; };
+			const stand = ( dx, yaw ) => { ck.feet.set( TARS.base.x + dx, TARS.base.y, TARS.base.z ); ck.walkYaw = yaw; ck.walkPitch = 0; };
 			const pill = () => ( { on: app.ui.$.ix.dataset.show === 'on', text: app.ui.$.ixt.textContent } );
 			stand( - 1.0, - Math.PI / 2 ); // one metre in front of him, facing him
 			await frames( 12 );
 			const near = pill(), tgt = ck.interactTarget();
-			check( 'interact: near Mars and facing him the pill appears with "Talk to Mars"', tgt && tgt.name === 'mars' && near.on && near.text === 'Talk to Mars', `${ tgt && tgt.name } ${ tgt && tgt.dist.toFixed( 2 ) } m, pill ${ JSON.stringify( near ) }` );
+			check( 'interact: near Tars and facing him the pill appears, "Loading" until his voice is ready, then "Talk to TARS"', tgt && tgt.name === 'tars' && near.on && ( near.text === 'Talk to TARS' || near.text === 'Loading' ), `${ tgt && tgt.name } ${ tgt && tgt.dist.toFixed( 2 ) } m, pill ${ JSON.stringify( near ) }` );
 			{
 
-				// his build: 1.45 m tall, a body mesh plus a head mesh that tilts and turns with the visor and ring only while he speaks
-				const deg = 180 / Math.PI, sc = ck.screens.mars;
-				sc.queue.length = 0; sc.talk = 0;
-				for ( let i = 0; i < 120; i ++ ) ck._marsHead( 0.05 );
-				const rest = { yaw: ck.turn.yaw * deg, tilt: ck.turn.tilt * deg };
-				sc.talk = 5;
-				for ( let i = 0; i < 120; i ++ ) ck._marsHead( 0.05 );
-				const talking = { yaw: ck.turn.yaw * deg, tilt: ck.turn.tilt * deg };
-				sc.talk = 0;
-				for ( let i = 0; i < 160; i ++ ) ck._marsHead( 0.05 );
-				const after = { yaw: ck.turn.yaw * deg, tilt: ck.turn.tilt * deg };
-				const pos = ck.ship.parts.cockpit_mars.geometry.attributes.position;
-				let top = - Infinity;
-				for ( let i = 0; i < pos.count; i ++ ) top = Math.max( top, pos.getY( i ) );
-				check( 'mars: 1.45 m tall, a body mesh and a head mesh ( the visor and the ring turn with the head )', MARS.h === 1.45 && Math.abs( top - ( MARS.base.y + 1.135 ) ) < 0.01 && ck.marsHead && ck.marsParts.length === 4 && ck.marsParts.includes( ck.meshes.mars ), `h ${ MARS.h }, body top ${ ( top - MARS.base.y ).toFixed( 3 ) } m` );
-				check( 'mars: still at rest, head turns up to 15 and tilts up to 4 degrees while he speaks, then settles', Math.abs( rest.yaw ) < 0.01 && Math.abs( rest.tilt ) < 0.01 && Math.abs( talking.tilt - 4 ) < 0.05 && Math.abs( talking.yaw ) <= 15.001 && Math.abs( after.yaw ) < 0.01 && Math.abs( after.tilt ) < 0.01, `rest ${ JSON.stringify( rest ) } talking ${ JSON.stringify( talking ) } after ${ JSON.stringify( after ) }` );
+				// his model: public/tars/tars.glb, eight segments and a display; nothing turns, and the segments shift only while audio plays
+				const deg = 180 / Math.PI, sc = ck.screens.tars;
+				const model = await ck.loadTarsModel();
+				const segs = ck.rig.segments, s0 = segs[ 0 ];
+				sc.queue.length = 0;
+				for ( let i = 0; i < 120; i ++ ) ck._tarsMotion( 0.05 );
+				const rest = ck.rig.pose.turn * deg, restPos = s0 ? s0.mesh.position.clone() : null, restQ = s0 ? s0.mesh.quaternion.clone() : null;
+				sc.push( 'a text push with no audio' );
+				sc.say( 'another text push with no audio' );
+				for ( let i = 0; i < 120; i ++ ) ck._tarsMotion( 0.05 );
+				const pushed = ck.rig.amp, stillAfterPush = s0 && s0.mesh.position.distanceTo( restPos ) < 1e-9;
+				sc.beginSpeech( 'audio is playing' ); sc.setLevel( 0.6 );
+				let maxMove = 0, maxTurn = 0;
+				for ( let i = 0; i < 120; i ++ ) { ck._tarsMotion( 0.05 ); maxMove = Math.max( maxMove, s0.mesh.position.distanceTo( restPos ) ); maxTurn = Math.max( maxTurn, s0.mesh.quaternion.angleTo( restQ ) * deg ); }
+				const talkingAmp = ck.rig.amp;
+				sc.endSpeech();
+				for ( let i = 0; i < 160; i ++ ) ck._tarsMotion( 0.05 );
+				const names = model ? model.meshes.map( ( m ) => m.node ) : [];
+				check( 'tars: the glb is loaded, eight segment nodes and a display, no procedural robot left', !! model && new Set( segs.map( ( s ) => s.i + '' + s.sign ) ).size === 8 && !! model.display && names.includes( 'tars_display' ) && TARS.h === 1.83 && ! ck.tarsHead && ! ck.ship.parts.cockpit_tars && ! ck.meshes.tars, `segment meshes ${ segs.length }, meshes ${ names.length }` );
+				check( 'tars: no motion at rest or on a text push, a few centimetres and degrees while audio plays, settles after', rest === 0 && pushed === 0 && stillAfterPush && talkingAmp > 0.99 && maxMove > 0.002 && maxMove <= 0.03 && maxTurn > 0.5 && maxTurn <= 5 && ck.rig.amp === 0 && s0.mesh.position.distanceTo( restPos ) < 1e-6, `rest ${ rest }, after push amp ${ pushed }, move ${ maxMove.toFixed( 4 ) } m, turn ${ maxTurn.toFixed( 2 ) } deg` );
 
 			}
 
@@ -438,7 +496,7 @@ async function run() {
 			pointer( app, 'pointerdown', w, h );
 			pointer( app, 'pointerup', w, h );
 			await frames( 6 );
-			check( 'interact: a click on the canvas does not talk to Mars', talks === 0, 'talks ' + talks );
+			check( 'interact: a click on the canvas does not talk to Tars', talks === 0, 'talks ' + talks );
 			stand( - 1.0, - Math.PI / 2 + 1.2 ); // the same spot, turned 69 degrees away
 			await frames( 12 );
 			const turned = ck.interactTarget();
@@ -448,7 +506,22 @@ async function run() {
 			const far = ck.interactTarget();
 			check( 'interact: farther than 1.6 m the pill is gone', ! far && app.ui.$.ix.dataset.show === 'off', JSON.stringify( far ) );
 			stand( - 1.0, - Math.PI / 2 );
-			await frames( 12 );
+			{
+
+				// while his voice loads the pill reads Loading with no key hint, and E does nothing
+				const realLoading = ck.tarsLoading;
+				ck.tarsLoading = () => true;
+				await frames( 12 );
+				const lp = { text: app.ui.$.ixt.textContent, state: app.ui.$.ix.dataset.state, kbd: getComputedStyle( app.ui.$.ix.querySelector( 'kbd' ) ).display };
+				await tap( 'KeyE' );
+				check( 'interact: while the voice loads the pill reads Loading, shows no key hint, and E does nothing', lp.text === 'Loading' && lp.state === 'loading' && lp.kbd === 'none' && talks === 0, JSON.stringify( lp ) + ' talks ' + talks );
+				ck.tarsLoading = realLoading;
+				for ( let i = 0; i < 400 && app.tarsVoice && app.tarsVoice.loading; i ++ ) await frames( 3 );
+				await frames( 12 );
+				check( 'interact: once the manifest and greeting are decoded the pill reads Talk to TARS', app.ui.$.ixt.textContent === 'Talk to TARS' && app.ui.$.ix.dataset.state === 'ready', app.ui.$.ixt.textContent );
+
+			}
+
 			const kd = app.ui.$.ix.dataset.show === 'on';
 			await tap( 'KeyE' );
 			check( 'interact: E opens his conversation', kd && talks === 1, 'talks ' + talks );
@@ -462,7 +535,7 @@ async function run() {
 			const heldFly = app.fly.velocity.lengthSq();
 			keyEv( 'keyup', 'KeyE' );
 			app.setWalking( false );
-			ck.onMarsClick = realTalk;
+			ck.onTarsClick = realTalk;
 			app.setMode( 'explore' );
 			await frames( 10 );
 			const y0 = app.camera.position.y;
@@ -503,7 +576,7 @@ async function run() {
 			app.setMode( 'chase' ); await frames( 6 );
 			app.ui.openReset(); await frames( 2 );
 			await tap( 'KeyM' ); await tap( 'KeyT' ); await tap( 'Period' );
-			const under = { map: app.nav.map.active, hold: app.nav.hold.mode, warp: app.nav.warpReq };
+			const under = { map: app.nav.map.active, hold: app.nav.hold.mode, warp: app.flight.warpLevel };
 			app.ui.closeReset( false ); await frames( 2 );
 			await tap( 'KeyM' );
 			const after = app.nav.map.active;
@@ -536,6 +609,94 @@ async function run() {
 			const maxShown = Math.max( ...rec.map( ( r ) => r.shown ) );
 			check( 'ship idle: plumes and throat glow are hidden at zero throttle for the whole 30 s', maxShown === 0 && lenLate <= lenEarly * 1.02 + 1e-6, `${ maxShown } plume or throat meshes visible, length ${ lenEarly.toFixed( 4 ) } -> ${ lenLate.toFixed( 4 ) }` );
 			check( 'ship idle: no thrust audio level is sent', heard.length > 100 && maxHeard === 0, `${ heard.length } audio frames, max thrust ${ maxHeard }` );
+
+		}
+
+		// regression: after a reset ( R, Enter ) the craft sits still in attitude and its motion reads as forward travel: the nose is along
+		// the orbital velocity, no spin carried over, no hold left engaged, nothing yaws on its own
+		{
+
+			app.setMode( 'chase' );
+			await frames( 10 );
+			const sc = app.shipControl;
+			sc.omega.set( 0.3, 0.4, 0.2 ); sc.stick.set( 0.6, - 0.6, 0 ); sc.engine = 0.7; app.nav.hold.mode = 'retrograde'; // a ship that was turning, firing and holding
+			app.ui.openReset(); await frames( 2 );
+			window.dispatchEvent( new KeyboardEvent( 'keydown', { code: 'Enter', key: 'Enter', bubbles: true } ) ); await frames( 2 ); // the real dialog path: Enter confirms
+			await frames( 6 );
+			const noseOf = () => new Vector3( 0, 0, - 1 ).applyQuaternion( app.ship.quaternion );
+			const p0 = app.ship.position.clone(), n0 = noseOf();
+			let maxOmega = 0, maxEngine = 0;
+			const t0 = performance.now();
+			let mid = null;
+			while ( performance.now() - t0 < 5000 ) {
+
+				await frames( 1 );
+				maxOmega = Math.max( maxOmega, sc.omega.length() );
+				maxEngine = Math.max( maxEngine, Math.abs( sc.engine ) );
+				if ( ! mid && performance.now() - t0 > 600 ) mid = app.ship.position.clone();
+
+			}
+
+			const n1 = noseOf(), travel = mid.clone().sub( p0 ).normalize();
+			const turned = n0.angleTo( n1 ) * 180 / Math.PI, offMotion = n0.angleTo( travel ) * 180 / Math.PI;
+			check( 'reset: 5 s with no input, the nose does not turn and the angular rate stays zero', turned < 0.5 && maxOmega === 0 && maxEngine === 0 && app.nav.hold.mode === 'off', `nose turned ${ turned.toFixed( 3 ) } deg, max angular rate ${ maxOmega }, max engine ${ maxEngine }, hold ${ app.nav.hold.mode }` );
+			check( 'reset: the nose points along the direction of travel ( the start reads as forward flight )', offMotion < 2, `${ offMotion.toFixed( 2 ) } deg between the nose and the motion over the first 0.6 s` );
+
+		}
+
+		// free look ( F in chase ): no engine, no speed change, no warp or hold keys, the craft does not turn while the camera orbits; F again gives the controls back
+		{
+
+			app.setMode( 'chase' );
+			await frames( 20 );
+			const key = ( type, code ) => window.dispatchEvent( new KeyboardEvent( type, { code, key: code.replace( 'Key', '' ).toLowerCase(), bubbles: true } ) );
+			const tap = async ( code ) => { key( 'keydown', code ); await frames( 2 ); key( 'keyup', code ); await frames( 2 ); };
+			const sc = app.shipControl, fl = app.shipCamera.free;
+			app.flight.warpLevel = 1;
+			sc.engine = 0.8; // a burn in progress when F is pressed
+			await tap( 'KeyF' );
+			const on = fl.on, engineAtOnce = sc.engine;
+			const q0 = app.ship.quaternion.clone(), s0 = app.flight.speedC, hold0 = app.nav.hold.mode;
+			key( 'keydown', 'KeyW' ); key( 'keydown', 'ShiftLeft' );
+			let maxEngine = 0;
+			for ( let i = 0; i < 90; i ++ ) { app.input.look.x += 6; app.input.look.y += 2; await frames( 1 ); maxEngine = Math.max( maxEngine, Math.abs( sc.engine ) ); }
+			await tap( 'Period' ); await tap( 'Comma' ); await tap( 'Period' ); await tap( 'KeyY' ); // a hold key ( prograde )
+			key( 'keyup', 'KeyW' ); key( 'keyup', 'ShiftLeft' );
+			const turned = app.ship.quaternion.angleTo( q0 ) * 180 / Math.PI, dSpeed = Math.abs( app.flight.speedC - s0 );
+			check( 'free look: W and the afterburner give no engine spool ( cut at once ), no speed change, the craft does not turn', on && engineAtOnce === 0 && maxEngine === 0 && dSpeed < 1e-4 && turned < 0.01, `on ${ on }, engine at F ${ engineAtOnce }, max ${ maxEngine }, speed change ${ dSpeed.toExponential( 2 ) } c, turned ${ turned.toFixed( 4 ) } deg` );
+			check( 'free look: Period and Comma leave the warp level, a hold key leaves the hold', app.flight.warpLevel === 1 && app.nav.hold.mode === hold0, `warp ${ app.flight.warpLevel }, hold ${ app.nav.hold.mode }` );
+			await tap( 'KeyF' );
+			await frames( 20 );
+			key( 'keydown', 'KeyW' );
+			let spun = 0;
+			for ( let i = 0; i < 60; i ++ ) { await frames( 1 ); spun = Math.max( spun, sc.engine ); }
+			key( 'keyup', 'KeyW' );
+			check( 'free look: F again gives the controls back ( W spools the engine )', ! fl.on && spun > 0.2, `free ${ fl.on }, engine reached ${ spun.toFixed( 2 ) }` );
+			await frames( 150 ); // let the spool fall
+
+		}
+
+		// the same reset made in explore: the free camera looks elsewhere, and the first chase view still shows the nose along the orbital velocity
+		{
+
+			app.setMode( 'explore' );
+			await frames( 10 );
+			app.fly.setPose( new Vector3( 12, 9, - 20 ), 2.2, - 0.3 ); // a heading nowhere near the orbit
+			await frames( 3 );
+			app.ui.openReset(); await frames( 2 );
+			window.dispatchEvent( new KeyboardEvent( 'keydown', { code: 'Enter', key: 'Enter', bubbles: true } ) ); await frames( 2 );
+			await frames( 4 );
+			app.fly.setPose( new Vector3( 12, 9, - 20 ), 2.2, - 0.3 ); // the free camera flies about after the reset, before the view switch
+			await frames( 3 );
+			app.setMode( 'chase' );
+			await frames( 3 );
+			const noseOf = () => new Vector3( 0, 0, - 1 ).applyQuaternion( app.ship.quaternion );
+			const p0 = app.ship.position.clone(), n0 = noseOf();
+			await new Promise( ( r ) => setTimeout( r, 700 ) );
+			await frames( 2 );
+			const travel = app.ship.position.clone().sub( p0 ).normalize();
+			const off = n0.angleTo( travel ) * 180 / Math.PI;
+			check( 'reset in explore, then chase: the nose is along the orbital velocity, not the free camera heading', app.mode === 'chase' && off < 2, `${ off.toFixed( 2 ) } deg between the nose and the motion; mode ${ app.mode }` );
 
 		}
 

@@ -1,6 +1,6 @@
 # Ramnets Universe
 
-Ramnets Universe turns RamNet's public GitHub (https://github.com/Ramnet-Lab) into a spinning black hole you can fly around in the browser. Each repository is a planet, bent and smeared by gravitational lensing as it passes behind the hole. The accounts that RamNet follows are other systems, reached through wormholes. You sit in a ship's cockpit with a co-pilot named Mars, who reads out recent activity from the account.
+Ramnets Universe turns RamNet's public GitHub (https://github.com/Ramnet-Lab) into a spinning black hole you can fly around in the browser. Each repository is a planet, bent and smeared by gravitational lensing as it passes behind the hole. The accounts that RamNet follows are other systems, reached through wormholes. You sit in a ship's cockpit with a co-pilot named Tars, who reads out recent activity from the account.
 
 Live: https://ghzgod.github.io/ramnets-universe/
 
@@ -14,7 +14,7 @@ Live: https://ghzgod.github.io/ramnets-universe/
 | Mouse drag | Look around. In the chase view the mouse steers; in the cockpit, drag to turn your head |
 | Arrow keys | Steer the ship. Up pushes the nose down and Down pulls it up, like a flight stick; Left and Right turn |
 | Mouse wheel | Scrolls the screen you are pointing at in the cockpit |
-| Click Mars in the cockpit | Click Mars in the cockpit to hear him. The first time loads his voice (about 90 MB, once); lines stay text if it cannot load |
+| Click Tars in the cockpit | Click Tars in the cockpit to hear him. The first time loads his voice (about 90 MB, once); lines stay text if it cannot load |
 | 1, 2, 3 | Cockpit, chase and explore views |
 | C | Cycle explore, chase, cockpit |
 | 0 | Return home (when you are in another system) |

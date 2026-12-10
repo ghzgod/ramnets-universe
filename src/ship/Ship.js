@@ -1,7 +1,7 @@
 import { Group, Mesh, Vector3, Quaternion, Matrix4 } from '../engine/index.js';
 import { LAYERS } from '../engine/render/SceneRenderer.js';
-import '../cockpit/marsPlace.js';
-import { marsMaterial, lampMaterial as cockpitLampMaterial } from '../cockpit/CockpitMaterials.js';
+import '../cockpit/tarsPlace.js';
+import { lampMaterial as cockpitLampMaterial } from '../cockpit/CockpitMaterials.js';
 import { buildCockpitGeometry } from '../cockpit/CockpitBuild.js';
 import { RCS_THRUSTERS, NOZZLES, EXIT_Z, THROAT_Z, COCKPIT_EYE, HULL_OFFSET, plumeGeometry, exhaustGeometry, throatGeometry } from './ShipGeometry.js';
 import { plumeMaterial, exhaustMaterial, throatMaterial, installSpaceLighting, tideActive } from './ShipMaterials.js';
@@ -71,7 +71,7 @@ export class Ship {
 
 	}
 
-	// the whole craft, built the first time it is drawn or entered: the Mars and lamp meshes at once, the model from
+	// the whole craft, built the first time it is drawn or entered: the Tars and lamp meshes at once, the model from
 	// public/ship/craft.glb as soon as it is decoded ( `craftReady` resolves then )
 	build() {
 
@@ -81,9 +81,9 @@ export class Ship {
 		const blackbody = this.blackbody;
 		const geo = this.geometry = { plume: plumeGeometry(), exhaust: exhaustGeometry(), throat: throatGeometry() };
 		const ck = buildCockpitGeometry();
-		this.cockpitQuads = ck.quads; // screen quads and Mars, ship space
-		const cmat = this.cockpitMaterials = { mars: marsMaterial(), lamps: cockpitLampMaterial() };
-		for ( const k of [ 'mars', 'lamps' ] ) this.addInterior( 'cockpit_' + k, new Mesh( ck[ k ], cmat[ k ] ) );
+		this.cockpitQuads = ck.quads; // screen quads and Tars, ship space
+		const cmat = this.cockpitMaterials = { lamps: cockpitLampMaterial() };
+		this.addInterior( 'cockpit_lamps', new Mesh( ck.lamps, cmat.lamps ) );
 		this.craftReady = this.preload().then( () => this._attachCraft() );
 
 		// engine exhaust per duct: a throat glow quad inside plus three nested violet-blue sheaths
@@ -163,7 +163,7 @@ export class Ship {
 
 	}
 
-	// an eye-frame mesh ( dash, seat, screens, Mars ): never culled, no shadow, hidden while the tide stretches the hull
+	// an eye-frame mesh ( dash, seat, screens, Tars ): never culled, no shadow, hidden while the tide stretches the hull
 	addInterior( key, mesh ) {
 
 		mesh.name = 'ship ' + key;

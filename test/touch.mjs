@@ -11,9 +11,10 @@ const root = resolve( dirname( fileURLToPath( import.meta.url ) ), '..' );
 const OUT = process.env.SHOT_DIR || resolve( import.meta.dirname, '.shots/touch_v1' );
 mkdirSync( OUT, { recursive: true } );
 const PORT = Number( process.env.TEST_PORT || 5197 );
-const server = await createServer( { root, logLevel: 'error', server: { host: '127.0.0.1', port: PORT, strictPort: true } } );
+const server = await createServer( { root, logLevel: 'error', server: { host: '127.0.0.1', port: PORT, strictPort: true, hmr: false, watch: null } } );
 await server.listen();
-const browser = await chromium.launch( { channel: 'chrome', headless: true, args: [ '--enable-unsafe-webgpu' ] } );
+const linux = process.platform === 'linux'; // Linux ( the job-runner container ): bundled headless shell, WebGPU through Vulkan; macOS: installed Chrome
+const browser = await chromium.launch( linux ? { headless: true, args: [ '--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-angle=vulkan', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required' ] } : { channel: 'chrome', headless: true, args: [ '--enable-unsafe-webgpu' ] } );
 let failed = 0;
 const check = ( name, pass, detail ) => { console.log( `${ pass ? 'PASS' : 'FAIL' } ${ name }: ${ detail }` ); if ( ! pass ) failed ++; };
 const wait = ( ms ) => new Promise( ( r ) => setTimeout( r, ms ) );
@@ -144,6 +145,41 @@ try {
 	const cl1 = await S( () => ( { y: __app.cockpit.yawT, l: __app.input.look.x } ) );
 	check( 'phone cockpit: one-finger drag looks around the cabin (head yaw), input not double applied', Math.abs( cl1.y - cl ) > 0.05, `yawT ${ cl.toFixed( 3 ) } -> ${ cl1.y.toFixed( 3 ) }, pending look ${ cl1.l }` );
 	check( 'phone cockpit: thrust buttons visible, legend says look around', await S( () => getComputedStyle( document.querySelector( '[data-thrust]' ) ).display !== 'none' && document.querySelector( '[data-hotkeys]' ).textContent.includes( 'Drag: look around' ) ), 'ok' );
+	{
+
+		// TARS pill on a phone: no key cap, Loading cannot be tapped, then a tap talks
+		const tp = await S( async () => {
+
+			const { TARS } = await import( '/src/cockpit/layout.js' );
+			const ck = __app.cockpit, wait = ( ms ) => new Promise( ( r ) => setTimeout( r, ms ) );
+			__app.setWalking( true );
+			ck.feet.set( TARS.base.x - 1, TARS.base.y, TARS.base.z );
+			ck.walkYaw = - Math.PI / 2; ck.walkPitch = 0;
+			const real = ck.tarsLoading, realClick = ck.onTarsClick;
+			let talks = 0;
+			ck.onTarsClick = () => { talks ++; };
+			const pill = document.querySelector( '[data-interact] button' ), ix = document.querySelector( '[data-interact]' );
+			ck.tarsLoading = () => true;
+			await wait( 600 );
+			const a = { text: pill.textContent.trim(), kbd: getComputedStyle( pill.querySelector( 'kbd' ) ).display, disabled: pill.disabled };
+			pill.click(); window.dispatchEvent( new KeyboardEvent( 'keydown', { code: 'KeyE' } ) );
+			await wait( 300 );
+			const tapsLoading = talks;
+			ck.tarsLoading = () => false;
+			await wait( 600 );
+			const b = { text: pill.textContent.trim(), disabled: pill.disabled, show: ix.dataset.show };
+			pill.click();
+			await wait( 200 );
+			const out = { a, b, tapsLoading, talks };
+			ck.tarsLoading = real; ck.onTarsClick = realClick;
+			__app.setWalking( false );
+			return out;
+
+		} );
+		check( 'phone cockpit: the TARS pill reads Loading with no key cap and a tap does nothing, then Talk to TARS and a tap talks', tp.a.text === 'Loading' && tp.a.kbd === 'none' && tp.a.disabled && tp.tapsLoading === 0 && tp.b.text === 'Talk to TARS' && ! tp.b.disabled && tp.talks === 1, JSON.stringify( tp ) );
+
+	}
+
 	await page.screenshot( { path: `${ OUT }/phone_cockpit.png` } );
 	await page.close();
 

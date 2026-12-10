@@ -110,7 +110,7 @@
 .ru-ui .btn .short { display: none; }
 
 /* hotkey legend: bottom left, stacked above the dock. Hidden while the sound panel is open, on the phone, and with the interface ( it lives in the fade layer ). */
-.ru-ui .hotkeys { position: absolute; left: 32px; bottom: 68px; display: grid; grid-template-columns: max-content max-content; column-gap: 12px; row-gap: 3px; align-items: center; font: 400 13px/1 var(--body); color: var(--ink2); white-space: nowrap; pointer-events: none; z-index: 2; }
+.ru-ui .hotkeys { position: absolute; left: 32px; bottom: 76px; display: grid; grid-template-columns: max-content max-content; column-gap: 12px; row-gap: 3px; align-items: center; font: 400 13px/1 var(--body); color: var(--ink2); white-space: nowrap; pointer-events: none; z-index: 2; }
 .ru-ui:not([data-touch="on"]) .hotkeys { padding: 10px 12px; margin: 0 0 -4px -12px; background: rgba(10, 11, 12, .55); border: 1px solid var(--hair); border-radius: var(--r); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); } /* the lit cabin wall or the disk can sit behind the legend */
 .ru-ui .hotkeys .k { display: flex; gap: 4px; justify-self: end; }
 .ru-ui .hotkeys kbd { font: 400 11px/1 var(--num); color: var(--ink); border: 1px solid var(--hair); border-radius: 4px; padding: 4px 6px; min-width: 22px; text-align: center; background: var(--panel); }
@@ -173,9 +173,20 @@
 .ru-ui .interact button { display: flex; align-items: center; gap: 10px; height: 38px; padding: 0 16px 0 10px; border: 1px solid var(--hair); border-radius: 999px; background: rgba(10, 11, 12, .55); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); color: var(--ink); font: 400 14px/1 var(--body); white-space: nowrap; pointer-events: none; }
 .ru-ui .interact[data-show="on"] button { pointer-events: auto; }
 .ru-ui .interact kbd { font: 400 11px/1 var(--num); color: var(--ink); border: 1px solid var(--hair); border-radius: 4px; padding: 4px 6px; min-width: 22px; text-align: center; background: var(--panel); }
+.ru-ui .interact[data-state="loading"] kbd { display: none; }
+.ru-ui .interact[data-state="loading"] button { padding-left: 16px; color: var(--ink-dim, var(--ink)); pointer-events: none; cursor: default; }
 .ru-ui[data-touch="on"] .interact { bottom: 24px; }
 .ru-ui[data-touch="on"] .interact button { height: 44px; padding: 0 20px; }
 .ru-ui[data-touch="on"] .interact kbd { display: none; }
+.ru-ui .freelook button { gap: 8px; }
+.ru-ui .freelook .t { color: var(--ink); }
+.ru-ui .freelook .h { color: var(--ink2); }
+.ru-ui .freelook[data-show="on"] button { pointer-events: none; }
+.ru-ui[data-touch="on"] .freelook { bottom: 76px; }
+.ru-ui[data-touch="on"] .freelook[data-show="on"] button { pointer-events: auto; }
+.ru-ui[data-touch="on"] .freelook .h { display: none; }
+.ru-ui .tbtn.lookbtn { display: none; }
+.ru-ui[data-touch="on"][data-camera="chase"] .tbtn.lookbtn { display: flex; }
 .ru-ui .sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .ru-ui .confirm h3 { font: 600 18px/24px var(--body); }
 .ru-ui .confirm p { font: 400 14px/20px var(--body); color: var(--ink2); margin-top: 8px; }
@@ -327,7 +338,7 @@
 	.ru-ui .nb-hold { min-width: 52px; height: 28px; }
 	.ru-ui .nb-hold .long { display: none; }
 	.ru-ui .nb-hold .short { display: inline; }
-	.ru-ui .nb-read { left: 50%; right: auto; bottom: calc(100% + 3px); transform: translateX(-50%); flex-direction: row; align-items: baseline; gap: 8px; }
+	.ru-ui .nb-read { left: 50%; right: auto; bottom: calc(100% + 3px); transform: translateX(-50%); flex-direction: column; align-items: center; gap: 0; } /* stacked: in a row the speed and the warp run out over the hold buttons either side of the ball */
 	.ru-ui .navhud[data-compact="1"] { left: 14px; right: 14px; top: 100px; transform: none; flex-wrap: wrap; justify-content: flex-start; }
 	.ru-ui .nodepanel { left: 14px; right: 14px; bottom: 14px; width: auto; }
 }

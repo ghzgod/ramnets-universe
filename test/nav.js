@@ -1,18 +1,22 @@
 // Orbital navigation tests, run in headless Chrome by test/run.mjs (node test/run.mjs nav). CPU only: the prediction, the on-rails
 // stepper, the sphere of influence, the maneuver node, the toggle-off identity against the recorded flight, the worker's main-thread cost.
 import * as K from '../src/physics/kerrCPU.js';
-import { ShipFlight } from '../src/flight/ShipFlight.js';
+import { ShipFlight, BETA_CRUISE, GAMMA_MAX, THRUST } from '../src/flight/ShipFlight.js';
 import { pointToOut } from '../src/flight/charts.js';
 import { predict, STRIDE } from '../src/nav/predict.js';
 import { Predictor } from '../src/nav/Predictor.js';
 import { soiRadius, frameRadius, bodyMass, orbitOmega, SOI_FLOOR_RADII, MASS_LO, MASS_HI } from '../src/nav/bodies.js';
 import { PlanetField } from '../src/nav/field.js';
 import { shipMotion, makeMotion } from '../src/nav/frame.js';
-import { warpAllowed } from '../src/nav/warp.js';
+import { stepWarp, WARPS } from '../src/nav/warp.js';
 import { Hold } from '../src/nav/hold.js';
 import { Nav } from '../src/nav/Nav.js';
 import { Quaternion } from '../src/engine/math/index.js';
 import { runScenario } from './fixtures/flightScenario.js';
+import { MILLER_REPO, MILLER_ORBIT } from '../src/data/special.js';
+import { planSystem, bodyParams } from '../src/data/seed.js';
+import { circularClockRate } from '../src/physics/orbits.js';
+import { buildNavModel } from '../src/nav/bodies.js';
 
 const checks = []; window.__checks = checks;
 const check = ( name, pass, detail ) => checks.push( { name, pass: !! pass, detail } );
@@ -92,8 +96,8 @@ const simAt = ( r ) => { const f = new ShipFlight(); const s = f.s, q = K.circul
 	let worst = 0;
 	for ( const [ a, m ] of [ [ 20, MASS_LO ], [ 35, 1e-4 ], [ 60, MASS_HI ], [ 12, 5e-5 ] ] ) worst = Math.max( worst, Math.abs( soiRadius( a, m ) / ( a * Math.pow( m, 0.4 ) ) - 1 ) );
 	check( 'SOI radius is a ( m / M )^( 2 / 5 )', worst < 1e-12 && Math.abs( soiRadius( 40, 1e-4, 2 ) - 40 * Math.pow( 0.5e-4, 0.4 ) ) < 1e-12, `worst relative error ${ worst.toExponential( 1 ) }; a = 40, m = 1e-4: ${ fmt( soiRadius( 40, 1e-4 ) ) } M` );
-	const soi = soiRadius( 40, 1e-4 ), small = frameRadius( soi, 5 );
-	check( 'the working frame is never inside 5 planet radii, soiRadius stays pure', small === Math.max( soi, SOI_FLOOR_RADII * 5 ) && frameRadius( soi, 0.01 ) === soi && bodyMass( 0 ) === MASS_LO && Math.abs( bodyMass( 1000 ) / MASS_HI - 1 ) < 1e-9, `soi ${ fmt( soi ) } M, frame for radius 5 ${ fmt( small ) } M` );
+	const soi = soiRadius( 40, 1e-4 ), small = frameRadius( soi, 1.5 ), giant = frameRadius( soi, 4 );
+	check( 'the working frame is 5 planet radii up to 1.5 M, a giant tapers to 2.5 more per radius ( inside the planet-to-planet gap ), soiRadius stays pure', small === Math.max( soi, SOI_FLOOR_RADII * 1.5 ) && Math.abs( giant - ( 7.5 + 2.5 * 2.5 ) ) < 1e-12 && giant > 3 * 4 && frameRadius( soi, 0.01 ) === soi && bodyMass( 0 ) === MASS_LO && Math.abs( bodyMass( 1000 ) / MASS_HI - 1 ) < 1e-9, `soi ${ fmt( soi ) } M, frame for radius 1.5 ${ fmt( small ) } M, radius 4 ${ fmt( giant ) } M` );
 
 	// and the prediction meets it: a ship on a planet's orbit, offset by 0.7 of the frame, goes in and out at the frame radius
 	const r = 40, mass = 1e-4, rad = 0.6, s = soiRadius( r, mass ), fr = frameRadius( s, rad );
@@ -232,10 +236,78 @@ const simAt = ( r ) => { const f = new ShipFlight(); const s = f.s, q = K.circul
 
 {
 
-	// F4: the warp drops out ahead of the strong field
-	const base = { warp: 1000, r: 30, rHorizon: 1.9, tau: 0, burnStart: Infinity, timeRate: 1 };
-	const near = warpAllowed( { ...base, events: [ { kind: 'inner', tau: 20 } ] } ), far = warpAllowed( { ...base, events: [ { kind: 'inner', tau: 1e6 } ] } );
-	check( 'F4 the warp drops to 1x ahead of the inner event', near === 1 && far === 1000, `inner in 20 M: x${ near }, inner far off: x${ far }` );
+	// the warp drive: a level that acts only under W, time always at 1x
+	const DT = 1 / 60, ctlFor = ( throttle, extra = {} ) => ( { forward: [ 0, 0, 1 ], up: [ 0, 1, 0 ], throttle, afterburner: false, ...extra } );
+	const at = ( level ) => { const f = new ShipFlight(); f.setPose( { world: [ 0, 0, 200 ], beta: 0, dir: [ 0, 0, 1 ], observer: 'zamo' } ); f.warpLevel = level; return f; };
+	const run = ( f, frames, ctl, dt = DT ) => { for ( let i = 0; i < frames; i ++ ) f.update( dt, ctl ); return f; };
+
+	// 1. idle: five Period taps change nothing over 5 s
+	const a = at( 1 ), b = at( 1 );
+	for ( let i = 0; i < 5; i ++ ) a.warpLevel = stepWarp( a.warpLevel, 1 );
+	run( a, 300, ctlFor( 0 ) ); run( b, 300, ctlFor( 0 ) );
+	const dPos = Math.hypot( ...a.positionOut.map( ( x, i ) => x - b.positionOut[ i ] ) ), dSpeed = Math.abs( a.speedC - b.speedC );
+	const dFwd = Math.hypot( ...a.forward.map( ( x, i ) => x - b.forward[ i ] ) );
+	check( 'warp drive: idle with Period tapped five times moves nothing over 5 s', a.warpLevel === 1000 && dPos === 0 && dSpeed === 0 && dFwd === 0 && a.s.tau === b.s.tau, `level ${ a.warpLevel }, position diff ${ dPos }, speed diff ${ dSpeed }, nose diff ${ dFwd }` );
+
+	// 2. W held: acceleration along the nose rises with the level, the speed cap rises with it, always under c
+	const acc = [], top = [], dir = [];
+	for ( const L of WARPS ) {
+
+		const f = at( L ), p0 = f.positionOut.slice();
+		run( f, 6, ctlFor( 1 ), 1 / 120 ); // 0.05 s wall = 0.5 M of proper time
+		acc.push( Math.atanh( f.speedC ) / ( 6 / 120 * f.timeRate ) ); // rapidity per M of proper time ( the proper acceleration, c per M )
+		const p1 = f.positionOut.slice(), d = p1.map( ( x, i ) => x - p0[ i ] ), dl = Math.hypot( ...d );
+		dir.push( d[ 2 ] / dl );
+		run( f, 1200, ctlFor( 1 ) ); // 20 s: 200 M
+		top.push( f.speedC );
+
+	}
+
+	check( 'warp drive: with W held a higher level gives a higher proper acceleration', acc.every( ( v, i ) => i === 0 || v > acc[ i - 1 ] * 0.999 ) && WARPS.slice( 0, 5 ).every( ( L, i ) => Math.abs( acc[ i ] / ( THRUST * L ) - 1 ) < 0.03 ), `rapidity per M ( THRUST x level ): ${ acc.map( ( v ) => fmt( v, 3 ) ).join( ', ' ) }` );
+	check( 'warp drive: the top speed rises with the level, level 1 holds 0.2 c, the top level nears the Lorentz cap, never c', Math.abs( top[ 0 ] - BETA_CRUISE ) < 0.01 && top.every( ( v, i ) => v < 1 && ( i === 0 || v > top[ i - 1 ] ) ) && Math.abs( 1 / Math.sqrt( 1 - top[ 5 ] ** 2 ) - GAMMA_MAX ) < 0.5, `speed in c: ${ top.map( ( v ) => fmt( v, 5 ) ).join( ', ' ) }` );
+	check( 'warp drive: the push is along the nose at every level', dir.every( ( c ) => c > 0.99 ), `cos to the nose: ${ dir.map( ( v ) => fmt( v, 5 ) ).join( ', ' ) }` );
+
+	// 3. Comma steps down and holds at 1; Period holds at the top
+	check( 'warp drive: Comma steps down, Period steps up, both stop at the ends', stepWarp( 1000, - 1 ) === 100 && stepWarp( 50, - 1 ) === 10 && stepWarp( 1, - 1 ) === 1 && stepWarp( 1000, 1 ) === 1000 && stepWarp( 1, 1 ) === 5, `${ stepWarp( 1000, - 1 ) } ${ stepWarp( 50, - 1 ) } ${ stepWarp( 1, - 1 ) } ${ stepWarp( 1000, 1 ) } ${ stepWarp( 1, 1 ) }` );
+
+	// 4. proper time runs at exactly 1x the wall clock times timeRate: idle, level 1000 under W, afterburner
+	const taus = [];
+	for ( const [ lvl, ctl ] of [ [ 1000, ctlFor( 0 ) ], [ 1000, ctlFor( 1 ) ], [ 100, ctlFor( 1, { afterburner: true } ) ], [ 1, ctlFor( 1 ) ] ] ) {
+
+		const f = run( at( lvl ), 300, ctl );
+		taus.push( f.s.tau / ( 300 * DT * f.timeRate ) );
+
+	}
+
+	check( 'warp drive: tau advances at exactly 1x the wall clock times timeRate in every case', taus.every( ( v ) => Math.abs( v - 1 ) < 1e-9 ), `tau / ( wall x rate ): ${ taus.map( ( v ) => fmt( v, 12 ) ).join( ', ' ) }` );
+
+	// 5. W released: the level is kept and the engine is off
+	const c = at( 50 );
+	run( c, 120, ctlFor( 1 ) );
+	const sp0 = c.speedC;
+	run( c, 120, ctlFor( 0 ) );
+	check( 'warp drive: W released keeps the level and the engine is off ( speed coasts )', c.warpLevel === 50 && Math.abs( c.speedC - sp0 ) < 1e-3, `level ${ c.warpLevel }, speed ${ fmt( sp0 ) } to ${ fmt( c.speedC ) }` );
+
+}
+
+// the Miller-style water world: just outside the innermost stable orbit of the home spin, a slow clock, clear of every other orbit and of the horizon
+{
+
+	const a = 0.94, isco = K.isco( a ), rH = K.horizon( a );
+	const dil = 1 / circularClockRate( MILLER_ORBIT, a );
+	check( 'miller planet: circular prograde orbit just outside the ISCO with dt/dtau of at least 3 ( the most a stable orbit at a = 0.94 gives: 3.21 )', MILLER_ORBIT > isco && MILLER_ORBIT < 1.03 * isco && dil >= 3 && dil < 3.22, `r ${ fmt( MILLER_ORBIT ) } M, isco ${ fmt( isco ) }, dt/dtau ${ fmt( dil, 6 ) } ( at the isco ${ fmt( 1 / circularClockRate( isco, a ), 6 ) } )` );
+
+	const home = await ( await fetch( '/data/home.json' ) ).json();
+	const planets = home.repos.filter( ( r ) => ! r.fork ), forks = home.repos.filter( ( r ) => r.fork );
+	const [ pp, pf ] = planSystem( planets, forks );
+	const all = [ ...planets.map( ( r, i ) => bodyParams( r, i, 'planet', planets.length, pp[ i ] ) ), ...forks.map( ( r, i ) => bodyParams( r, i, 'fork', forks.length, pf[ i ] ) ) ];
+	const mp = bodyParams( MILLER_REPO, 0, 'planet', 1, null );
+	const gap = Math.min( ...all.map( ( p ) => Math.abs( p.orbitRadius - mp.orbitRadius ) - p.reach - mp.reach ) );
+	check( 'miller planet: no orbit of another body comes within the two reaches of it', gap > 0 && all.length === home.repos.length, `smallest clearance ${ fmt( gap ) } M over ${ all.length } bodies` );
+	check( 'miller planet: water look, rocky size, its own name', mp.surface === 'water' && mp.variant % 3 === 0 && mp.earthRadii >= 0.4 && mp.earthRadii <= 1.6 && ! home.repos.some( ( r ) => r.name === MILLER_REPO.name ), `${ MILLER_REPO.name }: ${ mp.surface }, variant ${ mp.variant }, ${ mp.earthRadii } Earth radii` );
+	const model = buildNavModel( { bodies: [ { kind: 'planet', index: 0, repo: MILLER_REPO, params: mp, radius: mp.radius } ] }, a );
+	const fr = model.bodies[ 0 ].frame;
+	check( 'miller planet: its frame holds the planet and stays clear of the horizon', fr >= mp.radius && MILLER_ORBIT - fr > rH + 0.3, `frame ${ fmt( fr ) } M, planet ${ fmt( mp.radius ) }, inner edge r ${ fmt( MILLER_ORBIT - fr ) } over horizon ${ fmt( rH ) }` );
 
 }
 
