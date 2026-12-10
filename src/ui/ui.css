@@ -111,7 +111,7 @@
 
 /* hotkey legend: bottom left, stacked above the dock. Hidden while the sound panel is open, on the phone, and with the interface ( it lives in the fade layer ). */
 .ru-ui .hotkeys { position: absolute; left: 32px; bottom: 68px; display: grid; grid-template-columns: max-content max-content; column-gap: 12px; row-gap: 3px; align-items: center; font: 400 13px/1 var(--body); color: var(--ink2); white-space: nowrap; pointer-events: none; z-index: 2; }
-.ru-ui[data-camera="cockpit"]:not([data-touch="on"]) .hotkeys { padding: 10px 12px; margin: 0 0 -4px -12px; background: rgba(10, 11, 12, .55); border: 1px solid var(--hair); border-radius: var(--r); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); } /* the lit cabin wall sits behind the legend */
+.ru-ui:not([data-touch="on"]) .hotkeys { padding: 10px 12px; margin: 0 0 -4px -12px; background: rgba(10, 11, 12, .55); border: 1px solid var(--hair); border-radius: var(--r); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); } /* the lit cabin wall or the disk can sit behind the legend */
 .ru-ui .hotkeys .k { display: flex; gap: 4px; justify-self: end; }
 .ru-ui .hotkeys kbd { font: 400 11px/1 var(--num); color: var(--ink); border: 1px solid var(--hair); border-radius: 4px; padding: 4px 6px; min-width: 22px; text-align: center; background: var(--panel); }
 .ru-ui[data-keys="off"] .hotkeys, .ru-ui[data-mode="lost"] .hotkeys, .ru-ui[data-mode="galaxy"] .hotkeys { display: none; }
