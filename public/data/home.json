@@ -1,5 +1,5 @@
 {
-	"built": "2026-12-10T22:39:45.489Z",
+	"built": "2026-12-11T23:27:49.615Z",
 	"account": {
 		"login": "Ramnet-Lab",
 		"name": "R-lab",
@@ -7,38 +7,10 @@
 		"bio": null,
 		"followers": 10,
 		"following": 17,
-		"publicRepos": 32,
+		"publicRepos": 33,
 		"url": "https://github.com/Ramnet-Lab"
 	},
 	"repos": [
-		{
-			"name": "ramnet-lab.github.io",
-			"full": "Ramnet-Lab/ramnet-lab.github.io",
-			"url": "https://github.com/Ramnet-Lab/ramnet-lab.github.io",
-			"homepage": null,
-			"description": "Portfolio: projects orbiting a black hole",
-			"language": "HTML",
-			"languages": [
-				"HTML",
-				"Python",
-				"Shell"
-			],
-			"topics": [],
-			"stars": 0,
-			"forks": 0,
-			"watchers": 0,
-			"size": 175731,
-			"fork": false,
-			"parent": null,
-			"created": "2026-12-05T17:34:47Z",
-			"updated": "2026-12-08T01:14:30Z",
-			"pushed": "2026-12-10T22:34:28Z",
-			"defaultBranch": "main",
-			"branches": [
-				"main"
-			],
-			"readme": "Ramnet Lab Orbits My project portfolio as a black hole simulation. Each planet is a project, and its moons are the repo's branches. Live: The top section is a 3D view you can fly around from a ship's cockpit (see \"3D view\" below). Hover a planet in the view for a quick look, or click it to centre it and open its holographic card. The science deck below it zooms the system map to any project. New public repos and branches are picked up from the GitHub API on page load. Orbital graph The Galaxy chart in the science deck shows the charted graph of accounts around Ramnet Lab: the accounts it"
-		},
 		{
 			"name": "ramnets-universe",
 			"full": "Ramnet-Lab/ramnets-universe",
@@ -55,12 +27,12 @@
 			"stars": 0,
 			"forks": 0,
 			"watchers": 0,
-			"size": 22225,
+			"size": 65167,
 			"fork": true,
 			"parent": "ghzgod/ramnets-universe",
 			"created": "2026-12-09T04:33:14Z",
 			"updated": "2026-12-09T04:33:15Z",
-			"pushed": "2026-12-10T22:28:27Z",
+			"pushed": "2026-12-11T18:14:29Z",
 			"defaultBranch": "main",
 			"branches": [
 				"main",
@@ -68,6 +40,62 @@
 				"team/ship-bridge"
 			],
 			"readme": "Ramnets Universe Ramnets Universe turns RamNet's public GitHub ( into a spinning black hole you can fly around in the browser. Each repository is a planet, bent and smeared by gravitational lensing as it passes behind the hole. The accounts that RamNet follows are other systems, reached through wormholes. You sit in a ship's cockpit with a co-pilot named Mars, who reads out recent activity from the account. Live: Controls | Input | What it does | | --- | --- | | W A S D | Fly (explore view). In the ship, W is throttle forward, S is throttle back, A and D roll | | Q / E, Space | Down and up in"
+		},
+		{
+			"name": "ramnet-lab.github.io",
+			"full": "Ramnet-Lab/ramnet-lab.github.io",
+			"url": "https://github.com/Ramnet-Lab/ramnet-lab.github.io",
+			"homepage": null,
+			"description": "Portfolio: projects orbiting a black hole",
+			"language": "HTML",
+			"languages": [
+				"HTML",
+				"Python",
+				"Shell"
+			],
+			"topics": [],
+			"stars": 0,
+			"forks": 0,
+			"watchers": 0,
+			"size": 253771,
+			"fork": false,
+			"parent": null,
+			"created": "2026-12-05T17:34:47Z",
+			"updated": "2026-12-11T15:25:46Z",
+			"pushed": "2026-12-11T17:10:00Z",
+			"defaultBranch": "main",
+			"branches": [
+				"main"
+			],
+			"readme": "Ramnet Lab Orbits My project portfolio as a black hole simulation. Each planet is a project, and its moons are the repo's branches. Live: The top section is a 3D view you can fly around from a ship's cockpit (see \"3D view\" below). Hover a planet in the view for a quick look, or click it to centre it and open its holographic card. The science deck below it zooms the system map to any project. New public repos and branches are picked up from the GitHub API on page load. Orbital graph The Galaxy chart in the science deck shows the charted graph of accounts around Ramnet Lab: the accounts it"
+		},
+		{
+			"name": "CAD-Monkey",
+			"full": "Ramnet-Lab/CAD-Monkey",
+			"url": "https://github.com/Ramnet-Lab/CAD-Monkey",
+			"homepage": "https://ghzgod.github.io/CAD-Monkey/",
+			"description": "CAD Monkey: drop in a 3D-printable rocket, see if your filament survives the motor, then launch it on real motor physics while a capuchin hits the button.",
+			"language": null,
+			"languages": [
+				"JavaScript",
+				"Python",
+				"CSS"
+			],
+			"topics": [],
+			"stars": 0,
+			"forks": 0,
+			"watchers": 0,
+			"size": 34200,
+			"fork": true,
+			"parent": "ghzgod/CAD-Monkey",
+			"created": "2026-12-11T13:17:27Z",
+			"updated": "2026-12-11T13:17:28Z",
+			"pushed": "2026-12-11T12:28:36Z",
+			"defaultBranch": "main",
+			"branches": [
+				"main"
+			],
+			"readme": "CAD Monkey Launch it in your browser You printed a rocket, or you are about to. CAD Monkey tells you whether it will fly, then flies it. Drop in the STL, 3MF or OBJ you would send to your slicer. It finds the parts, works out which tube slides into which, assembles the rocket, and points out what is missing before you waste a spool on it: no motor mount, no fins, nowhere to pack a parachute, a center of pressure in the wrong place. Pick a filament and a real motor. It grades the print on stability, structure, heat, recovery and performance. Then you carry it out to a grassy field, turn the"
 		},
 		{
 			"name": "s2m",
