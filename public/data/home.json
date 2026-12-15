@@ -1,5 +1,5 @@
 {
-	"built": "2026-12-13T21:32:12.845Z",
+	"built": "2026-12-15T01:38:21.480Z",
 	"account": {
 		"login": "Ramnet-Lab",
 		"name": "R-lab",
@@ -7,7 +7,7 @@
 		"bio": null,
 		"followers": 10,
 		"following": 17,
-		"publicRepos": 34,
+		"publicRepos": 35,
 		"url": "https://github.com/Ramnet-Lab"
 	},
 	"repos": [
@@ -27,12 +27,12 @@
 			"stars": 0,
 			"forks": 0,
 			"watchers": 0,
-			"size": 310209,
+			"size": 399276,
 			"fork": false,
 			"parent": null,
 			"created": "2026-12-05T17:34:47Z",
 			"updated": "2026-12-11T15:25:46Z",
-			"pushed": "2026-12-13T21:20:27Z",
+			"pushed": "2026-12-15T01:34:15Z",
 			"defaultBranch": "main",
 			"branches": [
 				"main"
@@ -55,12 +55,12 @@
 			"stars": 0,
 			"forks": 0,
 			"watchers": 0,
-			"size": 66116,
+			"size": 66273,
 			"fork": true,
 			"parent": "ghzgod/ramnets-universe",
 			"created": "2026-12-09T04:33:14Z",
 			"updated": "2026-12-09T04:33:15Z",
-			"pushed": "2026-12-13T18:07:18Z",
+			"pushed": "2026-12-14T18:38:11Z",
 			"defaultBranch": "main",
 			"branches": [
 				"main",
@@ -68,6 +68,34 @@
 				"team/ship-bridge"
 			],
 			"readme": "Ramnets Universe Ramnets Universe turns RamNet's public GitHub ( into a spinning black hole you can fly around in the browser. Each repository is a planet, bent and smeared by gravitational lensing as it passes behind the hole. The accounts that RamNet follows are other systems, reached through wormholes. You sit in a ship's cockpit with a co-pilot named Mars, who reads out recent activity from the account. Live: Controls | Input | What it does | | --- | --- | | W A S D | Fly (explore view). In the ship, W is throttle forward, S is throttle back, A and D roll | | Q / E, Space | Down and up in"
+		},
+		{
+			"name": "sketcher-web",
+			"full": "Ramnet-Lab/sketcher-web",
+			"url": "https://github.com/Ramnet-Lab/sketcher-web",
+			"homepage": null,
+			"description": null,
+			"language": "Kotlin",
+			"languages": [
+				"Kotlin",
+				"JavaScript",
+				"Python"
+			],
+			"topics": [],
+			"stars": 0,
+			"forks": 0,
+			"watchers": 0,
+			"size": 1627,
+			"fork": false,
+			"parent": null,
+			"created": "2026-12-14T02:44:26Z",
+			"updated": "2026-12-14T02:45:44Z",
+			"pushed": "2026-12-14T03:07:58Z",
+			"defaultBranch": "main",
+			"branches": [
+				"main"
+			],
+			"readme": "Sketcher Studio A web app that drives the Flycatcher smART Sketcher 2.0 drawing projector from a browser over Bluetooth, so a child can pick a picture, project it onto paper and trace it. It replaces the vendor's phone app with one page that runs in Chrome or Edge. It has: A projector app. Connect over Web Bluetooth, send any picture to the projector, step through multi-step drawings with the projector's own Next/Previous buttons, and set the brightness. It reconnects by itself when the link drops. A drawing library. 651 ready-made line drawings in categories (step-by-step drawings, faces,"
 		},
 		{
 			"name": "gargantua",
