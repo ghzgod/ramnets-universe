@@ -1,5 +1,5 @@
 {
-	"built": "2026-12-17T13:00:37.965Z",
+	"built": "2026-12-18T12:42:52.390Z",
 	"account": {
 		"login": "Ramnet-Lab",
 		"name": "R-lab",
@@ -7,10 +7,38 @@
 		"bio": null,
 		"followers": 9,
 		"following": 17,
-		"publicRepos": 35,
+		"publicRepos": 36,
 		"url": "https://github.com/Ramnet-Lab"
 	},
 	"repos": [
+		{
+			"name": "gdots",
+			"full": "Ramnet-Lab/gdots",
+			"url": "https://github.com/Ramnet-Lab/gdots",
+			"homepage": "https://ghzgod.github.io/gdots/",
+			"description": "GDOTS is a 3D house tour with 13 viewpoints. Walk the grounds or fly over the roof in live weather.",
+			"language": null,
+			"languages": [
+				"JavaScript",
+				"CSS",
+				"GLSL"
+			],
+			"topics": [],
+			"stars": 0,
+			"forks": 0,
+			"watchers": 0,
+			"size": 22111,
+			"fork": true,
+			"parent": "ghzgod/gdots",
+			"created": "2026-12-17T13:51:23Z",
+			"updated": "2026-12-17T13:51:24Z",
+			"pushed": "2026-12-15T17:24:22Z",
+			"defaultBranch": "main",
+			"branches": [
+				"main"
+			],
+			"readme": "GDOTS Open the house tour Choose one of 13 stops along the bottom of the screen. Walk from the front doors to the garden, explore the orchard, or switch to Free look to see the roof and solar arrays from above. Getting around | Action | Desktop | Phone or tablet | | --- | --- | --- | | Look around | Drag the view or use arrow keys | Drag the view | | Move | W, A, S, D | Drag the thumbstick | | Zoom | Mouse wheel | Pinch | | Fly | Choose Free look or press F | Tap Free look | | Rise or descend | Space or C | Hold the up or down arrow | | Return to a stop | Click its name or press R | Swipe the"
+		},
 		{
 			"name": "ramnet-lab.github.io",
 			"full": "Ramnet-Lab/ramnet-lab.github.io",
