@@ -1,5 +1,5 @@
 {
-	"built": "2026-12-20T12:13:00.798Z",
+	"built": "2026-12-21T15:16:00.188Z",
 	"account": {
 		"login": "Ramnet-Lab",
 		"name": "R-lab",
@@ -7,10 +7,64 @@
 		"bio": null,
 		"followers": 9,
 		"following": 17,
-		"publicRepos": 36,
+		"publicRepos": 38,
 		"url": "https://github.com/Ramnet-Lab"
 	},
 	"repos": [
+		{
+			"name": "opensky",
+			"full": "Ramnet-Lab/opensky",
+			"url": "https://github.com/Ramnet-Lab/opensky",
+			"homepage": "https://saadkamal.github.io/opensky/",
+			"description": "The best open-source alternative to OpenAI Skydive for macOS, Windows and Linux. Control your desktop by voice or text with ChatGPT or Gemini Live, or run offline with Ollama and Whisper.",
+			"language": null,
+			"languages": [
+				"JavaScript",
+				"HTML",
+				"Python"
+			],
+			"topics": [],
+			"stars": 0,
+			"forks": 0,
+			"watchers": 0,
+			"size": 95939,
+			"fork": true,
+			"parent": "saadkamal/opensky",
+			"created": "2026-12-20T16:58:19Z",
+			"updated": "2026-12-20T16:58:20Z",
+			"pushed": "2026-12-20T16:55:46Z",
+			"defaultBranch": "main",
+			"branches": [
+				"main"
+			],
+			"readme": "The best open-source alternative to OpenAI Skydive Opensky is a free AI desktop agent for macOS, Windows and Linux. Tell it what to do by voice or text. It can open apps, point to buttons, click, scroll and type across windows. Sign in with ChatGPT, use your own API key, or keep everything on your computer. Voice works as soon as you install it on Mac and Windows. Download Opensky · 33-second demo · Quick start · Compare with Skydive · FAQ · 74 languages 📣 Thank you, and where I want to take Opensky. A note from Saad to everyone who’s using Opensky or helping to build it. Community"
+		},
+		{
+			"name": "homebrew-tap",
+			"full": "Ramnet-Lab/homebrew-tap",
+			"url": "https://github.com/Ramnet-Lab/homebrew-tap",
+			"homepage": null,
+			"description": "Homebrew tap for Ghostwriter",
+			"language": null,
+			"languages": [
+				"Ruby"
+			],
+			"topics": [],
+			"stars": 0,
+			"forks": 0,
+			"watchers": 0,
+			"size": 1,
+			"fork": true,
+			"parent": "ghzgod/homebrew-tap",
+			"created": "2026-12-20T13:17:41Z",
+			"updated": "2026-12-20T13:17:42Z",
+			"pushed": "2026-12-18T04:21:09Z",
+			"defaultBranch": "main",
+			"branches": [
+				"main"
+			],
+			"readme": "Homebrew tap Install Ghostwriter, the dictation app that runs on your computer: Ghostwriter updates itself from inside the app, so brew upgrade is only needed if you turn that off."
+		},
 		{
 			"name": "gdots",
 			"full": "Ramnet-Lab/gdots",
