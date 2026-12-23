@@ -1,5 +1,5 @@
 {
-	"built": "2026-12-22T13:58:26.110Z",
+	"built": "2026-12-23T13:46:03.226Z",
 	"account": {
 		"login": "Ramnet-Lab",
 		"name": "R-lab",
@@ -7,10 +7,69 @@
 		"bio": null,
 		"followers": 7,
 		"following": 17,
-		"publicRepos": 38,
+		"publicRepos": 40,
 		"url": "https://github.com/Ramnet-Lab"
 	},
 	"repos": [
+		{
+			"name": "sparky",
+			"full": "Ramnet-Lab/sparky",
+			"url": "https://github.com/Ramnet-Lab/sparky",
+			"homepage": "https://ghzgod.github.io/sparky/",
+			"description": "Ride Sparky, a palomino horse, out of his barn and across an endless pasture in your browser",
+			"language": null,
+			"languages": [
+				"JavaScript",
+				"Python",
+				"CSS"
+			],
+			"topics": [],
+			"stars": 0,
+			"forks": 0,
+			"watchers": 0,
+			"size": 19752,
+			"fork": true,
+			"parent": "ghzgod/sparky",
+			"created": "2026-12-23T13:18:21Z",
+			"updated": "2026-12-23T13:18:22Z",
+			"pushed": "2026-12-23T11:30:15Z",
+			"defaultBranch": "main",
+			"branches": [
+				"main"
+			],
+			"readme": "Sparky Sparky is a palomino horse, and this is his pasture. Ride him in the browser on a phone, tablet or computer. The barn doors open, he walks out, and from there you can go anywhere: the hills, woods and grass never end. | | Ride | Look | More | | --- | --- | --- | --- | | Touch | Left thumb: push to go, farther to run, lean to turn | Drag the right side, pinch for distance | Tap him to pat him | | Keyboard | W A S D or arrows, Shift to run | Drag the mouse, scroll for distance | C view, Q call, P photo, M sound | | Gamepad | Left stick | Right stick | Y view, X call, View photo, Menu"
+		},
+		{
+			"name": "genesis-world",
+			"full": "Ramnet-Lab/genesis-world",
+			"url": "https://github.com/Ramnet-Lab/genesis-world",
+			"homepage": "https://genesis-world.readthedocs.io",
+			"description": "Simulation platform for general-purpose robotics & embodied AI learning.",
+			"language": null,
+			"languages": [
+				"Python",
+				"GLSL",
+				"HTML"
+			],
+			"topics": [],
+			"stars": 0,
+			"forks": 0,
+			"watchers": 0,
+			"size": 150543,
+			"fork": true,
+			"parent": "Genesis-Embodied-AI/genesis-world",
+			"created": "2026-12-23T03:11:00Z",
+			"updated": "2026-12-23T03:11:01Z",
+			"pushed": "2026-12-23T00:36:58Z",
+			"defaultBranch": "main",
+			"branches": [
+				"feat/ipc_coupler",
+				"feat-ipc",
+				"main",
+				"readme-assets"
+			],
+			"readme": "Genesis World Genesis World is a simulation platform for physical AI developments. It combines a unified multi-physics engine, a photo-realistic renderer (Nyx), and a cross-platform compiler (Quadrants) behind a Pythonic simulation interface. Genesis World is designed to scale from a single laptop kernel to datacenter-grade GPUs, while remaining easy to read, extend, and embed in research code. It was previously named Genesis and started as an academic project since Dec 2024, and its development is now officially supported by Genesis AI. For more technical details, refer to our blog post."
+		},
 		{
 			"name": "opensky",
 			"full": "Ramnet-Lab/opensky",
