@@ -1,5 +1,5 @@
 {
-	"built": "2026-12-24T13:50:44.260Z",
+	"built": "2026-12-25T13:44:12.341Z",
 	"account": {
 		"login": "Ramnet-Lab",
 		"name": "R-lab",
@@ -17,7 +17,7 @@
 			"url": "https://github.com/Ramnet-Lab/sparky",
 			"homepage": "https://ghzgod.github.io/sparky/",
 			"description": "Ride Sparky, a palomino horse, out of his barn and across an endless pasture in your browser",
-			"language": null,
+			"language": "JavaScript",
 			"languages": [
 				"JavaScript",
 				"Python",
@@ -27,17 +27,17 @@
 			"stars": 0,
 			"forks": 0,
 			"watchers": 0,
-			"size": 19752,
+			"size": 48262,
 			"fork": true,
 			"parent": "ghzgod/sparky",
 			"created": "2026-12-23T13:18:21Z",
-			"updated": "2026-12-23T13:18:22Z",
-			"pushed": "2026-12-23T11:30:15Z",
+			"updated": "2026-12-24T19:47:22Z",
+			"pushed": "2026-12-24T18:47:17Z",
 			"defaultBranch": "main",
 			"branches": [
 				"main"
 			],
-			"readme": "Sparky Sparky is a palomino horse, and this is his pasture. Ride him in the browser on a phone, tablet or computer. The barn doors open, he walks out, and from there you can go anywhere: the hills, woods and grass never end. | | Ride | Look | More | | --- | --- | --- | --- | | Touch | Left thumb: push to go, farther to run, lean to turn | Drag the right side, pinch for distance | Tap him to pat him | | Keyboard | W A S D or arrows, Shift to run | Drag the mouse, scroll for distance | C view, Q call, P photo, M sound | | Gamepad | Left stick | Right stick | Y view, X call, View photo, Menu"
+			"readme": "Sparky Sparky is a palomino horse, and this is his pasture. Ride him in the browser on a phone, tablet or computer. The barn doors open, he walks out, and from there you can go anywhere: the hills, woods and grass never end. | | Ride | Look | More | | --- | --- | --- | --- | | Touch | Left thumb: push to go, farther to run, lean to turn, pull down to back up | Drag the right side, pinch for distance | Tap him to pat him, tap or drag the brush to groom him | | Keyboard | W A S D or arrows (S backs up), Shift to run | Drag the mouse, scroll for distance | C view, Q call, B brush, K call Cuervo,"
 		},
 		{
 			"name": "genesis-world",
