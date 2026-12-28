@@ -1,5 +1,5 @@
 {
-	"built": "2026-12-27T13:14:02.668Z",
+	"built": "2026-12-28T16:36:27.324Z",
 	"account": {
 		"login": "Ramnet-Lab",
 		"name": "R-lab",
@@ -7,10 +7,36 @@
 		"bio": null,
 		"followers": 7,
 		"following": 18,
-		"publicRepos": 42,
+		"publicRepos": 43,
 		"url": "https://github.com/Ramnet-Lab"
 	},
 	"repos": [
+		{
+			"name": "gamble-shire",
+			"full": "Ramnet-Lab/gamble-shire",
+			"url": "https://github.com/Ramnet-Lab/gamble-shire",
+			"homepage": "https://ghzgod.github.io/gamble-shire/",
+			"description": "Goldtooth Hollow: a first-person fantasy tavern in the browser with card, dice and wheel tables played for virtual gold",
+			"language": null,
+			"languages": [
+				"HTML"
+			],
+			"topics": [],
+			"stars": 0,
+			"forks": 0,
+			"watchers": 0,
+			"size": 15176,
+			"fork": true,
+			"parent": "ghzgod/gamble-shire",
+			"created": "2026-12-28T13:17:54Z",
+			"updated": "2026-12-28T13:17:54Z",
+			"pushed": "2026-12-28T03:24:17Z",
+			"defaultBranch": "main",
+			"branches": [
+				"main"
+			],
+			"readme": "Goldtooth Hollow A first-person fantasy tavern in the browser. Walk up to a table, wager virtual gold, and visit the bank. Play: Virtual gold only. Progress is saved in your browser. Run locally Then open"
+		},
 		{
 			"name": "cool-room",
 			"full": "Ramnet-Lab/cool-room",
