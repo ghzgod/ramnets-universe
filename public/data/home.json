@@ -1,23 +1,329 @@
 {
-	"built": "2026-12-31T14:30:02.815Z",
+	"built": "2027-01-01T14:56:25.744Z",
 	"account": {
 		"login": "Ramnet-Lab",
 		"name": "R-lab",
 		"avatar": "https://avatars.githubusercontent.com/u/5345292?v=4",
 		"bio": null,
-		"followers": 8,
+		"followers": 7,
 		"following": 18,
 		"publicRepos": 43,
 		"url": "https://github.com/Ramnet-Lab"
 	},
 	"repos": [
 		{
+			"name": "rust-anything",
+			"full": "Ramnet-Lab/rust-anything",
+			"url": "https://github.com/Ramnet-Lab/rust-anything",
+			"homepage": "https://www.npmjs.com/package/rust-anything",
+			"description": "Rewrite your whole app in Rust, one piece at a time, checked against the original's recorded behavior at every step. CLIs, HTTP servers and libraries in TypeScript, Python, C, Go, Ruby and Java.",
+			"language": "Rust",
+			"languages": [
+				"Rust"
+			],
+			"topics": [],
+			"stars": 0,
+			"forks": 0,
+			"watchers": 0,
+			"size": 76675,
+			"fork": true,
+			"parent": "erkamyaman/rust-anything",
+			"created": "2026-11-19T23:47:28Z",
+			"updated": "2026-12-31T17:40:17Z",
+			"pushed": "2027-01-01T13:34:42Z",
+			"defaultBranch": "main",
+			"branches": [
+				"main"
+			],
+			"readme": "Rust Anything Check a Rust port against the program it replaces. rustanything.ai · Docs · Blog · Pro · Discord Rust Anything records what a program does, replays the same inputs against Rust and shows you where the two differ. Run it locally with or without a coding agent. No account or telemetry. Also free: How much faster would your program get? · 244 programs rewritten in Rust, and how it went Rust Anything The free, open source CLI. Record the original, replay it against Rust, gate the result. Install Rust Anything Pro Is Rust worth it for your code? See a realistic speedup range and the"
+		},
+		{
+			"name": "genesis-world",
+			"full": "Ramnet-Lab/genesis-world",
+			"url": "https://github.com/Ramnet-Lab/genesis-world",
+			"homepage": "https://genesis-world.readthedocs.io",
+			"description": "Simulation platform for general-purpose robotics & embodied AI learning.",
+			"language": "Python",
+			"languages": [
+				"Python",
+				"GLSL",
+				"HTML"
+			],
+			"topics": [],
+			"stars": 0,
+			"forks": 0,
+			"watchers": 0,
+			"size": 148751,
+			"fork": true,
+			"parent": "Genesis-Embodied-AI/genesis-world",
+			"created": "2026-12-23T03:11:00Z",
+			"updated": "2026-12-31T17:40:15Z",
+			"pushed": "2027-01-01T13:33:40Z",
+			"defaultBranch": "main",
+			"branches": [
+				"feat/ipc_coupler",
+				"feat-ipc",
+				"main",
+				"readme-assets"
+			],
+			"readme": "Genesis World Genesis World is a simulation platform for physical AI developments. It combines a unified multi-physics engine, a photo-realistic renderer (Nyx), and a cross-platform compiler (Quadrants) behind a Pythonic simulation interface. Genesis World is designed to scale from a single laptop kernel to datacenter-grade GPUs, while remaining easy to read, extend, and embed in research code. It was previously named Genesis and started as an academic project since Dec 2024, and its development is now officially supported by Genesis AI. For more technical details, refer to our blog post."
+		},
+		{
+			"name": "craft-anything",
+			"full": "Ramnet-Lab/craft-anything",
+			"url": "https://github.com/Ramnet-Lab/craft-anything",
+			"homepage": null,
+			"description": "Craft Anything: understand how any software works, and craft your own.",
+			"language": "Rust",
+			"languages": [
+				"Rust",
+				"Shell",
+				"Python"
+			],
+			"topics": [],
+			"stars": 0,
+			"forks": 0,
+			"watchers": 0,
+			"size": 32631,
+			"fork": true,
+			"parent": "storytold/craft-anything",
+			"created": "2026-11-19T04:08:30Z",
+			"updated": "2026-12-31T17:42:17Z",
+			"pushed": "2027-01-01T13:33:01Z",
+			"defaultBranch": "main",
+			"branches": [
+				"main"
+			],
+			"readme": "Craft Anything English · 日本語 · 简体中文 · 繁體中文 · 한국어 · Español · Français · Italiano · Tiếng Việt · Português · ไทย · Türkçe See how any website, app or game works, then have AI build your own version; an open-source, clean-room engine in pure Rust. Point it at a target, say what you want, and it studies the original with real inspection tools, has a coding agent build a new project, checks the result against the original and refines it. Download Craft Anything · ArtCraft · All Crafting Apps A website project: each check says how alike the build is, you approve anything outside the rules, and the"
+		},
+		{
+			"name": "web-ui",
+			"full": "Ramnet-Lab/web-ui",
+			"url": "https://github.com/Ramnet-Lab/web-ui",
+			"homepage": null,
+			"description": "🖥️ Run AI Agent in your browser.",
+			"language": "Python",
+			"languages": [
+				"Python",
+				"Dockerfile"
+			],
+			"topics": [],
+			"stars": 0,
+			"forks": 0,
+			"watchers": 0,
+			"size": 1272,
+			"fork": true,
+			"parent": "browser-use/web-ui",
+			"created": "2025-05-26T21:57:37Z",
+			"updated": "2026-12-31T17:40:22Z",
+			"pushed": "2026-12-31T16:40:16Z",
+			"defaultBranch": "main",
+			"branches": [
+				"main"
+			],
+			"readme": "This project builds upon the foundation of the browser-use, which is designed to make websites accessible for AI agents. We would like to officially thank WarmShao for his contribution to this project. WebUI: is built on Gradio and supports most of browser-use functionalities. This UI is designed to be user-friendly and enables easy interaction with the browser agent. Expanded LLM Support: We've integrated support for various Large Language Models (LLMs), including: Google, OpenAI, Azure OpenAI, Anthropic, DeepSeek, Ollama etc. And we plan to add support for even more models in the future."
+		},
+		{
+			"name": "semantic-router",
+			"full": "Ramnet-Lab/semantic-router",
+			"url": "https://github.com/Ramnet-Lab/semantic-router",
+			"homepage": "https://www.aurelio.ai/semantic-router",
+			"description": "Superfast AI decision making and intelligent processing of multi-modal data.",
+			"language": "Python",
+			"languages": [
+				"Python",
+				"Makefile",
+				"JavaScript"
+			],
+			"topics": [],
+			"stars": 0,
+			"forks": 0,
+			"watchers": 0,
+			"size": 115570,
+			"fork": true,
+			"parent": "aurelio-labs/semantic-router",
+			"created": "2025-08-14T03:45:02Z",
+			"updated": "2026-12-31T17:41:10Z",
+			"pushed": "2026-12-31T16:40:12Z",
+			"defaultBranch": "main",
+			"branches": [
+				"main"
+			],
+			"readme": "Semantic Router is a superfast decision-making layer for your LLMs and agents. Rather than waiting for slow LLM generations to make tool-use decisions, it decides in milliseconds: it compares the semantic meaning of a request against your routes in vector space, or asks a small decision model in a single fast call. Every decision comes with a confidence you can calibrate into a real probability. Read the Docs Versions Semantic Router has two release lines. The 1.x line (main branch) rebuilds the routing layer around calibrated confidence, decision models and composable routers. The 0.x line"
+		},
+		{
+			"name": "UltronVoice",
+			"full": "Ramnet-Lab/UltronVoice",
+			"url": "https://github.com/Ramnet-Lab/UltronVoice",
+			"homepage": "https://resemble-ai.github.io/chatterbox_demopage/",
+			"description": "SoTA open-source TTS",
+			"language": "Python",
+			"languages": [
+				"Python"
+			],
+			"topics": [],
+			"stars": 0,
+			"forks": 0,
+			"watchers": 0,
+			"size": 1548,
+			"fork": true,
+			"parent": "resemble-ai/chatterbox",
+			"created": "2025-06-06T04:29:59Z",
+			"updated": "2026-12-31T17:40:17Z",
+			"pushed": "2026-12-31T16:40:10Z",
+			"defaultBranch": "master",
+			"branches": [
+				"master"
+			],
+			"readme": "Chatterbox TTS [!IMPORTANT] As of August 2026, Chatterbox is retired research and is no longer maintained. Resemble AI does not sell text-to-speech, voice cloning, or any other voice AI product, and this repository is not a Resemble AI product. The code stays public as an archive under the MIT license, with no support, updates, or paid tier. Resemble AI now builds AI detection models for deepfakes, synthetic media, and AI agents. Read why we went all in on deepfake detection. Made with ♥️ by Chatterbox is a family of state-of-the-art, open-source text-to-speech models by Resemble AI. Latest"
+		},
+		{
+			"name": "starcitizen-sdk",
+			"full": "Ramnet-Lab/starcitizen-sdk",
+			"url": "https://github.com/Ramnet-Lab/starcitizen-sdk",
+			"homepage": null,
+			"description": "Star Citizen SDK",
+			"language": "Rust",
+			"languages": [
+				"Rust",
+				"TypeScript",
+				"CSS"
+			],
+			"topics": [],
+			"stars": 0,
+			"forks": 0,
+			"watchers": 0,
+			"size": 458,
+			"fork": true,
+			"parent": "cig-oss/starcitizen-sdk",
+			"created": "2026-12-27T04:19:54Z",
+			"updated": "2026-12-31T17:40:15Z",
+			"pushed": "2026-12-31T16:40:09Z",
+			"defaultBranch": "main",
+			"branches": [
+				"main"
+			],
+			"readme": "Star Citizen SDK The Star Citizen SDK is the official software development kit for Star Citizen, the space game by Cloud Imperium Games. It contains tools and schemas to build applications that read live telemetry from your own Star Citizen game client, for example dashboards, cockpit displays and Stream Deck keys. Each SDK release matches one game version. See SDKVERSION.md for the game version of this release. Join the project Players and developers are welcome to build with the SDK and to take part in the project: To learn about the game, play it and join the community, go to the official"
+		},
+		{
+			"name": "RooGPT",
+			"full": "Ramnet-Lab/RooGPT",
+			"url": "https://github.com/Ramnet-Lab/RooGPT",
+			"homepage": null,
+			"description": "Access OpenAI models programmatically through your ChatGPT subscription.",
+			"language": "Python",
+			"languages": [
+				"Python",
+				"Shell",
+				"Dockerfile"
+			],
+			"topics": [],
+			"stars": 0,
+			"forks": 0,
+			"watchers": 0,
+			"size": 358,
+			"fork": true,
+			"parent": "RayBytes/ChatMock",
+			"created": "2025-10-03T19:24:58Z",
+			"updated": "2026-12-31T17:40:19Z",
+			"pushed": "2026-12-31T16:40:05Z",
+			"defaultBranch": "main",
+			"branches": [
+				"main"
+			],
+			"readme": "ChatMock Allows Codex to work in your favourite chat apps and coding tools. Install Homebrew pipx / pip Docker See DOCKER.md Getting Started The server runs at by default. Use as your base URL for OpenAI-compatible apps. Example usage Raycast Integration 1. Configure the Host URL Open your Raycast Extensions preferences, navigate to the Ollama settings section, and input the host URL (default is 127.0.0.1:8000). 2. Sync Your Models Click the Sync Models button, which will register all available models. 3. Start Chatting Open the Raycast AI Chat interface. You will now see model slugs which you"
+		},
+		{
+			"name": "rea",
+			"full": "Ramnet-Lab/rea",
+			"url": "https://github.com/Ramnet-Lab/rea",
+			"homepage": "https://rea.tools",
+			"description": "Reverse engineer anything with agents, from app behavior down to native binaries.",
+			"language": "TypeScript",
+			"languages": [
+				"TypeScript",
+				"JavaScript",
+				"Python"
+			],
+			"topics": [],
+			"stars": 0,
+			"forks": 0,
+			"watchers": 0,
+			"size": 406704,
+			"fork": true,
+			"parent": "morluto/rea",
+			"created": "2026-11-19T04:09:30Z",
+			"updated": "2026-12-31T17:40:50Z",
+			"pushed": "2026-12-31T16:40:02Z",
+			"defaultBranch": "main",
+			"branches": [
+				"main"
+			],
+			"readme": "REA: Reverse Engineer Anything See a feature you like. Understand how it works, down to the binary level. Ask your coding agent about an app, a game or a website. REA lets it look inside, explain how a feature works, show the evidence, and build a version for your project. English · 简体中文 · 繁體中文 · 日本語 · 한국어 · Türkçe · Русский · Tiếng Việt · ไทย · Deutsch · Español · Français · Українська · Polski · Português (Brasil) · العربية · فارسی · Bahasa Indonesia · Italiano · Ελληνικά · മലയാളം · Roman Urdu · Română · Български · हिन्दी · Nederlands · বাংলা REA opening a real program in Hopper for an"
+		},
+		{
+			"name": "opensky",
+			"full": "Ramnet-Lab/opensky",
+			"url": "https://github.com/Ramnet-Lab/opensky",
+			"homepage": "https://saadkamal.github.io/opensky/",
+			"description": "The best open-source alternative to OpenAI Skydive for macOS, Windows and Linux. Control your desktop by voice or text with ChatGPT or Gemini Live, or run offline with Ollama and Whisper.",
+			"language": "JavaScript",
+			"languages": [
+				"JavaScript",
+				"HTML",
+				"Python"
+			],
+			"topics": [],
+			"stars": 0,
+			"forks": 0,
+			"watchers": 0,
+			"size": 103185,
+			"fork": true,
+			"parent": "saadkamal/opensky",
+			"created": "2026-12-20T16:58:19Z",
+			"updated": "2026-12-31T17:42:02Z",
+			"pushed": "2026-12-31T16:40:00Z",
+			"defaultBranch": "main",
+			"branches": [
+				"main"
+			],
+			"readme": "The best open-source alternative to OpenAI Skydive Opensky is a free AI desktop agent for macOS, Windows and Linux. Tell it what to do by voice or text. It can open apps, point to buttons, click, scroll and type across windows. Sign in with ChatGPT, use your own API key, or keep everything on your computer. Voice works as soon as you install it. Download Opensky · 33-second demo · Quick start · Compare with Skydive · FAQ · 74 languages 📣 Thank you, and where I want to take Opensky. A note from Saad to everyone who’s using Opensky or helping to build it. Community discussions · Roadmap and"
+		},
+		{
+			"name": "devdocs",
+			"full": "Ramnet-Lab/devdocs",
+			"url": "https://github.com/Ramnet-Lab/devdocs",
+			"homepage": "https://devdocs.io",
+			"description": "API Documentation Browser",
+			"language": "Ruby",
+			"languages": [
+				"Ruby",
+				"JavaScript",
+				"SCSS"
+			],
+			"topics": [],
+			"stars": 0,
+			"forks": 0,
+			"watchers": 0,
+			"size": 34130,
+			"fork": true,
+			"parent": "freeCodeCamp/devdocs",
+			"created": "2025-09-25T22:28:15Z",
+			"updated": "2026-12-31T17:41:20Z",
+			"pushed": "2026-12-31T16:39:51Z",
+			"defaultBranch": "main",
+			"branches": [
+				"main"
+			],
+			"readme": "DevDocs, API Documentation Browser DevDocs combines multiple developer documentations in a clean and organized web UI with instant search, offline support, mobile version, dark theme, keyboard shortcuts, and more. DevDocs was created by Thibaut Courouble and is operated by freeCodeCamp. We are currently searching for maintainers Please reach out to the community on Discord if you would like to join the team! Keep track of development news: Join the #contributors chat room on Discord Watch the repository on GitHub Table of Contents: Quick Start · Vision · App · Scraper · Commands ·"
+		},
+		{
 			"name": "gamble-shire",
 			"full": "Ramnet-Lab/gamble-shire",
 			"url": "https://github.com/Ramnet-Lab/gamble-shire",
 			"homepage": "https://ghzgod.github.io/gamble-shire/",
 			"description": "Goldtooth Hollow: a first-person fantasy tavern in the browser with card, dice and wheel tables played for virtual gold",
-			"language": null,
+			"language": "HTML",
 			"languages": [
 				"HTML"
 			],
@@ -25,17 +331,45 @@
 			"stars": 0,
 			"forks": 0,
 			"watchers": 0,
-			"size": 15176,
+			"size": 15179,
 			"fork": true,
 			"parent": "ghzgod/gamble-shire",
 			"created": "2026-12-28T13:17:54Z",
-			"updated": "2026-12-28T13:17:54Z",
-			"pushed": "2026-12-28T03:24:17Z",
+			"updated": "2026-12-31T17:39:54Z",
+			"pushed": "2026-12-31T16:39:51Z",
 			"defaultBranch": "main",
 			"branches": [
 				"main"
 			],
-			"readme": "Goldtooth Hollow A first-person fantasy tavern in the browser. Walk up to a table, wager virtual gold, and visit the bank. Play: Virtual gold only. Progress is saved in your browser. Run locally Then open"
+			"readme": "Goldtooth Hollow A first-person fantasy tavern in the browser. Walk up to a table, wager virtual gold, and visit the bank. Cloned from another source need to do a complete rewrite of this. Play: Virtual gold only. Progress is saved in your browser. Run locally Then open"
+		},
+		{
+			"name": "ARTEX",
+			"full": "Ramnet-Lab/ARTEX",
+			"url": "https://github.com/Ramnet-Lab/ARTEX",
+			"homepage": null,
+			"description": "ARTEX - AI autonomous penetration testing system (English translation; upstream: Autumn-27/ARTEX, AGPL-3.0)",
+			"language": "Go",
+			"languages": [
+				"Go",
+				"TypeScript",
+				"Python"
+			],
+			"topics": [],
+			"stars": 0,
+			"forks": 0,
+			"watchers": 0,
+			"size": 49036,
+			"fork": true,
+			"parent": "BaaRai/ARTEX",
+			"created": "2026-11-19T04:07:27Z",
+			"updated": "2026-12-31T17:40:05Z",
+			"pushed": "2026-12-31T16:39:49Z",
+			"defaultBranch": "main",
+			"branches": [
+				"main"
+			],
+			"readme": "ARTEX English · Bahasa Indonesia · Deutsch · 简体中文 Autonomous penetration testing that keeps its receipts. Self-hosted multi-agent offensive security. A planner explores, workers run real tools, and every finding stays bound to the assets and HTTP traffic that prove it. Quick start · Install guide · Screenshots · How it works · Installation · Configuration · Security ARTEX is a self-hosted, LLM-driven penetration testing platform. It is not a chat wrapper around a scanner: a planner splits a goal into intents, workers execute them with real tools, and the results are written back into two"
 		},
 		{
 			"name": "cool-room",
@@ -90,93 +424,6 @@
 				"main"
 			],
 			"readme": "Sparky Sparky is a palomino horse, and this is his pasture. Ride him in the browser on a phone, tablet or computer. The barn doors open, he walks out, and from there you can go anywhere: the hills, woods and grass never end. | | Ride | Look | More | | --- | --- | --- | --- | | Touch | Left thumb: push to go, farther to run, lean to turn, pull down to back up | Drag the right side, pinch for distance | Tap him to pat him, tap or drag the brush to groom him | | Keyboard | W A S D or arrows (S backs up), Shift to run | Drag the mouse, scroll for distance | C view, Q call, B brush, K call Cuervo,"
-		},
-		{
-			"name": "genesis-world",
-			"full": "Ramnet-Lab/genesis-world",
-			"url": "https://github.com/Ramnet-Lab/genesis-world",
-			"homepage": "https://genesis-world.readthedocs.io",
-			"description": "Simulation platform for general-purpose robotics & embodied AI learning.",
-			"language": null,
-			"languages": [
-				"Python",
-				"GLSL",
-				"HTML"
-			],
-			"topics": [],
-			"stars": 0,
-			"forks": 0,
-			"watchers": 0,
-			"size": 150543,
-			"fork": true,
-			"parent": "Genesis-Embodied-AI/genesis-world",
-			"created": "2026-12-23T03:11:00Z",
-			"updated": "2026-12-23T03:11:01Z",
-			"pushed": "2026-12-23T00:36:58Z",
-			"defaultBranch": "main",
-			"branches": [
-				"feat/ipc_coupler",
-				"feat-ipc",
-				"main",
-				"readme-assets"
-			],
-			"readme": "Genesis World Genesis World is a simulation platform for physical AI developments. It combines a unified multi-physics engine, a photo-realistic renderer (Nyx), and a cross-platform compiler (Quadrants) behind a Pythonic simulation interface. Genesis World is designed to scale from a single laptop kernel to datacenter-grade GPUs, while remaining easy to read, extend, and embed in research code. It was previously named Genesis and started as an academic project since Dec 2024, and its development is now officially supported by Genesis AI. For more technical details, refer to our blog post."
-		},
-		{
-			"name": "opensky",
-			"full": "Ramnet-Lab/opensky",
-			"url": "https://github.com/Ramnet-Lab/opensky",
-			"homepage": "https://saadkamal.github.io/opensky/",
-			"description": "The best open-source alternative to OpenAI Skydive for macOS, Windows and Linux. Control your desktop by voice or text with ChatGPT or Gemini Live, or run offline with Ollama and Whisper.",
-			"language": null,
-			"languages": [
-				"JavaScript",
-				"HTML",
-				"Python"
-			],
-			"topics": [],
-			"stars": 0,
-			"forks": 0,
-			"watchers": 0,
-			"size": 95939,
-			"fork": true,
-			"parent": "saadkamal/opensky",
-			"created": "2026-12-20T16:58:19Z",
-			"updated": "2026-12-20T16:58:20Z",
-			"pushed": "2026-12-20T16:55:46Z",
-			"defaultBranch": "main",
-			"branches": [
-				"main"
-			],
-			"readme": "The best open-source alternative to OpenAI Skydive Opensky is a free AI desktop agent for macOS, Windows and Linux. Tell it what to do by voice or text. It can open apps, point to buttons, click, scroll and type across windows. Sign in with ChatGPT, use your own API key, or keep everything on your computer. Voice works as soon as you install it on Mac and Windows. Download Opensky · 33-second demo · Quick start · Compare with Skydive · FAQ · 74 languages 📣 Thank you, and where I want to take Opensky. A note from Saad to everyone who’s using Opensky or helping to build it. Community"
-		},
-		{
-			"name": "starcitizen-sdk",
-			"full": "Ramnet-Lab/starcitizen-sdk",
-			"url": "https://github.com/Ramnet-Lab/starcitizen-sdk",
-			"homepage": null,
-			"description": "Star Citizen SDK",
-			"language": null,
-			"languages": [
-				"Rust",
-				"TypeScript",
-				"CSS"
-			],
-			"topics": [],
-			"stars": 0,
-			"forks": 0,
-			"watchers": 0,
-			"size": 454,
-			"fork": true,
-			"parent": "cig-oss/starcitizen-sdk",
-			"created": "2026-12-27T04:19:54Z",
-			"updated": "2026-12-27T04:19:55Z",
-			"pushed": "2026-12-18T16:13:19Z",
-			"defaultBranch": "main",
-			"branches": [
-				"main"
-			],
-			"readme": "Star Citizen SDK The Star Citizen SDK contains tools and schemas to build applications that read live telemetry from your own Star Citizen game client. Each SDK release matches one game version. See SDKVERSION.md for the game version of this release. Contents | Path | Contents | |---|---| | tools/telemetry-viewer/ | Source code of the Telemetry Viewer (Tauri 2, Rust and TypeScript). | | crates/sc-telemetry-proto/proto/ | Protocol Buffers schemas of the game telemetry service. | | crates/ | Rust crates: generated types (sc-telemetry-proto), client (sc-telemetry-client), mock server"
 		},
 		{
 			"name": "homebrew-tap",
@@ -519,118 +766,6 @@
 			"readme": "Network Status Live up/down + packet-loss + radio-battery dashboard for the AMP5 LAN. Pings every device once a second and reads Wave Relay radio battery over the radios' own read-only management WebSocket. Served at http:// :8766. The monitor must run on a machine that is ON the monitored LAN. It reaches the devices itself (ICMP ping + radio WebSocket). A browser, local or remote, only views the result; it never does the checks. So where you run this decides whether checks work; where you view it does not. Quick install Files | File | Purpose | |------|---------| | monitor.py | the server:"
 		},
 		{
-			"name": "rust-anything",
-			"full": "Ramnet-Lab/rust-anything",
-			"url": "https://github.com/Ramnet-Lab/rust-anything",
-			"homepage": "https://www.npmjs.com/package/rust-anything",
-			"description": "Rewrite your whole app in Rust, one piece at a time, checked against the original's recorded behavior at every step. CLIs, HTTP servers and libraries in TypeScript, Python, C, Go, Ruby and Java.",
-			"language": null,
-			"languages": [
-				"Rust",
-				"JavaScript",
-				"Shell"
-			],
-			"topics": [],
-			"stars": 0,
-			"forks": 0,
-			"watchers": 0,
-			"size": 10266,
-			"fork": true,
-			"parent": "erkamyaman/rust-anything",
-			"created": "2026-11-19T23:47:28Z",
-			"updated": "2026-11-19T23:47:28Z",
-			"pushed": "2026-11-19T23:14:21Z",
-			"defaultBranch": "main",
-			"branches": [
-				"main"
-			],
-			"readme": "rust-anything Rewrite your app in Rust, and prove it still behaves the same. New in 2.0: Prettier, ported to Rust . 19x faster · 15,837 of 17,224 recorded runs fully in Rust · every run byte-identical Quick start · Languages · Real-world ports · How it works · Whole apps · FAQ Made in Türkiye 🇹🇷 by erKam Yaman · MIT · ❤️ Sponsor me Sponsored by CodeRabbit English · Türkçe · Українська · 简体中文 · 繁體中文 · Deutsch · Français · Русский · 日本語 · 한국어 · Azərbaycanca · Oʻzbekcha · Қазақша · Кыргызча · Türkmençe · Татарча · ئۇيغۇرچە · Português · Tiếng Việt Record record runs the original on generated"
-		},
-		{
-			"name": "rea",
-			"full": "Ramnet-Lab/rea",
-			"url": "https://github.com/Ramnet-Lab/rea",
-			"homepage": "https://rea.tools",
-			"description": "Reverse engineer anything with agents, from app behavior down to native binaries.",
-			"language": null,
-			"languages": [
-				"TypeScript",
-				"JavaScript",
-				"Python"
-			],
-			"topics": [],
-			"stars": 0,
-			"forks": 0,
-			"watchers": 0,
-			"size": 192432,
-			"fork": true,
-			"parent": "morluto/rea",
-			"created": "2026-11-19T04:09:30Z",
-			"updated": "2026-11-19T04:09:30Z",
-			"pushed": "2026-11-19T04:05:00Z",
-			"defaultBranch": "main",
-			"branches": [
-				"main"
-			],
-			"readme": "English · 简体中文 · 繁體中文 · 日本語 · 한국어 · Türkçe · Русский · Tiếng Việt · ไทย · Deutsch · Español · Français · Українська · Polski · Português (Brasil) · العربية · فارسی · Bahasa Indonesia · Italiano · Ελληνικά · മലയാളം · Roman Urdu · Română · Български REA: Reverse Engineer Anything One MCP for reverse engineering across binaries, applications, and runtime behavior. See a feature you like. Understand how it works, down to the binary level. Website · Guides · Showcases Quick start · How REA works · What you can analyze · Showcases · Build RL environments · FAQ · Documentation npx rea-agents setup"
-		},
-		{
-			"name": "craft-anything",
-			"full": "Ramnet-Lab/craft-anything",
-			"url": "https://github.com/Ramnet-Lab/craft-anything",
-			"homepage": null,
-			"description": "Craft Anything: understand how any software works, and craft your own.",
-			"language": null,
-			"languages": [
-				"Rust",
-				"Shell",
-				"Java"
-			],
-			"topics": [],
-			"stars": 0,
-			"forks": 0,
-			"watchers": 0,
-			"size": 20483,
-			"fork": true,
-			"parent": "storytold/craft-anything",
-			"created": "2026-11-19T04:08:30Z",
-			"updated": "2026-11-19T04:08:30Z",
-			"pushed": "2026-11-19T02:46:30Z",
-			"defaultBranch": "main",
-			"branches": [
-				"main"
-			],
-			"readme": "Craft Anything English · 日本語 · 简体中文 · 繁體中文 · 한국어 · Español · Français · Tiếng Việt · Português · ไทย · Türkçe See how any website, app or game works, then have AI build your own version; an open-source, clean-room engine in pure Rust. Point it at a target, say what you want, and it studies the original with real inspection tools, has a coding agent build a new project, checks the result against the original and refines it. Download Craft Anything · ArtCraft · All Crafting Apps A website project: each check says how alike the build is, you approve anything outside the rules, and the plan shows"
-		},
-		{
-			"name": "ARTEX",
-			"full": "Ramnet-Lab/ARTEX",
-			"url": "https://github.com/Ramnet-Lab/ARTEX",
-			"homepage": null,
-			"description": "ARTEX - AI autonomous penetration testing system (English translation; upstream: Autumn-27/ARTEX, AGPL-3.0)",
-			"language": null,
-			"languages": [
-				"Go",
-				"TypeScript",
-				"Python"
-			],
-			"topics": [],
-			"stars": 0,
-			"forks": 0,
-			"watchers": 0,
-			"size": 14493,
-			"fork": true,
-			"parent": "BaaRai/ARTEX",
-			"created": "2026-11-19T04:07:27Z",
-			"updated": "2026-11-19T04:07:27Z",
-			"pushed": "2026-11-18T21:43:54Z",
-			"defaultBranch": "main",
-			"branches": [
-				"main"
-			],
-			"readme": "ARTEX Autonomous penetration testing that keeps its receipts. (upstream: Autumn-27/ARTEX, AGPL-3.0) Self-hosted multi-agent offensive security. A planner explores, workers run real tools, and every finding stays bound to the assets and HTTP traffic that prove it. Quick start · Screenshots · How it works · Install · Configuration · Security ARTEX is a self-hosted, LLM-driven penetration testing platform. It is not a chat wrapper around a scanner: a planner splits a goal into intents, workers execute them with real tools, and the results are written back into two linked graphs: one for what you"
-		},
-		{
 			"name": "PrivateI",
 			"full": "Ramnet-Lab/PrivateI",
 			"url": "https://github.com/Ramnet-Lab/PrivateI",
@@ -854,62 +989,6 @@
 			"readme": "bookbot BookBot is my first Boot.dev project!"
 		},
 		{
-			"name": "RooGPT",
-			"full": "Ramnet-Lab/RooGPT",
-			"url": "https://github.com/Ramnet-Lab/RooGPT",
-			"homepage": null,
-			"description": "Access OpenAI models programmatically through your ChatGPT subscription.",
-			"language": null,
-			"languages": [
-				"Python",
-				"Shell",
-				"Ruby"
-			],
-			"topics": [],
-			"stars": 0,
-			"forks": 0,
-			"watchers": 0,
-			"size": 198,
-			"fork": true,
-			"parent": "RayBytes/ChatMock",
-			"created": "2025-10-03T19:24:58Z",
-			"updated": "2025-10-03T19:24:58Z",
-			"pushed": "2025-10-02T07:31:18Z",
-			"defaultBranch": "main",
-			"branches": [
-				"main"
-			],
-			"readme": "ChatMock OpenAI & Ollama compatible API powered by your ChatGPT plan. Use your ChatGPT Plus/Pro account to call OpenAI models from code or alternate chat UIs. What It Does ChatMock runs a local server that creates an OpenAI/Ollama compatible API, and requests are then fulfilled using your authenticated ChatGPT login with the oauth client of Codex, OpenAI's coding CLI tool. This allows you to use GPT-5, GPT-5-Codex, and other models right through your OpenAI account, without requiring an api key. You are then able to use it in other chat apps or other coding tools. This does require a paid"
-		},
-		{
-			"name": "devdocs",
-			"full": "Ramnet-Lab/devdocs",
-			"url": "https://github.com/Ramnet-Lab/devdocs",
-			"homepage": "https://devdocs.io",
-			"description": "API Documentation Browser",
-			"language": null,
-			"languages": [
-				"Ruby",
-				"JavaScript",
-				"SCSS"
-			],
-			"topics": [],
-			"stars": 0,
-			"forks": 0,
-			"watchers": 0,
-			"size": 32259,
-			"fork": true,
-			"parent": "freeCodeCamp/devdocs",
-			"created": "2025-09-25T22:28:15Z",
-			"updated": "2025-09-25T22:28:15Z",
-			"pushed": "2025-09-25T20:05:14Z",
-			"defaultBranch": "main",
-			"branches": [
-				"main"
-			],
-			"readme": "DevDocs, API Documentation Browser DevDocs combines multiple developer documentations in a clean and organized web UI with instant search, offline support, mobile version, dark theme, keyboard shortcuts, and more. DevDocs was created by Thibaut Courouble and is operated by freeCodeCamp. We are currently searching for maintainers Please reach out to the community on Discord if you would like to join the team! Keep track of development news: Join the devdocs chat room on Discord Watch the repository on GitHub Follow @DevDocs on Twitter Table of Contents: Quick Start · Vision · App · Scraper ·"
-		},
-		{
 			"name": "Prometheus",
 			"full": "Ramnet-Lab/Prometheus",
 			"url": "https://github.com/Ramnet-Lab/Prometheus",
@@ -965,60 +1044,6 @@
 			"readme": "Suricata Interactive Setup Tool This project provides a modular, interactive command-line utility for configuring and managing Suricata on Ubuntu systems. It simplifies Suricata setup, ensures safe configuration updates, and validates changes before restarting the service. Features Interactive setup via prompts (choose interface, IDS/IPS mode, log directory, ruleset) Automatic backup of /etc/suricata/suricata.yaml before changes Ensures Suricata YAML headers (%YAML 1.1 + ---) are preserved Config validation with suricata -T before restarting service Safe service restart only on valid configs"
 		},
 		{
-			"name": "semantic-router",
-			"full": "Ramnet-Lab/semantic-router",
-			"url": "https://github.com/Ramnet-Lab/semantic-router",
-			"homepage": "https://www.aurelio.ai/semantic-router",
-			"description": "Superfast AI decision making and intelligent processing of multi-modal data.",
-			"language": null,
-			"languages": [
-				"Python",
-				"Makefile",
-				"JavaScript"
-			],
-			"topics": [],
-			"stars": 0,
-			"forks": 0,
-			"watchers": 0,
-			"size": 113750,
-			"fork": true,
-			"parent": "aurelio-labs/semantic-router",
-			"created": "2025-08-14T03:45:02Z",
-			"updated": "2025-08-14T03:45:02Z",
-			"pushed": "2025-08-12T06:29:33Z",
-			"defaultBranch": "main",
-			"branches": [
-				"main"
-			],
-			"readme": "Semantic Router is a superfast decision-making layer for your LLMs and agents. Rather than waiting for slow LLM generations to make tool-use decisions, we use the magic of semantic vector space to make those decisions, routing our requests using semantic meaning. Read the Docs Quickstart To get started with semantic-router we install it like so: ❗️ If wanting to use a fully local version of semantic router you can use HuggingFaceEncoder and LlamaCppLLM (pip install -qU \"semantic-router[local]\", see here). To use the HybridRouteLayer you must pip install -qU \"semantic-router[hybrid]\". We begin"
-		},
-		{
-			"name": "UltronVoice",
-			"full": "Ramnet-Lab/UltronVoice",
-			"url": "https://github.com/Ramnet-Lab/UltronVoice",
-			"homepage": "https://resemble-ai.github.io/chatterbox_demopage/",
-			"description": "SoTA open-source TTS",
-			"language": null,
-			"languages": [
-				"Python"
-			],
-			"topics": [],
-			"stars": 0,
-			"forks": 0,
-			"watchers": 0,
-			"size": 45,
-			"fork": true,
-			"parent": "resemble-ai/chatterbox",
-			"created": "2025-06-06T04:29:59Z",
-			"updated": "2025-06-06T04:29:59Z",
-			"pushed": "2025-06-04T13:54:02Z",
-			"defaultBranch": "master",
-			"branches": [
-				"master"
-			],
-			"readme": "Chatterbox TTS Made with ♥️ by We're excited to introduce Chatterbox, Resemble AI's first production-grade open source TTS model. Licensed under MIT, Chatterbox has been benchmarked against leading closed-source systems like ElevenLabs, and is consistently preferred in side-by-side evaluations. Whether you're working on memes, videos, games, or AI agents, Chatterbox brings your content to life. It's also the first open source TTS model to support emotion exaggeration control, a powerful feature that makes your voices stand out. Try it now on our Hugging Face Gradio app. If you like the model"
-		},
-		{
 			"name": "PCAP_HELL",
 			"full": "Ramnet-Lab/PCAP_HELL",
 			"url": "https://github.com/Ramnet-Lab/PCAP_HELL",
@@ -1043,33 +1068,6 @@
 				"main"
 			],
 			"readme": "Note: This pipeline is specifically designed for environments where installing standard Elastic ingestion tools such as Filebeat or Logstash is impractical or impossible. It provides an alternative solution for ingesting .pcap data into Elasticsearch when those tools cannot be used. PCAP-to-Elasticsearch Pipeline Purpose This project implements a robust, event-driven, and concurrent pipeline for processing .pcap files and ingesting their contents into Elasticsearch. The system is designed for reliability, modularity, and efficient disk usage, with all configuration loaded from a .env file."
-		},
-		{
-			"name": "web-ui",
-			"full": "Ramnet-Lab/web-ui",
-			"url": "https://github.com/Ramnet-Lab/web-ui",
-			"homepage": null,
-			"description": "🖥️ Run AI Agent in your browser.",
-			"language": null,
-			"languages": [
-				"Python",
-				"Dockerfile"
-			],
-			"topics": [],
-			"stars": 0,
-			"forks": 0,
-			"watchers": 0,
-			"size": 19233,
-			"fork": true,
-			"parent": "browser-use/web-ui",
-			"created": "2025-05-26T21:57:37Z",
-			"updated": "2025-05-26T21:57:37Z",
-			"pushed": "2025-05-21T13:42:35Z",
-			"defaultBranch": "main",
-			"branches": [
-				"main"
-			],
-			"readme": "This project builds upon the foundation of the browser-use, which is designed to make websites accessible for AI agents. We would like to officially thank WarmShao for his contribution to this project. WebUI: is built on Gradio and supports most of browser-use functionalities. This UI is designed to be user-friendly and enables easy interaction with the browser agent. Expanded LLM Support: We've integrated support for various Large Language Models (LLMs), including: Google, OpenAI, Azure OpenAI, Anthropic, DeepSeek, Ollama etc. And we plan to add support for even more models in the future."
 		},
 		{
 			"name": "data-science-agent",
