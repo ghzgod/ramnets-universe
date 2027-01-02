@@ -1,5 +1,5 @@
 {
-	"built": "2027-01-01T14:56:25.744Z",
+	"built": "2027-01-02T13:40:58.856Z",
 	"account": {
 		"login": "Ramnet-Lab",
 		"name": "R-lab",
@@ -30,12 +30,68 @@
 			"parent": "erkamyaman/rust-anything",
 			"created": "2026-11-19T23:47:28Z",
 			"updated": "2026-12-31T17:40:17Z",
-			"pushed": "2027-01-01T13:34:42Z",
+			"pushed": "2027-01-02T13:33:51Z",
 			"defaultBranch": "main",
 			"branches": [
 				"main"
 			],
 			"readme": "Rust Anything Check a Rust port against the program it replaces. rustanything.ai · Docs · Blog · Pro · Discord Rust Anything records what a program does, replays the same inputs against Rust and shows you where the two differ. Run it locally with or without a coding agent. No account or telemetry. Also free: How much faster would your program get? · 244 programs rewritten in Rust, and how it went Rust Anything The free, open source CLI. Record the original, replay it against Rust, gate the result. Install Rust Anything Pro Is Rust worth it for your code? See a realistic speedup range and the"
+		},
+		{
+			"name": "semantic-router",
+			"full": "Ramnet-Lab/semantic-router",
+			"url": "https://github.com/Ramnet-Lab/semantic-router",
+			"homepage": "https://www.aurelio.ai/semantic-router",
+			"description": "Superfast AI decision making and intelligent processing of multi-modal data.",
+			"language": "Python",
+			"languages": [
+				"Python",
+				"Makefile",
+				"JavaScript"
+			],
+			"topics": [],
+			"stars": 0,
+			"forks": 0,
+			"watchers": 0,
+			"size": 115570,
+			"fork": true,
+			"parent": "aurelio-labs/semantic-router",
+			"created": "2025-08-14T03:45:02Z",
+			"updated": "2026-12-31T17:41:10Z",
+			"pushed": "2027-01-02T13:33:49Z",
+			"defaultBranch": "main",
+			"branches": [
+				"main"
+			],
+			"readme": "Semantic Router is a superfast decision-making layer for your LLMs and agents. Rather than waiting for slow LLM generations to make tool-use decisions, it decides in milliseconds: it compares the semantic meaning of a request against your routes in vector space, or asks a small decision model in a single fast call. Every decision comes with a confidence you can calibrate into a real probability. Read the Docs Versions Semantic Router has two release lines. The 1.x line (main branch) rebuilds the routing layer around calibrated confidence, decision models and composable routers. The 0.x line"
+		},
+		{
+			"name": "opensky",
+			"full": "Ramnet-Lab/opensky",
+			"url": "https://github.com/Ramnet-Lab/opensky",
+			"homepage": "https://saadkamal.github.io/opensky/",
+			"description": "The best open-source alternative to OpenAI Skydive for macOS, Windows and Linux. Control your desktop by voice or text with ChatGPT or Gemini Live, or run offline with Ollama and Whisper.",
+			"language": "JavaScript",
+			"languages": [
+				"JavaScript",
+				"HTML",
+				"Python"
+			],
+			"topics": [],
+			"stars": 0,
+			"forks": 0,
+			"watchers": 0,
+			"size": 103185,
+			"fork": true,
+			"parent": "saadkamal/opensky",
+			"created": "2026-12-20T16:58:19Z",
+			"updated": "2026-12-31T17:42:02Z",
+			"pushed": "2027-01-02T13:33:19Z",
+			"defaultBranch": "main",
+			"branches": [
+				"main"
+			],
+			"readme": "The best open-source alternative to OpenAI Skydive Opensky is a free AI desktop agent for macOS, Windows and Linux. Tell it what to do by voice or text. It can open apps, point to buttons, click, scroll and type across windows. Sign in with ChatGPT, use your own API key, or keep everything on your computer. Voice works as soon as you install it. Download Opensky · 33-second demo · Quick start · Compare with Skydive · FAQ · 74 languages 📣 Thank you, and where I want to take Opensky. A note from Saad to everyone who’s using Opensky or helping to build it. Community discussions · Roadmap and"
 		},
 		{
 			"name": "genesis-world",
@@ -58,7 +114,7 @@
 			"parent": "Genesis-Embodied-AI/genesis-world",
 			"created": "2026-12-23T03:11:00Z",
 			"updated": "2026-12-31T17:40:15Z",
-			"pushed": "2027-01-01T13:33:40Z",
+			"pushed": "2027-01-02T13:33:04Z",
 			"defaultBranch": "main",
 			"branches": [
 				"feat/ipc_coupler",
@@ -67,6 +123,34 @@
 				"readme-assets"
 			],
 			"readme": "Genesis World Genesis World is a simulation platform for physical AI developments. It combines a unified multi-physics engine, a photo-realistic renderer (Nyx), and a cross-platform compiler (Quadrants) behind a Pythonic simulation interface. Genesis World is designed to scale from a single laptop kernel to datacenter-grade GPUs, while remaining easy to read, extend, and embed in research code. It was previously named Genesis and started as an academic project since Dec 2024, and its development is now officially supported by Genesis AI. For more technical details, refer to our blog post."
+		},
+		{
+			"name": "ARTEX",
+			"full": "Ramnet-Lab/ARTEX",
+			"url": "https://github.com/Ramnet-Lab/ARTEX",
+			"homepage": null,
+			"description": "ARTEX - AI autonomous penetration testing system (English translation; upstream: Autumn-27/ARTEX, AGPL-3.0)",
+			"language": "Go",
+			"languages": [
+				"Go",
+				"TypeScript",
+				"Python"
+			],
+			"topics": [],
+			"stars": 0,
+			"forks": 0,
+			"watchers": 0,
+			"size": 49036,
+			"fork": true,
+			"parent": "BaaRai/ARTEX",
+			"created": "2026-11-19T04:07:27Z",
+			"updated": "2026-12-31T17:40:05Z",
+			"pushed": "2027-01-02T13:32:24Z",
+			"defaultBranch": "main",
+			"branches": [
+				"main"
+			],
+			"readme": "ARTEX English · Bahasa Indonesia · Deutsch · 简体中文 Self-hosted autonomous penetration testing that keeps its receipts. Multi-agent offensive security built in Go. A planner breaks goals into targeted intents, isolated workers run real tools and deterministic verifiers, and every finding stays bound to the assets and captured HTTP traffic that prove it. Quick start · Capabilities · Screenshots · How it works · Documentation · Security Led and developed by BaaRai and 275+ contributors (3,400+ commits since v0.3.15). Thanks to Autumn-27 for the early v0.3.15 foundation (457 commits, repository no"
 		},
 		{
 			"name": "craft-anything",
@@ -122,34 +206,6 @@
 				"main"
 			],
 			"readme": "This project builds upon the foundation of the browser-use, which is designed to make websites accessible for AI agents. We would like to officially thank WarmShao for his contribution to this project. WebUI: is built on Gradio and supports most of browser-use functionalities. This UI is designed to be user-friendly and enables easy interaction with the browser agent. Expanded LLM Support: We've integrated support for various Large Language Models (LLMs), including: Google, OpenAI, Azure OpenAI, Anthropic, DeepSeek, Ollama etc. And we plan to add support for even more models in the future."
-		},
-		{
-			"name": "semantic-router",
-			"full": "Ramnet-Lab/semantic-router",
-			"url": "https://github.com/Ramnet-Lab/semantic-router",
-			"homepage": "https://www.aurelio.ai/semantic-router",
-			"description": "Superfast AI decision making and intelligent processing of multi-modal data.",
-			"language": "Python",
-			"languages": [
-				"Python",
-				"Makefile",
-				"JavaScript"
-			],
-			"topics": [],
-			"stars": 0,
-			"forks": 0,
-			"watchers": 0,
-			"size": 115570,
-			"fork": true,
-			"parent": "aurelio-labs/semantic-router",
-			"created": "2025-08-14T03:45:02Z",
-			"updated": "2026-12-31T17:41:10Z",
-			"pushed": "2026-12-31T16:40:12Z",
-			"defaultBranch": "main",
-			"branches": [
-				"main"
-			],
-			"readme": "Semantic Router is a superfast decision-making layer for your LLMs and agents. Rather than waiting for slow LLM generations to make tool-use decisions, it decides in milliseconds: it compares the semantic meaning of a request against your routes in vector space, or asks a small decision model in a single fast call. Every decision comes with a confidence you can calibrate into a real probability. Read the Docs Versions Semantic Router has two release lines. The 1.x line (main branch) rebuilds the routing layer around calibrated confidence, decision models and composable routers. The 0.x line"
 		},
 		{
 			"name": "UltronVoice",
@@ -262,34 +318,6 @@
 			"readme": "REA: Reverse Engineer Anything See a feature you like. Understand how it works, down to the binary level. Ask your coding agent about an app, a game or a website. REA lets it look inside, explain how a feature works, show the evidence, and build a version for your project. English · 简体中文 · 繁體中文 · 日本語 · 한국어 · Türkçe · Русский · Tiếng Việt · ไทย · Deutsch · Español · Français · Українська · Polski · Português (Brasil) · العربية · فارسی · Bahasa Indonesia · Italiano · Ελληνικά · മലയാളം · Roman Urdu · Română · Български · हिन्दी · Nederlands · বাংলা REA opening a real program in Hopper for an"
 		},
 		{
-			"name": "opensky",
-			"full": "Ramnet-Lab/opensky",
-			"url": "https://github.com/Ramnet-Lab/opensky",
-			"homepage": "https://saadkamal.github.io/opensky/",
-			"description": "The best open-source alternative to OpenAI Skydive for macOS, Windows and Linux. Control your desktop by voice or text with ChatGPT or Gemini Live, or run offline with Ollama and Whisper.",
-			"language": "JavaScript",
-			"languages": [
-				"JavaScript",
-				"HTML",
-				"Python"
-			],
-			"topics": [],
-			"stars": 0,
-			"forks": 0,
-			"watchers": 0,
-			"size": 103185,
-			"fork": true,
-			"parent": "saadkamal/opensky",
-			"created": "2026-12-20T16:58:19Z",
-			"updated": "2026-12-31T17:42:02Z",
-			"pushed": "2026-12-31T16:40:00Z",
-			"defaultBranch": "main",
-			"branches": [
-				"main"
-			],
-			"readme": "The best open-source alternative to OpenAI Skydive Opensky is a free AI desktop agent for macOS, Windows and Linux. Tell it what to do by voice or text. It can open apps, point to buttons, click, scroll and type across windows. Sign in with ChatGPT, use your own API key, or keep everything on your computer. Voice works as soon as you install it. Download Opensky · 33-second demo · Quick start · Compare with Skydive · FAQ · 74 languages 📣 Thank you, and where I want to take Opensky. A note from Saad to everyone who’s using Opensky or helping to build it. Community discussions · Roadmap and"
-		},
-		{
 			"name": "devdocs",
 			"full": "Ramnet-Lab/devdocs",
 			"url": "https://github.com/Ramnet-Lab/devdocs",
@@ -342,34 +370,6 @@
 				"main"
 			],
 			"readme": "Goldtooth Hollow A first-person fantasy tavern in the browser. Walk up to a table, wager virtual gold, and visit the bank. Cloned from another source need to do a complete rewrite of this. Play: Virtual gold only. Progress is saved in your browser. Run locally Then open"
-		},
-		{
-			"name": "ARTEX",
-			"full": "Ramnet-Lab/ARTEX",
-			"url": "https://github.com/Ramnet-Lab/ARTEX",
-			"homepage": null,
-			"description": "ARTEX - AI autonomous penetration testing system (English translation; upstream: Autumn-27/ARTEX, AGPL-3.0)",
-			"language": "Go",
-			"languages": [
-				"Go",
-				"TypeScript",
-				"Python"
-			],
-			"topics": [],
-			"stars": 0,
-			"forks": 0,
-			"watchers": 0,
-			"size": 49036,
-			"fork": true,
-			"parent": "BaaRai/ARTEX",
-			"created": "2026-11-19T04:07:27Z",
-			"updated": "2026-12-31T17:40:05Z",
-			"pushed": "2026-12-31T16:39:49Z",
-			"defaultBranch": "main",
-			"branches": [
-				"main"
-			],
-			"readme": "ARTEX English · Bahasa Indonesia · Deutsch · 简体中文 Autonomous penetration testing that keeps its receipts. Self-hosted multi-agent offensive security. A planner explores, workers run real tools, and every finding stays bound to the assets and HTTP traffic that prove it. Quick start · Install guide · Screenshots · How it works · Installation · Configuration · Security ARTEX is a self-hosted, LLM-driven penetration testing platform. It is not a chat wrapper around a scanner: a planner splits a goal into intents, workers execute them with real tools, and the results are written back into two"
 		},
 		{
 			"name": "cool-room",
